@@ -1623,7 +1623,7 @@ def test_the_api_server_count_a_run_stated_is_given_to_replay_not_lost():
 
 def test_a_sweep_artifact_of_several_results_gives_the_rows_own_and_never_a_guess():
     # A sweep that uploads every concurrency's result in one artifact (SGLang's) is not a fault of the pull: the row names its
-    # own result by recipe fingerprint and concurrency. Several that all match, or none that do, are still refused.
+    # own result by recipe fingerprint and concurrency. Several that all match are still refused; none matching is another row's artifact.
     def doc(conc, fp="f" * 64):
         return json.dumps({"recipe_fingerprint": fp, "conc": conc, "mean_ttft": conc}).encode()
     blob = _zip({"r/c1.json": doc(1), "r/c8.json": doc(8), "r/c64.json": doc(64)})
@@ -1631,8 +1631,7 @@ def test_a_sweep_artifact_of_several_results_gives_the_rows_own_and_never_a_gues
     assert art.read_result_json(blob, row)["mean_ttft"] == 8
     with pytest.raises(ValueError, match="3 result JSONs in one artifact"):
         art.read_result_json(blob)                                             # no row to choose by
-    with pytest.raises(ValueError, match="0 of them the row's"):
-        art.read_result_json(blob, {"recipe_fingerprint": "f" * 64, "conc": 2})
+    assert art.read_result_json(blob, {"recipe_fingerprint": "f" * 64, "conc": 2}) is None     # another row's sweep
     with pytest.raises(ValueError, match="2 of them the row's"):
         art.read_result_json(_zip({"a.json": doc(8), "b.json": doc(8)}), row)
     assert art.read_result_json(_zip({"a.json": doc(8)}), row)["conc"] == 8   # one result: as before

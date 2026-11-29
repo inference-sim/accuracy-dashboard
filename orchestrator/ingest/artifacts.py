@@ -478,8 +478,8 @@ class GitHubArtifacts:
 def read_result_json(blob: bytes, row: dict | None = None) -> dict | None:
     """The result JSON in a bmk_* artifact: the one JSON object with a recipe_fingerprint.
     None for an artifact with none (it isn't a point's result). An artifact of several (a sweep that uploads every
-    concurrency's result together) gives the one whose fingerprint and concurrency are the `row`'s; with no row, or no
-    or several matches, several is an error."""
+    concurrency's result together) gives the one whose fingerprint and concurrency are the `row`'s; with no row, or
+    with several matching, several is an error, and with none matching it is another row's artifact (None)."""
     found = []
     for p, d in iter_files(blob):
         if p.endswith(".json"):
@@ -491,9 +491,9 @@ def read_result_json(blob: bytes, row: dict | None = None) -> dict | None:
                 found.append(doc)
     if len(found) > 1 and row is not None:
         mine = [d for d in found if d.get("recipe_fingerprint") == row.get("recipe_fingerprint") and d.get("conc") == row.get("conc")]
-        if len(mine) == 1:
-            return mine[0]
-        raise ValueError(f"{len(found)} result JSONs in one artifact, {len(mine)} of them the row's")
+        if len(mine) > 1:
+            raise ValueError(f"{len(found)} result JSONs in one artifact, {len(mine)} of them the row's")
+        return mine[0] if mine else None       # another row's sweep: not this row's result, as an artifact with none is not
     if len(found) > 1:
         raise ValueError(f"{len(found)} result JSONs in one artifact")
     return found[0] if found else None
