@@ -394,3 +394,80 @@ def test_a_night_names_its_own_engine_ref_on_the_extracts_unresolved_builds():
     api_manifest = {"vllm_ref": "v0.32.0", "source": "SemiAnalysis InferenceX API", "points": []}
     dx.anchor_to_ref(api_manifest, ref)
     assert api_manifest["vllm_ref"] == "v0.32.0"
+
+
+# ---------------------------------------------------------------- the probe (plan row 12): units placed by the dump's own records
+class FakeUnit:
+    def __init__(self, *records):
+        self._r = list(records)
+
+    def records(self):
+        return self._r
+
+
+class FakeLedger:
+    revision = "test"
+
+    def __init__(self, units):
+        self.units = units
+
+
+BR_COLS = ["id", "workflow_run_id", "date", "server_log_id", "metrics", "config_id", "benchmark_type"]
+CFG_COLS = ["id", "framework", "hardware"]
+
+
+def probe_archive(*, bulk=0):
+    br = ["1\t10\t2026-01-01\t7\t{}\tc1\tsingle_turn",        # vLLM, log kept
+          "2\t10\t2026-01-02\t\\N\t{}\tc1\tsingle_turn",      # vLLM, the dump holds no log
+          "3\t10\t2026-01-03\t8\t{}\tc2\tsingle_turn",        # SGLang on AMD
+          "4\t10\t2026-01-04\t9\t{}\tc3\tsingle_turn",        # TensorRT-LLM
+          "5\t10\t2026-01-05\t6\t{}\tc1\tagentic_traces",     # an agentic export
+          "6\t10\t2026-01-06\t5\t{}\tc4\tsingle_turn"]        # a Dynamo-fronted vLLM: an engine BLIS runs, outside the lane
+    cfg = ["c1\tvllm\th200", "c2\tsglang\tmi355x", "c3\ttrt\th200", "c4\tdynamo-vllm\th200"]
+    tables = [("benchmark_results", BR_COLS, br), ("configs", CFG_COLS, cfg)]
+    tables.append(("server_logs", ["id", "server_log"], ["7\tlog"] + [f"{100 + i}\t{'x' * 60}" for i in range(bulk)]))
+    return archive(tables)
+
+
+def test_the_probe_places_each_unit_by_whether_the_dump_holds_its_log_and_never_reads_past_configs():
+    units = {f"u{i}": FakeUnit(str(i)) for i in range(1, 7)}
+    units["api"] = FakeUnit("999")                              # a record above the dump's cutoff: the API's unit
+    sl = dx.Slice(FakeLedger(units), set(units))
+    sl.probe_only = True
+    sl.stream(dx.Archive(io.BytesIO(probe_archive())), Path("unused"))
+    got = {u: (s, d) for u, (s, d, _) in sl.unit_status.items()}
+    assert got == {"u1": ("recoverable", "dump_server_log"),
+                   "u2": ("not_recovered", "dump_server_log_absent"),
+                   "u3": ("excluded", "amd_or_tpu"),
+                   "u4": ("excluded", "engine_unsupported:trt"),
+                   "u5": ("not_recovered", "no_probe:agentic_traces"),
+                   "u6": ("not_recovered", "no_probe:framework_outside_lane:dynamo-vllm"),
+                   "api": ("not_probed", "not_in_dump")}
+    assert sl.logs == {} and sl.bytes_logs == 0                  # the server_logs table was not touched
+    doc = dx.probe_doc(sl.unit_status, ledger_revision="r", anchor_sha256="a" * 64, pin={"ref": "db-dump/x"}, checked_on="2026-11-29")
+    assert doc["anchor_units"] == 6 and doc["recoverable"] == {"dump_server_log": 1} and doc["not_probed"] == {"not_in_dump": 1}
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "baseline"))
+    import recoverable as rcv
+    assert rcv.check(doc) is doc                                 # one document format for both probes
+
+
+@pytest.mark.skipif(not HAVE_ZSTD, reason="zstd not installed")
+def test_a_probe_over_the_parts_stops_when_it_has_what_it_needs_and_holds_no_unread_part_against_it(tmp_path):
+    payload = probe_archive(bulk=4000)
+    parts = parts_of(payload, 4)
+    for n, b in parts:
+        (tmp_path / n).write_bytes(b)
+    # the last part is damaged: a full extraction would refuse the dump, a probe that stopped before it has no quarrel with it
+    last = tmp_path / parts[-1][0]
+    blob = bytearray(last.read_bytes())
+    blob[-1] ^= 1
+    last.write_bytes(bytes(blob))
+    units = {"u1": FakeUnit("1"), "u2": FakeUnit("2")}
+    sl = dx.Slice(FakeLedger(units), set(units))
+    sl.probe_only = True
+    ps = dx.PartStream(pin_of(parts), tmp_path)
+    try:
+        sl.stream(dx.Archive(ps.out), tmp_path / "logs")
+    finally:
+        ps.abort()
+    assert {u: v[1] for u, v in sl.unit_status.items()} == {"u1": "dump_server_log", "u2": "dump_server_log_absent"}
