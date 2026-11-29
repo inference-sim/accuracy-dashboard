@@ -430,6 +430,11 @@ def cmd_score(a) -> int:
     manifest = json.loads(manifest_text)
     # The database-dump extract is cut against one vLLM release and resolves no build; the night names its own.
     dx.anchor_to_ref(manifest, sk.vllm_ref(stack))
+    if getattr(a, "resolve_builds", False):
+        # Network and a GitHub token: the night resolves each dump point's build from the run's own records (dx.resolve_builds).
+        resolver = build.Resolver(registry=clients.DockerHubRegistry(), github=clients.GitHubREST(clients.require_github_token()),
+                                  ref=sk.vllm_ref(stack))
+        _log(f"score: {dx.resolve_builds(manifest, pull_dir, resolver)} dump builds resolved to a commit")
     supplemental_class = None
     if getattr(a, "supplemental", None):
         # A run of the reconstructed class alone, beside the regular run and never inside it: the points are the supplemental
@@ -591,7 +596,7 @@ def run_harness(cmd: list[str]) -> int:
 
 def harness_command(*, sim: str, units, pull, out, catalog, registry, corpus_dir, fields,
                     catalog_release: str, registry_release: str, max_rss_mb: int = 0, workers: int = 0,
-                    engine_reports=(), engine_checkout=None) -> list[str]:
+                    engine_reports=(), engine_checkout=None, resolve_builds=False) -> list[str]:
     """The harness/run.sh command that scores a night (design §11.7). The harness is the script in
     this checkout, so the commit every figure records is this checkout's HEAD, which run.sh reads."""
     cmd = ["bash", str(HARNESS_RUN), "--sim", sim, "--units", str(Path(units).resolve()),
@@ -607,6 +612,8 @@ def harness_command(*, sim: str, units, pull, out, catalog, registry, corpus_dir
         cmd += ["--engine-report", str(Path(r).resolve())]
     if engine_checkout:
         cmd += ["--engine-checkout", str(Path(engine_checkout).resolve())]
+    if resolve_builds:
+        cmd += ["--resolve-builds"]
     return cmd
 
 
@@ -709,7 +716,7 @@ def cmd_nightly(a) -> int:
                 sim=a.blis_tag, units=units_file, pull=a.dump_extract, out=out, catalog=a.catalog, registry=a.registry,
                 corpus_dir=a.corpus_dir, fields=a.fields, catalog_release=release, registry_release=release,
                 max_rss_mb=a.max_rss_mb, workers=a.dump_workers, engine_reports=getattr(a, "engine_report", None),
-                engine_checkout=getattr(a, "engine_checkout", None)))
+                engine_checkout=getattr(a, "engine_checkout", None), resolve_builds=True))
         try:
             lane_dir, lane, lane_scored, dump_units = dl.night_lane(
                 extract=Path(a.dump_extract), state=Path(a.dump_state), anchors=anchors, force=a.dump_force,
@@ -836,6 +843,8 @@ def main(argv=None) -> int:
     s.add_argument("--engine-report", action="append", metavar="FILE",
                    help="an upgrade report (JSON) for a pair of engine commits: the ported changes that grade a run on one of them "
                         "against the simulator's commit (G3 or G4). Repeatable; a pair no report names is G4")
+    s.add_argument("--resolve-builds", action="store_true", help="resolve the database-dump points' builds to upstream commits from "
+                   "their own records (network and a GitHub token); without it they stay commit_unresolvable")
     s.add_argument("--engine-checkout", metavar="DIR",
                    help="a git checkout of the engine's source holding the commits: each point's commit distance is recorded from it")
     s.add_argument("--router-table", help="a directory of router table entries to read in place of <catalog>/routers: for an "

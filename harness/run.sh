@@ -39,7 +39,7 @@
 #   run.sh --sim <tag|commit> [--sim-repo URL] --units FILE --pull DIR --out DIR
 #          --catalog DIR --registry DIR --corpus-dir DIR
 #          --fields FILE --catalog-release PIN --registry-release PIN [--max-rss-mb N]
-#          [--workers N] [--engine-report FILE]... [--engine-checkout DIR]
+#          [--workers N] [--engine-report FILE]... [--engine-checkout DIR] [--resolve-builds]
 #   run.sh --check-args <the same flags>     validate the flags, do nothing else
 #
 # Exit status: 0 on success, 2 for a refused flag or value, otherwise the failing step's status.
@@ -55,11 +55,12 @@ refuse() {
 
 sim="" sim_repo="https://github.com/inference-sim/inference-sim.git"
 units="" pull="" out="" catalog="" registry="" corpus_dir="" fields="" max_rss_mb="" workers="" have_workers=0 check_only=0
-catalog_release="" registry_release="" engine_checkout="" engine_reports=()
+catalog_release="" registry_release="" engine_checkout="" engine_reports=() resolve_builds=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --check-args) check_only=1; shift; continue ;;
+    --resolve-builds) resolve_builds=1; shift; continue ;;
     --sim|--sim-repo|--units|--pull|--out|--catalog|--registry|--corpus-dir|--catalog-release|--registry-release|--max-rss-mb|--workers|--fields|--engine-report|--engine-checkout)
       [ $# -ge 2 ] || refuse "$1 needs a value"
       case "$1" in
@@ -184,6 +185,7 @@ args=(score --pull "$pull" --out "$out" --blis "$src/blis" --units "$units"
 # The commit-distance inputs likewise (design §11.3): without them a run on another commit has no published diff.
 for r in ${engine_reports[@]+"${engine_reports[@]}"}; do args+=(--engine-report "$r"); done
 [ -z "$engine_checkout" ] || args+=(--engine-checkout "$engine_checkout")
+[ "$resolve_builds" = 0 ] || args+=(--resolve-builds)
 # The clone and the build take minutes: look at the harness again just before it runs.
 if is_checkout; then
   [ "$(git -C "$root" rev-parse HEAD)" = "$head_commit" ] || refuse "the harness checkout moved from $head_commit while the simulator was built"

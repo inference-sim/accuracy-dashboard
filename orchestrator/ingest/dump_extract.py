@@ -647,6 +647,27 @@ def anchor_to_ref(manifest: dict, ref: str) -> int:
     return n
 
 
+def resolve_builds(manifest: dict, pull_dir: Path, resolver) -> int:
+    """Resolve the builds of the extract's vLLM points to upstream commits from the run's own records, which the offline cut
+    could not (OfflineResolver). `resolver.resolve(image, server_log)` reads the image's label and digest, the commit the
+    server log's banner prints, the commit an image tag ends in, and the release tag of an official release image, and
+    refuses a run whose records disagree (build.Resolver). A point whose records name no commit stays commit_unresolvable;
+    one that names a commit off vLLM's mainline is custom. Sets the build in memory, as anchor_to_ref does (the extract and
+    its hash are untouched), and returns the number of points that now name a commit. SGLang builds are not vLLM's."""
+    import score as sc
+    n = 0
+    for e in manifest.get("points") or []:
+        b = e.get("build")
+        if not (e.get("source") == SOURCE_LABEL and b and b.get("why") == build.COMMIT_UNRESOLVABLE
+                and (e.get("row") or {}).get("framework") == "vllm"):
+            continue
+        raw = sc._read(Path(pull_dir) / "points" / e["point_id"], e["files"], "server_log")
+        got = resolver.resolve(b.get("image") or "", raw.decode("utf-8", "replace") if raw else None)
+        e["build"] = got.record()
+        n += bool(got.commit)
+    return n
+
+
 def base_models(out: Path, points: list[dict], prior: dict | None, use_hub: bool) -> dict:
     """base_model of every served checkpoint repo, frozen so scoring needs no network."""
     import score as sc

@@ -295,3 +295,11 @@ def test_the_harness_command_carries_a_worker_count_only_when_one_is_given():
     assert "--workers" not in cli.harness_command(**base)
     cmd = cli.harness_command(**base, workers=2)
     assert cmd[cmd.index("--workers") + 1] == "2"
+
+
+def test_only_the_dump_lane_resolves_builds_from_the_runs_own_records():
+    import cli
+    base = dict(sim="v0.16.0", units="u", pull="p", out="o", catalog="c", registry="r", corpus_dir="k", fields="f",
+                catalog_release="v0.3.0", registry_release="v0.2.0")
+    assert "--resolve-builds" not in cli.harness_command(**base)
+    assert "--resolve-builds" in cli.harness_command(**base, resolve_builds=True)
