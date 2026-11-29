@@ -26,6 +26,9 @@ API = BASE + "/api/v1"
 
 # The slug -> display-name object literal in the site bundle: `{dsr1:"DeepSeek-R1-0528",…}`.
 _MAP_ENTRY = re.compile(r'(?:"([a-z0-9][a-z0-9.\-]*)"|([a-z][a-z0-9]*))\s*:\s*"([^"]+)"')
+# The site's current shape: one entry per model, keyed by its display name, naming the database slugs it covers
+# (`"DeepSeek-R1-0528":{dbKeys:["dsr1"],label:...}`). Each slug takes the key as its display name.
+_MODEL_ENTRY = re.compile(r'"([^"]+)":\{dbKeys:\[([^\]]*)\]')
 _SCRIPT = re.compile(r'(/_next/static/[^"\'\s]+\.js)')
 
 
@@ -50,6 +53,9 @@ def parse_display_map(js: str, slugs: set[str]) -> dict[str, str]:
     """The slug -> display map from a site script: the object literal that names the most of
     `slugs`. Entries for slugs we don't know are ignored."""
     best: dict[str, str] = {}
+    entries = {slug: m.group(1) for m in _MODEL_ENTRY.finditer(js) for slug in re.findall(r'"([^"]+)"', m.group(2)) if slug in slugs}
+    if entries:
+        best = entries
     for obj in re.finditer(r"\{[^{}]{0,20000}\}", js):
         found = {}
         for m in _MAP_ENTRY.finditer(obj.group(0)):
