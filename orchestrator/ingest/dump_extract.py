@@ -530,7 +530,11 @@ class Slice:
                 why = "no_server_log"
             facts = {"framework": cfg["framework"], "hardware": cfg["hardware"], "benchmark_type": kept["benchmark_type"],
                      "measured_date": kept["date"], "model": cfg["model"], "precision": cfg["precision"],
-                     "workflow_run_id": kept["workflow_run_id"]}
+                     "workflow_run_id": kept["workflow_run_id"], "isl": kept["isl"], "osl": kept["osl"], "conc": kept["conc"],
+                     "image": kept["image"], "spec_method": cfg["spec_method"], "disagg": cfg["disagg"],
+                     "decode_tp": cfg["decode_tp"], "decode_ep": cfg["decode_ep"], "decode_dp_attention": cfg["decode_dp_attention"],
+                     "num_decode_gpu": cfg["num_decode_gpu"], "is_multinode": cfg["is_multinode"],
+                     "offload_mode": kept["offload_mode"], "recipe_fingerprint": kept["recipe_fingerprint"]}
             self.unit_status[uid] = (*probe_status(why, cfg, kept), facts)
             if why:
                 self.skipped[why] += 1

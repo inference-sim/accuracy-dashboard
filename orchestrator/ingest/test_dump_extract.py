@@ -412,18 +412,20 @@ class FakeLedger:
         self.units = units
 
 
-BR_COLS = ["id", "workflow_run_id", "date", "server_log_id", "metrics", "config_id", "benchmark_type"]
-CFG_COLS = ["id", "framework", "hardware", "model", "precision"]
+BR_COLS = ["id", "workflow_run_id", "date", "server_log_id", "metrics", "config_id", "benchmark_type", "isl", "osl", "conc", "image",
+           "offload_mode", "recipe_fingerprint"]
+CFG_COLS = ["id", "framework", "hardware", "model", "precision", "spec_method", "disagg", "decode_tp", "decode_ep",
+            "decode_dp_attention", "num_decode_gpu", "is_multinode"]
 
 
 def probe_archive(*, bulk=0):
-    br = ["1\t10\t2026-01-01\t7\t{}\tc1\tsingle_turn",        # vLLM, log kept
-          "2\t10\t2026-01-02\t\\N\t{}\tc1\tsingle_turn",      # vLLM, the dump holds no log
-          "3\t10\t2026-01-03\t8\t{}\tc2\tsingle_turn",        # SGLang on AMD
-          "4\t10\t2026-01-04\t9\t{}\tc3\tsingle_turn",        # TensorRT-LLM
-          "5\t10\t2026-01-05\t6\t{}\tc1\tagentic_traces",     # an agentic export
-          "6\t10\t2026-01-06\t5\t{}\tc4\tsingle_turn"]        # a Dynamo-fronted vLLM: an engine BLIS runs, outside the lane
-    cfg = ["c1\tvllm\th200\tm\tfp8", "c2\tsglang\tmi355x\tm\tfp8", "c3\ttrt\th200\tm\tfp8", "c4\tdynamo-vllm\th200\tm\tfp8"]
+    br = ["1\t10\t2026-01-01\t7\t{}\tc1\tsingle_turn\t1024\t1024\t4\timg\toff\t\\N",        # vLLM, log kept
+          "2\t10\t2026-01-02\t\\N\t{}\tc1\tsingle_turn\t1024\t1024\t4\timg\toff\t\\N",      # vLLM, the dump holds no log
+          "3\t10\t2026-01-03\t8\t{}\tc2\tsingle_turn\t1024\t1024\t4\timg\toff\t\\N",        # SGLang on AMD
+          "4\t10\t2026-01-04\t9\t{}\tc3\tsingle_turn\t1024\t1024\t4\timg\toff\t\\N",        # TensorRT-LLM
+          "5\t10\t2026-01-05\t6\t{}\tc1\tagentic_traces\t1024\t1024\t4\timg\toff\t\\N",     # an agentic export
+          "6\t10\t2026-01-06\t5\t{}\tc4\tsingle_turn\t1024\t1024\t4\timg\toff\t\\N"]        # a Dynamo-fronted vLLM: an engine BLIS runs, outside the lane
+    cfg = ["c1\tvllm\th200\tm\tfp8\tnone\tf\t4\t1\tf\t4\tf", "c2\tsglang\tmi355x\tm\tfp8\tnone\tf\t4\t1\tf\t4\tf", "c3\ttrt\th200\tm\tfp8\tnone\tf\t4\t1\tf\t4\tf", "c4\tdynamo-vllm\th200\tm\tfp8\tnone\tf\t4\t1\tf\t4\tf"]
     tables = [("benchmark_results", BR_COLS, br), ("configs", CFG_COLS, cfg)]
     tables.append(("server_logs", ["id", "server_log"], ["7\tlog"] + [f"{100 + i}\t{'x' * 60}" for i in range(bulk)]))
     return archive(tables)
