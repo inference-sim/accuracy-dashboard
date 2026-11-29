@@ -64,7 +64,8 @@ def template_entry(commit: str, prefix: str, precision: str, chip: str) -> dict 
     text = blob(commit, f".github/workflows/{prefix}-tmpl.yml")
     for b in re.split(r"\n  (?=bmk-)", text or ""):
         m = re.match(r"(bmk-[a-z0-9-]+):", b)
-        if m and m.group(1) == f"bmk-{chip}-{precision}":
+        # gpt-oss runs one precision, so its jobs are bmk-<chip>; the other models' are bmk-<chip>-<precision>
+        if m and m.group(1) in (f"bmk-{chip}-{precision}", f"bmk-{chip}" if prefix == "gptoss" else None):
             g = lambda k: (re.search(rf"\n\s+{k}: '?([^'\n]+)'?", b) or [None, None])[1]  # noqa: E731
             fw = g("framework")
             if fw and fw != "vllm":
