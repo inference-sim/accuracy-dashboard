@@ -1221,7 +1221,13 @@ def client_reasons(entry: dict, pdir: Path, client: dict) -> list[str]:
     client["flags_assumed"] = log_b is None
     client["release_unrecorded"] = not entry.get("client_commit")
     pop_reasons, recorded = measured_population(entry, pdir, int(row["conc"]))
-    client["population_unrecorded"] = not recorded
+    # The client's completed and num_prompts counts are in no pulled file, but a vLLM server log that holds exactly the client's
+    # requests, every one answered 200, records the population itself (contamination.population_confirmed). SGLang logs carry
+    # their launcher's probes, so an exact count says nothing there.
+    server_log = _read(pdir, entry["files"], "server_log")
+    from_log = (server_log is not None and entry.get("framework", row.get("framework")) not in ("sglang", "dynamo-sglang", "mori-sglang")
+                and contamination.population_confirmed(server_log.decode("utf-8", "replace"), row))
+    client["population_unrecorded"] = not (recorded or from_log)
     if log_b is None:
         return pop_reasons
     flags = sx.client_flag_differences(log_b.decode("utf-8", "replace"), int(row["isl"]), int(row["osl"]),

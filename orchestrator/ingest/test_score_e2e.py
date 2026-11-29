@@ -515,12 +515,12 @@ def test_every_single_turn_point_names_the_send_gap_and_is_g2():
         entry, env = _setup(tmp, repo="openai/gpt-oss-120b", isl=1024, osl=8192, date="2026-02-25")
         o, _ = _score(tmp, entry, env, tmp / "c1")
         assert o.fidelity is not None, o.reasons
-        # The pulled data holds neither completed nor num_prompts, so lost requests are not ruled out (T6).
-        assert [d["subject"] for d in o.fidelity["requests"]["differences"]] == ["failed_requests", "send_gap"]
-        assert "777 us" in o.fidelity["requests"]["differences"][1]["detail"]
+        # The pulled data holds neither completed nor num_prompts; the server log holds exactly the client's 48 requests, every
+        # one answered 200, so the population is recorded and only the send gap stands.
+        assert [d["subject"] for d in o.fidelity["requests"]["differences"]] == ["send_gap"]
+        assert "777 us" in o.fidelity["requests"]["differences"][0]["detail"]
         assert o.fidelity["grade"] == "G2"
-        assert [s["subject"] for s in o.fidelity["substitutions"] if s["kind"] == "client_difference"] == \
-            ["failed_requests", "send_gap"]
+        assert [s["subject"] for s in o.fidelity["substitutions"] if s["kind"] == "client_difference"] == ["send_gap"]
         # model and served_model_name are inert, unproven in the field list: named, as interim.
         assert {s["subject"] for s in o.fidelity["substitutions"] if s["kind"] == "interim_status"} == \
             {"model", "served_model_name"}
@@ -652,8 +652,8 @@ def test_an_unverified_point_names_the_sent_prompt_length_difference():
         entry, env = _setup(tmp)          # org/m: the evidence holds no such point
         o, _ = _score(tmp, entry, env, tmp / "c1")
         diffs = o.fidelity["requests"]["differences"]
-        assert [d["subject"] for d in diffs] == ["failed_requests", "send_gap", "sent_prompt_lengths"]
-        assert "not verified" in diffs[2]["detail"]
+        assert [d["subject"] for d in diffs] == ["send_gap", "sent_prompt_lengths"]
+        assert "not verified" in diffs[1]["detail"]
         assert o.fidelity["grade"] == "G2"
     finally:
         shutil.rmtree(tmp)
@@ -1363,3 +1363,28 @@ def test_a_stated_release_default_the_model_never_reads_is_left_out_and_named_no
         assert not sc._UNREAD_VALUE.search('max_num_seqs="5" is not modelled')
     finally:
         shutil.rmtree(tmp)
+
+
+def _log_with_requests(n_ok: int, n_failed: int = 0) -> str:
+    head = LOG.replace('"POST /v1/completions HTTP/1.1" 200\n' * 48, "")
+    lines = ['INFO:     127.0.0.1:1 - "POST /v1/completions HTTP/1.1" 200 OK'] * n_ok
+    lines += ['INFO:     127.0.0.1:1 - "POST /v1/completions HTTP/1.1" 400 Bad Request'] * n_failed
+    return head + "\n".join(lines) + "\n"
+
+
+def test_a_server_log_that_holds_exactly_the_clients_requests_records_the_population_and_nothing_else_does():
+    # conc 4: the client sends 8 warm-up and 40 measured requests, 48 in all. The counts the client printed are in no pulled
+    # file, so the log is the one record of the population; a log short of 48, past it, or with a failed response is not.
+    for n_ok, n_failed, recorded in ((48, 0, True), (47, 0, False), (49, 0, False), (48, 1, False), (0, 0, False)):
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            entry, env = _setup(tmp, log=_log_with_requests(n_ok, n_failed))
+            o, _ = _score(tmp, entry, env, tmp / "c1")
+            if n_ok in (47, 49):               # a log short of the client's count or past it is the contamination rule's: not scored
+                assert o.fidelity is None and o.reasons[0].startswith("measurement_contaminated"), o.reasons
+                continue
+            assert o.fidelity is not None, o.reasons
+            subjects = [d["subject"] for d in o.fidelity["requests"]["differences"]]
+            assert ("failed_requests" not in subjects) is recorded, (n_ok, subjects)
+        finally:
+            shutil.rmtree(tmp)
