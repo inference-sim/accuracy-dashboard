@@ -591,7 +591,7 @@ def run_harness(cmd: list[str]) -> int:
 
 def harness_command(*, sim: str, units, pull, out, catalog, registry, corpus_dir, fields,
                     catalog_release: str, registry_release: str, max_rss_mb: int = 0, workers: int = 0,
-                    engine_reports=(), engine_checkout=None, sglang_fields=None, sglang_declarations=None) -> list[str]:
+                    engine_reports=(), engine_checkout=None) -> list[str]:
     """The harness/run.sh command that scores a night (design §11.7). The harness is the script in
     this checkout, so the commit every figure records is this checkout's HEAD, which run.sh reads."""
     cmd = ["bash", str(HARNESS_RUN), "--sim", sim, "--units", str(Path(units).resolve()),
@@ -607,12 +607,6 @@ def harness_command(*, sim: str, units, pull, out, catalog, registry, corpus_dir
         cmd += ["--engine-report", str(Path(r).resolve())]
     if engine_checkout:
         cmd += ["--engine-checkout", str(Path(engine_checkout).resolve())]
-    # SGLang's field list is passed on only when the night has one (score --sglang-fields): without it SGLang points
-    # stay G5 field_unclassified, so a night is never scored by a list it was not given.
-    if sglang_fields:
-        cmd += ["--sglang-fields", str(Path(sglang_fields).resolve())]
-        if sglang_declarations:
-            cmd += ["--sglang-declarations", str(Path(sglang_declarations).resolve())]
     return cmd
 
 
@@ -688,9 +682,7 @@ def cmd_nightly(a) -> int:
         rc = cmd_pull(types.SimpleNamespace(out=str(work), today=today_.isoformat(),
                                             window_days=a.window_days, cache=a.cache, prior=None,
                                             only=sorted(to_fetch & listed), download_workers=a.download_workers,
-                                            ledger=a.ledger,
-                                            # SGLang's artifacts are fetched when the score step has its field list
-                                            score_sglang=bool(getattr(a, "sglang_fields", None))))
+                                            ledger=a.ledger))
         if rc != 0:
             raise RuntimeError(f"pull failed (rc={rc}); the run stops rather than publish a partial pull")
         pl.add_unpulled(work, {u: r for u, r in missing.items() if u in to_fetch}, lg)
@@ -717,8 +709,7 @@ def cmd_nightly(a) -> int:
                 sim=a.blis_tag, units=units_file, pull=a.dump_extract, out=out, catalog=a.catalog, registry=a.registry,
                 corpus_dir=a.corpus_dir, fields=a.fields, catalog_release=release, registry_release=release,
                 max_rss_mb=a.max_rss_mb, workers=a.dump_workers, engine_reports=getattr(a, "engine_report", None),
-                engine_checkout=getattr(a, "engine_checkout", None), sglang_fields=getattr(a, "sglang_fields", None),
-                sglang_declarations=getattr(a, "sglang_declarations", None)))
+                engine_checkout=getattr(a, "engine_checkout", None)))
         try:
             lane_dir, lane, lane_scored, dump_units = dl.night_lane(
                 extract=Path(a.dump_extract), state=Path(a.dump_state), anchors=anchors, force=a.dump_force,
@@ -745,8 +736,7 @@ def cmd_nightly(a) -> int:
             catalog=a.catalog, registry=a.registry, corpus_dir=a.corpus_dir, fields=a.fields,
             catalog_release=release, registry_release=release,
             max_rss_mb=a.max_rss_mb, engine_reports=getattr(a, "engine_report", None),
-            engine_checkout=getattr(a, "engine_checkout", None), sglang_fields=getattr(a, "sglang_fields", None),
-            sglang_declarations=getattr(a, "sglang_declarations", None)))
+            engine_checkout=getattr(a, "engine_checkout", None)))
         if rc != 0:
             raise RuntimeError(f"score failed (rc={rc})")
         prov = json.loads((contract_dir / contract.PROVENANCE_JSON).read_text())
@@ -925,9 +915,6 @@ def main(argv=None) -> int:
     n.add_argument("--agentic-workers", type=int, default=0, help="agentic scoring parallelism (default 1, corpus-heavy)")
     n.add_argument("--download-workers", type=int, default=0, help="parallel artifact-download workers (default: min(2*cores, 8))")
     n.add_argument("--max-rss-mb", type=int, default=0, help="per-replay RSS ceiling MB (0=none); over-limit agentic -> not_scored:insufficient_memory")
-    n.add_argument("--sglang-fields", help="the SGLang engine's fields.json (see score --sglang-fields): the night then fetches and "
-                   "scores SGLang points; without it they stay G5 field_unclassified")
-    n.add_argument("--sglang-declarations", help="see score --sglang-declarations")
     n.add_argument("--dump-extract", metavar="DIR", help="the anchor extract of the database dump (dump_extract.py): its units are "
                    "scored in the dump lane and left out of the API lane; omitted, there is no dump lane")
     n.add_argument("--dump-state", metavar="DIR", help="where the last dump result is kept (required with --dump-extract)")

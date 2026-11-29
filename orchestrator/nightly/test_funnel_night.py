@@ -137,3 +137,37 @@ def test_the_funnel_a_night_publishes_names_no_outside_tool(tmp_path):
                                                               "text": f"{tool.lower()} has a held cut-point; only InferenceX may (D9)"}]}}
     assert fnn.write(out, summary, lambda s: doc) is None
     assert tool.lower() not in out.read_text().lower() and "an external simulator" in out.read_text()
+
+
+def _probe_dir(tmp_path, anchor_sha, ids):
+    d = tmp_path / "probe"
+    d.mkdir()
+    (d / "recoverable.json").write_text(json.dumps({"source": {"anchor_list_sha256": anchor_sha}}))
+    lines = [{"unit_id": ids[0], "status": "recoverable", "detail": "dump_server_log"},
+             {"unit_id": ids[1], "status": "recoverable", "detail": "dump_server_log"},
+             {"unit_id": ids[2], "status": "not_recovered", "detail": "dump_server_log_absent"},
+             {"unit_id": ids[3], "status": "not_probed", "detail": "not_in_dump"},
+             {"unit_id": ids[4], "status": "excluded", "detail": "engine_unsupported:trt"}]
+    (d / "recoverable.jsonl").write_text("".join(json.dumps(x) + "\n" for x in lines))
+    return d
+
+
+def test_the_recoverable_stage_is_the_dump_probes_count_and_a_probe_of_another_anchor_list_publishes_none(tmp_path, capsys):
+    import hashlib
+    lg, anchor, contract, summary, ids = _night(tmp_path, scored_ids=set(_ids_of(6)))
+    s = json.loads(summary.read_text())
+    listed = tmp_path / "anchor.yaml"
+    listed.write_text("units: []\n")
+    sha = hashlib.sha256(listed.read_bytes()).hexdigest()
+    # without a probe the stage is null, as it was
+    assert fnn.build(lg, anchor, contract, s)["funnels"]["inferencex"]["stages"]["recoverable"] is None
+    rec = fnn.read_recoverable(_probe_dir(tmp_path, sha, ids), listed)
+    f = fn.validate(fnn.build(lg, anchor, contract, s, None, rec))["funnels"]["inferencex"]
+    # two units are recoverable; the unit the dump does not hold is neither recoverable nor not recovered (it is the API's)
+    assert f["stages"]["recoverable"] == 2
+    assert f["not_recovered"] == {"dump_server_log_absent": 1}
+    # a probe placed for another anchor list is not used, and says why
+    (tmp_path / "other").mkdir()
+    assert fnn.read_recoverable(_probe_dir(tmp_path / "other", "0" * 64, ids), listed) is None
+    assert "places another anchor list" in capsys.readouterr().out
+    assert fnn.read_recoverable(None, listed) is None and fnn.read_recoverable(tmp_path / "absent", listed) is None

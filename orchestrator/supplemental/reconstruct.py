@@ -11,8 +11,8 @@ Environment: INFERENCEX_GIT (a clone of the InferenceX repository with its histo
 validation.json and derived-213.json go; default beside this file). supplement.py then writes the file the scorer's --supplemental reads.
 """
 import gzip, json, os, re, shlex, subprocess, sys, tempfile, collections
-REPO = os.environ["INFERENCEX_GIT"]        # a clone of SemiAnalysisAI/InferenceX with its history
-PULL = os.environ["MATCHED_PULL"]          # the matched pull directory (match.json, dump-rows.jsonl, pull-errors.json, rows-all-*.json)
+REPO = os.environ.get("INFERENCEX_GIT", "")        # a clone of SemiAnalysisAI/InferenceX with its history
+PULL = os.environ.get("MATCHED_PULL", "")          # the matched pull directory (match.json, dump-rows.jsonl, pull-errors.json, rows-all-*.json)
 OUT = os.environ.get("OUT", os.path.dirname(os.path.abspath(__file__)))
 
 def git(*a):
