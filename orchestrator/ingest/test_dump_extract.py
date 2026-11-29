@@ -487,3 +487,46 @@ def test_a_probe_is_placed_again_only_when_the_dump_the_ledger_or_the_anchor_lis
     assert not dx.probe_is_current(d, pin, "r2", "a" * 64)
     assert not dx.probe_is_current(d, pin, "r1", "b" * 64)
     assert not dx.probe_is_current(d, {"ref": "db-dump/y"}, "r1", "a" * 64)
+# ---------------------------------------------------------------- resolving the extract's builds from the run's own records
+class StubResolver:
+    """Answers as build.Resolver does: a commit for an image whose records name one, commit_unresolvable for one that does not."""
+    def __init__(self):
+        self.seen = []
+
+    def resolve(self, image, server_log=None):
+        self.seen.append((image, server_log))
+        b = dx.build.Build(image=image, ref="r")
+        if "v0.21.0" in image or "BANNER" in (server_log or ""):
+            b.commit, b.source, b.distance = "c" * 40, "release_tag" if "v0.21.0" in image else "server_log_banner", -5
+        else:
+            b.why = dx.build.COMMIT_UNRESOLVABLE
+        return b
+
+
+def _dump_point(tmp_path, pid, image, framework="vllm", log=None, source=None, why="commit_unresolvable"):
+    import gzip
+    d = tmp_path / "points" / pid
+    d.mkdir(parents=True)
+    files = {}
+    if log is not None:
+        (d / "server_log.gz").write_bytes(gzip.compress(log.encode(), mtime=0))
+        files["server_log"] = {"path": "server_log.gz", "sha256": "0" * 64}
+    return {"point_id": pid, "source": source or dx.SOURCE_LABEL, "row": {"framework": framework}, "files": files,
+            "build": {"image": image, "commit": None, "source": None, "ref": "r", "distance": None, "match": "estimated", "why": why}}
+
+
+def test_the_dumps_builds_are_resolved_from_their_own_records_and_the_rest_stay_unresolved(tmp_path):
+    pts = [_dump_point(tmp_path, "a", "vllm/vllm-openai:v0.21.0"),                         # a release tag
+           _dump_point(tmp_path, "b", "vllm/vllm-openai:nightly-x", log="the BANNER names it"),   # the log's banner
+           _dump_point(tmp_path, "c", "vllm/vllm-openai:minimax-m3"),                      # no record names a commit
+           _dump_point(tmp_path, "d", "lmsysorg/sglang:v0.5.12", framework="sglang"),      # not vLLM's resolver
+           _dump_point(tmp_path, "e", "vllm/vllm-openai:v0.21.0", source="api")]           # the API lane resolved its own
+    manifest = {"points": pts}
+    r = StubResolver()
+    assert dx.resolve_builds(manifest, tmp_path, r) == 2
+    got = {p["point_id"]: p["build"] for p in pts}
+    assert got["a"]["commit"] == "c" * 40 and got["a"]["match"] == "exact"
+    assert got["b"]["source"] == "server_log_banner" and "BANNER" in r.seen[1][1]
+    assert got["c"]["why"] == "commit_unresolvable" and got["c"]["commit"] is None
+    assert got["d"]["why"] == "commit_unresolvable" and got["e"]["why"] == "commit_unresolvable"
+    assert [s[0] for s in r.seen] == ["vllm/vllm-openai:v0.21.0", "vllm/vllm-openai:nightly-x", "vllm/vllm-openai:minimax-m3"]
