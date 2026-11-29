@@ -529,7 +529,8 @@ class Slice:
             if why is None and kept["server_log_id"] is None:
                 why = "no_server_log"
             facts = {"framework": cfg["framework"], "hardware": cfg["hardware"], "benchmark_type": kept["benchmark_type"],
-                     "measured_date": kept["date"]}
+                     "measured_date": kept["date"], "model": cfg["model"], "precision": cfg["precision"],
+                     "workflow_run_id": kept["workflow_run_id"]}
             self.unit_status[uid] = (*probe_status(why, cfg, kept), facts)
             if why:
                 self.skipped[why] += 1

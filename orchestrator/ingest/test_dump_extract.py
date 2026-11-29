@@ -413,7 +413,7 @@ class FakeLedger:
 
 
 BR_COLS = ["id", "workflow_run_id", "date", "server_log_id", "metrics", "config_id", "benchmark_type"]
-CFG_COLS = ["id", "framework", "hardware"]
+CFG_COLS = ["id", "framework", "hardware", "model", "precision"]
 
 
 def probe_archive(*, bulk=0):
@@ -423,7 +423,7 @@ def probe_archive(*, bulk=0):
           "4\t10\t2026-01-04\t9\t{}\tc3\tsingle_turn",        # TensorRT-LLM
           "5\t10\t2026-01-05\t6\t{}\tc1\tagentic_traces",     # an agentic export
           "6\t10\t2026-01-06\t5\t{}\tc4\tsingle_turn"]        # a Dynamo-fronted vLLM: an engine BLIS runs, outside the lane
-    cfg = ["c1\tvllm\th200", "c2\tsglang\tmi355x", "c3\ttrt\th200", "c4\tdynamo-vllm\th200"]
+    cfg = ["c1\tvllm\th200\tm\tfp8", "c2\tsglang\tmi355x\tm\tfp8", "c3\ttrt\th200\tm\tfp8", "c4\tdynamo-vllm\th200\tm\tfp8"]
     tables = [("benchmark_results", BR_COLS, br), ("configs", CFG_COLS, cfg)]
     tables.append(("server_logs", ["id", "server_log"], ["7\tlog"] + [f"{100 + i}\t{'x' * 60}" for i in range(bulk)]))
     return archive(tables)
@@ -445,6 +445,8 @@ def test_the_probe_places_each_unit_by_whether_the_dump_holds_its_log_and_never_
                    "api": ("not_probed", "not_in_dump")}
     assert sl.logs == {} and sl.bytes_logs == 0                  # the server_logs table was not touched
     doc = dx.probe_doc(sl.unit_status, ledger_revision="r", anchor_sha256="a" * 64, pin={"ref": "db-dump/x"}, checked_on="2026-11-29")
+    facts = sl.unit_status["u2"][2]
+    assert facts["workflow_run_id"] == "10" and facts["model"] == "m" and facts["precision"] == "fp8"   # what a script lookup needs
     assert doc["anchor_units"] == 6 and doc["recoverable"] == {"dump_server_log": 1} and doc["not_probed"] == {"not_in_dump": 1}
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "baseline"))
     import recoverable as rcv
