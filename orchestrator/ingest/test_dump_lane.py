@@ -295,3 +295,14 @@ def test_the_harness_command_carries_a_worker_count_only_when_one_is_given():
     assert "--workers" not in cli.harness_command(**base)
     cmd = cli.harness_command(**base, workers=2)
     assert cmd[cmd.index("--workers") + 1] == "2"
+
+
+def test_the_harness_command_carries_the_sglang_field_list_only_when_the_night_has_one():
+    import cli
+    base = dict(sim="v0.16.0", units="u", pull="p", out="o", catalog="c", registry="r", corpus_dir="k", fields="f",
+                catalog_release="v0.3.0", registry_release="v0.2.0")
+    assert "--sglang-fields" not in cli.harness_command(**base)
+    cmd = cli.harness_command(**base, sglang_fields="sg.json", sglang_declarations="decl.json")
+    assert cmd[cmd.index("--sglang-fields") + 1] == str(Path("sg.json").resolve())
+    assert cmd[cmd.index("--sglang-declarations") + 1] == str(Path("decl.json").resolve())
+    assert "--sglang-declarations" not in cli.harness_command(**base, sglang_fields="sg.json")

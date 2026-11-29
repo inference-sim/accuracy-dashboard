@@ -40,6 +40,7 @@
 #          --catalog DIR --registry DIR --corpus-dir DIR
 #          --fields FILE --catalog-release PIN --registry-release PIN [--max-rss-mb N]
 #          [--workers N] [--engine-report FILE]... [--engine-checkout DIR]
+#          [--sglang-fields FILE [--sglang-declarations FILE]]
 #   run.sh --check-args <the same flags>     validate the flags, do nothing else
 #
 # Exit status: 0 on success, 2 for a refused flag or value, otherwise the failing step's status.
@@ -55,12 +56,12 @@ refuse() {
 
 sim="" sim_repo="https://github.com/inference-sim/inference-sim.git"
 units="" pull="" out="" catalog="" registry="" corpus_dir="" fields="" max_rss_mb="" workers="" have_workers=0 check_only=0
-catalog_release="" registry_release="" engine_checkout="" engine_reports=()
+catalog_release="" registry_release="" engine_checkout="" engine_reports=() sglang_fields="" sglang_declarations=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --check-args) check_only=1; shift; continue ;;
-    --sim|--sim-repo|--units|--pull|--out|--catalog|--registry|--corpus-dir|--catalog-release|--registry-release|--max-rss-mb|--workers|--fields|--engine-report|--engine-checkout)
+    --sim|--sim-repo|--units|--pull|--out|--catalog|--registry|--corpus-dir|--catalog-release|--registry-release|--max-rss-mb|--workers|--fields|--engine-report|--engine-checkout|--sglang-fields|--sglang-declarations)
       [ $# -ge 2 ] || refuse "$1 needs a value"
       case "$1" in
         --sim) sim="$2" ;;
@@ -78,6 +79,8 @@ while [ $# -gt 0 ]; do
         --fields) fields="$2" ;;
         --engine-report) engine_reports+=("$2") ;;
         --engine-checkout) engine_checkout="$2" ;;
+        --sglang-fields) sglang_fields="$2" ;;
+        --sglang-declarations) sglang_declarations="$2" ;;
       esac
       shift 2 ;;
     *) refuse "unknown flag $1" ;;
@@ -123,6 +126,9 @@ fi
 [ -d "$pull" ] || refuse "--pull $pull is not a directory"
 [ -d "$corpus_dir" ] || refuse "--corpus-dir $corpus_dir is not a directory"
 [ -f "$fields" ] || refuse "--fields $fields is not a file"
+[ -z "$sglang_fields" ] || [ -f "$sglang_fields" ] || refuse "--sglang-fields $sglang_fields is not a file"
+[ -z "$sglang_declarations" ] || [ -n "$sglang_fields" ] || refuse "--sglang-declarations needs --sglang-fields"
+[ -z "$sglang_declarations" ] || [ -f "$sglang_declarations" ] || refuse "--sglang-declarations $sglang_declarations is not a file"
 
 # The checkout is this repository only when git's top level is $root itself: a copy unpacked
 # inside some other repository would otherwise record that repository's commit.
@@ -184,6 +190,9 @@ args=(score --pull "$pull" --out "$out" --blis "$src/blis" --units "$units"
 # The commit-distance inputs likewise (design §11.3): without them a run on another commit has no published diff.
 for r in ${engine_reports[@]+"${engine_reports[@]}"}; do args+=(--engine-report "$r"); done
 [ -z "$engine_checkout" ] || args+=(--engine-checkout "$engine_checkout")
+# SGLang's field list, when the night has one: SGLang points are then scored by it (score --sglang-fields).
+[ -z "$sglang_fields" ] || args+=(--sglang-fields "$sglang_fields")
+[ -z "$sglang_declarations" ] || args+=(--sglang-declarations "$sglang_declarations")
 # The clone and the build take minutes: look at the harness again just before it runs.
 if is_checkout; then
   [ "$(git -C "$root" rev-parse HEAD)" = "$head_commit" ] || refuse "the harness checkout moved from $head_commit while the simulator was built"

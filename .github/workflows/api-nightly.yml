@@ -231,6 +231,18 @@ jobs:
               curl -fsSL --retry 3 -o "$FIELDS" \
                 "https://raw.githubusercontent.com/inference-sim/blis-vllm/${vllm_module_ref}/fields.json"
             fi
+            # SGLang's field list is the release's own: engines/sglang/fields.json of the checkout, and its flag table
+            # (declarations.json beside it) is turned into the scorer's declarations at the same commit, so neither can be
+            # older than the build (LIF-6; the scorer refuses a list for another SGLang release). A release that ships no
+            # list leaves SGLang points G5 field_unclassified, as before.
+            SGLANG_ARGS=()
+            if [ "${substrate_embedded:-}" = true ] && [ -f "$SIM/engines/sglang/fields.json" ]; then
+              SG_VERSION="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["engine"]["version"])' "$SIM/engines/sglang/fields.json")"
+              python3 -I orchestrator/ingest/gen_sglang_declarations.py "$SIM/engines/sglang/fields/declarations.json" \
+                --engine-version "$SG_VERSION" --source "inference-sim $(git -C "$SIM" rev-parse --short=8 HEAD) engines/sglang/fields/declarations.json" \
+                --out "$RUNNER_TEMP/sglang-declarations.json"
+              SGLANG_ARGS=(--sglang-fields "$SIM/engines/sglang/fields.json" --sglang-declarations "$RUNNER_TEMP/sglang-declarations.json")
+            fi
             CATALOG="$SUBSTRATE_DIR/catalog"
             REGISTRY="$SUBSTRATE_DIR/registry"
             # The ledger at the same commit: every row of the window is placed in one of its
@@ -283,7 +295,7 @@ jobs:
               --blis "$SIM/blis" --catalog "$CATALOG" --registry "$REGISTRY" \
               --substrate-dir "$SUBSTRATE_DIR" \
               --substrate-version "$substrate_version" --substrate-commit "$substrate_commit" \
-              --corpus-dir "$RUNNER_TEMP/corpora" --fields "$FIELDS" \
+              --corpus-dir "$RUNNER_TEMP/corpora" --fields "$FIELDS" ${SGLANG_ARGS[@]+"${SGLANG_ARGS[@]}"} \
               --dump-extract "$RUNNER_TEMP/dump-extract" --dump-state state/dump --dump-workers 2 $DUMP_FORCE
             echo "::endgroup::"
           done
