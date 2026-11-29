@@ -102,3 +102,14 @@ def reasons(log: str, row: dict) -> list[str]:
         # (an accuracy eval run before or after it on the same server) are apart in time from the timed ones.
         return []
     return [f"{REASON}:{SUBJECT}(expected {want}, logged {got})"]
+
+
+def population_confirmed(log: str, row: dict) -> bool:
+    """Whether the server log itself records that every request the client sent was answered: it holds exactly the client's
+    requests (its warm-up and its measured ones) and no response of another status. The client's own completed count is in
+    no pulled file, so this is the one record of the run's population; a log that cannot be judged (no request lines, an
+    agentic or prefill/decode point), one with a surplus or a deficit, or one with a failed response confirms nothing."""
+    conc = row.get("conc")
+    if row.get("benchmark_type") != "single_turn" or row.get("disagg") or not isinstance(conc, int) or conc < 1:
+        return False
+    return logged_requests(log) == expected_requests(conc) and failed_requests(log) == 0
