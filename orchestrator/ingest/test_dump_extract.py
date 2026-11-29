@@ -8,6 +8,7 @@ import json
 import shutil
 import subprocess
 import sys
+import types
 import threading
 from pathlib import Path
 
@@ -412,18 +413,20 @@ class FakeLedger:
         self.units = units
 
 
-BR_COLS = ["id", "workflow_run_id", "date", "server_log_id", "metrics", "config_id", "benchmark_type"]
-CFG_COLS = ["id", "framework", "hardware"]
+BR_COLS = ["id", "workflow_run_id", "date", "server_log_id", "metrics", "config_id", "benchmark_type", "isl", "osl", "conc", "image",
+           "offload_mode", "recipe_fingerprint"]
+CFG_COLS = ["id", "framework", "hardware", "model", "precision", "spec_method", "disagg", "decode_tp", "decode_ep",
+            "decode_dp_attention", "num_decode_gpu", "is_multinode"]
 
 
 def probe_archive(*, bulk=0):
-    br = ["1\t10\t2026-01-01\t7\t{}\tc1\tsingle_turn",        # vLLM, log kept
-          "2\t10\t2026-01-02\t\\N\t{}\tc1\tsingle_turn",      # vLLM, the dump holds no log
-          "3\t10\t2026-01-03\t8\t{}\tc2\tsingle_turn",        # SGLang on AMD
-          "4\t10\t2026-01-04\t9\t{}\tc3\tsingle_turn",        # TensorRT-LLM
-          "5\t10\t2026-01-05\t6\t{}\tc1\tagentic_traces",     # an agentic export
-          "6\t10\t2026-01-06\t5\t{}\tc4\tsingle_turn"]        # a Dynamo-fronted vLLM: an engine BLIS runs, outside the lane
-    cfg = ["c1\tvllm\th200", "c2\tsglang\tmi355x", "c3\ttrt\th200", "c4\tdynamo-vllm\th200"]
+    br = ["1\t10\t2026-01-01\t7\t{}\tc1\tsingle_turn\t1024\t1024\t4\timg\toff\t\\N",        # vLLM, log kept
+          "2\t10\t2026-01-02\t\\N\t{}\tc1\tsingle_turn\t1024\t1024\t4\timg\toff\t\\N",      # vLLM, the dump holds no log
+          "3\t10\t2026-01-03\t8\t{}\tc2\tsingle_turn\t1024\t1024\t4\timg\toff\t\\N",        # SGLang on AMD
+          "4\t10\t2026-01-04\t9\t{}\tc3\tsingle_turn\t1024\t1024\t4\timg\toff\t\\N",        # TensorRT-LLM
+          "5\t10\t2026-01-05\t6\t{}\tc1\tagentic_traces\t1024\t1024\t4\timg\toff\t\\N",     # an agentic export
+          "6\t10\t2026-01-06\t5\t{}\tc4\tsingle_turn\t1024\t1024\t4\timg\toff\t\\N"]        # a Dynamo-fronted vLLM: an engine BLIS runs, outside the lane
+    cfg = ["c1\tvllm\th200\tm\tfp8\tnone\tf\t4\t1\tf\t4\tf", "c2\tsglang\tmi355x\tm\tfp8\tnone\tf\t4\t1\tf\t4\tf", "c3\ttrt\th200\tm\tfp8\tnone\tf\t4\t1\tf\t4\tf", "c4\tdynamo-vllm\th200\tm\tfp8\tnone\tf\t4\t1\tf\t4\tf"]
     tables = [("benchmark_results", BR_COLS, br), ("configs", CFG_COLS, cfg)]
     tables.append(("server_logs", ["id", "server_log"], ["7\tlog"] + [f"{100 + i}\t{'x' * 60}" for i in range(bulk)]))
     return archive(tables)
@@ -445,6 +448,8 @@ def test_the_probe_places_each_unit_by_whether_the_dump_holds_its_log_and_never_
                    "api": ("not_probed", "not_in_dump")}
     assert sl.logs == {} and sl.bytes_logs == 0                  # the server_logs table was not touched
     doc = dx.probe_doc(sl.unit_status, ledger_revision="r", anchor_sha256="a" * 64, pin={"ref": "db-dump/x"}, checked_on="2026-11-29")
+    facts = sl.unit_status["u2"][2]
+    assert facts["workflow_run_id"] == "10" and facts["model"] == "m" and facts["precision"] == "fp8"   # what a script lookup needs
     assert doc["anchor_units"] == 6 and doc["recoverable"] == {"dump_server_log": 1} and doc["not_probed"] == {"not_in_dump": 1}
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "baseline"))
     import recoverable as rcv
@@ -530,3 +535,63 @@ def test_the_dumps_builds_are_resolved_from_their_own_records_and_the_rest_stay_
     assert got["c"]["why"] == "commit_unresolvable" and got["c"]["commit"] is None
     assert got["d"]["why"] == "commit_unresolvable" and got["e"]["why"] == "commit_unresolvable"
     assert [s[0] for s in r.seen] == ["vllm/vllm-openai:v0.21.0", "vllm/vllm-openai:nightly-x", "vllm/vllm-openai:minimax-m3"]
+
+
+
+# ---------------------------------------------------------------- units whose server log the dump lacks: a reconstructed launch
+def recon_archive():
+    br = ["1\t10\t2026-01-01\t7\t{}\tc1\tsingle_turn\t1024\t1024\t4\timg\toff\t\\N",       # gpt-oss, log kept
+          "2\t10\t2025-11-02\t\\N\t{}\tc1\tsingle_turn\t1024\t1024\t4\timg\toff\t\\N",     # gpt-oss, no log: reconstructible
+          "3\t10\t2025-11-03\t\\N\t{}\tc2\tsingle_turn\t1024\t1024\t4\timg\toff\t\\N",     # a model no script is read for
+          "4\t10\t2025-11-04\t\\N\t{}\tc3\tsingle_turn\t1024\t1024\t4\timg\toff\t\\N",     # speculative decoding
+          "5\t10\t2025-11-05\t\\N\t{}\tc4\tsingle_turn\t1024\t1024\t4\timg\toff\t\\N"]     # an AMD chip
+    cfg = ["c1\tvllm\th200\tgptoss120b\tfp4\tnone\tf\t4\t1\tf\t4\tf", "c2\tvllm\th200\tkimik3\tfp4\tnone\tf\t4\t1\tf\t4\tf",
+           "c3\tvllm\th200\tgptoss120b\tfp4\tmtp\tf\t4\t1\tf\t4\tf", "c4\tvllm\tmi355x\tgptoss120b\tfp4\tnone\tf\t4\t1\tf\t4\tf"]
+    return archive([("benchmark_results", BR_COLS, br), ("configs", CFG_COLS, cfg),
+                    ("server_logs", ["id", "server_log"], ["7\tlog"])])
+
+
+def test_with_reconstruction_on_only_the_single_node_vllm_units_of_a_scripted_model_without_a_log_are_taken():
+    units = {f"u{i}": FakeUnit(str(i)) for i in range(1, 6)}
+    for reconstruct, want in ((False, {}), (True, {"u2": "2"})):
+        sl = dx.Slice(FakeLedger(units), set(units))
+        sl.probe_only, sl.reconstruct = True, reconstruct
+        sl.stream(dx.Archive(io.BytesIO(recon_archive())), Path("unused"))
+        assert sl.recon == want and set(sl.selected) == {"u1"}
+        assert sl.unit_status["u2"][1] == "dump_server_log_absent"      # the probe's account of the unit is not changed by taking it
+
+
+def test_a_reconstructed_unit_is_a_point_with_the_launch_of_its_scripts_commit_and_a_failed_one_is_a_point_without_a_log(
+        tmp_path, monkeypatch):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "supplemental"))
+    import reconstruct_dump as rd
+    sha = "a" * 40
+    kept = {"config_id": "c1", "workflow_run_id": "10"}
+    sl = types.SimpleNamespace(full={"2": kept}, configs={"c1": {"model": "gptoss120b", "hardware": "h200", "precision": "fp4",
+                                                                   "decode_tp": "4"}},
+                               runs={"10": {"head_sha": sha}})
+    pt = types.SimpleNamespace(point_id="u2", row={"date": "2025-11-02", "isl": 1024, "osl": 1024, "conc": 4}, records=["2"],
+                               measurements=[{"record": "2"}], unit=types.SimpleNamespace(identity={"model": "gptoss120b"}))
+    git = types.SimpleNamespace(ensure=lambda s: s == sha)
+    seen = []
+
+    def fake(unit, commit=None):
+        seen.append(commit)
+        base = {"unit_id": "u2", "commit": commit or "b" * 40, "commit_source": "run_head_sha" if commit else "measured_day",
+                "model": "gptoss120b", "hardware": "h200", "precision": "fp4", "image": "vllm/vllm-openai:v0.11.0"}
+        if unit["unit_id"] == "bad":
+            return {**base, "status": "vllm_never_started"}
+        return {**base, "status": "ok", "script": "benchmarks/gptoss_fp4_h200_slurm.sh", "env": {"PYTHONNOUSERSITE": "1"},
+                "args": {"model": "openai/gpt-oss-120b", "tensor_parallel_size": 4, "max_model_len": 2248}}
+    monkeypatch.setattr(rd, "reconstruct_unit", fake)
+    e = dx.reconstructed_point(pt, sl, git, tmp_path)
+    assert seen == [sha] and e["client_commit"] == sha and e["reasons"] == [] and e["files"] == {}
+    supp = e["supplemental_recipe"]
+    assert supp["release"] == "0.11.0" and supp["commit"] == sha[:0] + "a" * 40 and "benchmarks/gptoss_fp4_h200_slurm.sh" in supp["text"]
+    assert supp["launch"]["roles"]["aggregated"]["args"]["tensor-parallel-size"] == 4
+    assert "not validated" not in supp["text"] and "validated against" in supp["text"]
+    pt.point_id = "bad"
+    pt.unit.identity = {"model": "gptoss120b"}
+    sl.runs = {}                                                       # no recorded commit: the unit's day stands in, and a failure is a plain point
+    e = dx.reconstructed_point(pt, sl, git, tmp_path)
+    assert e["reasons"] == ["server_log_missing"] and "supplemental_recipe" not in e and seen[-1] is None
