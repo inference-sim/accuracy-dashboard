@@ -349,7 +349,7 @@ def freeze_point(point: "Point", *, resolver: build.Resolver, gh: art.GitHubArti
             arts = []
             join_reasons.append(f"artifact_unmatched:run_gone_{e.code}")
         j = art.join({**row, "_attempt": attempt}, arts,
-                     lambda a: art.read_result_json(gh.download(a)), agentic=agentic)
+                     lambda a: art.read_result_json(gh.download(a), row), agentic=agentic)
         join_reasons += j.reasons
         entry["result_filename"] = j.result_filename
         if j.result_json is not None:
