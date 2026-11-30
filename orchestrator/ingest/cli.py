@@ -85,11 +85,36 @@ def cmd_pull(a) -> int:
     if unknown:
         _log("FATAL: engines.FRAMEWORKS does not name the framework(s) " + ", ".join(unknown))
         return 3
+    # Incremental: extend a prior frozen pull. A point's measurement is immutable, so one already
+    # frozen is reused verbatim (files + manifest entry), only fresh points are fetched, and
+    # aged-out points leave the store. A cold pull (no --prior, or --prior == --out) freezes
+    # every point. Loaded here, ahead of plan_incremental below, because the unnamed-slugs check
+    # right after also needs it.
+    prior_manifest = pl.load_prior_manifest(Path(a.prior)) if a.prior else None
+    prior_points = prior_manifest["points"] if prior_manifest else []
     if p.unnamed_slugs:
-        # /benchmarks takes display names, so these models' rows can't be listed at all. Fail
-        # rather than publish a pull that silently lacks a model.
-        _log("FATAL: the site names no display name for " + ", ".join(p.unnamed_slugs))
-        return 3
+        # A slug with no prior points is a model the site hasn't published a display name for
+        # yet (api.pull already excludes its rows here, never guessing one): there is nothing of
+        # its to lose, so it is only deferred, not fatal, however many days the site takes to name
+        # it. A slug that DOES have prior points is a different fact -- display_names read a
+        # partial map (the site's shape changed, or its slug -> name map is split across bundles
+        # or objects and parse_display_map/display_names keep only the single best one) -- and
+        # deferring it the same way would prune those already-published points
+        # (plan_incremental: dropped = prior - want). Quietly deleting published data is worse
+        # than failing the pull, so that case stays fatal.
+        established = sorted(set(p.unnamed_slugs) &
+                             {e["row"]["model"] for e in prior_points if e.get("row")})
+        if established:
+            _log("FATAL: the site no longer names " + ", ".join(established) +
+                 ", which already has published points -- display_names likely read a partial map")
+            return 3
+        _log("WARN: deferring " + ", ".join(sorted(p.unnamed_slugs)) + " -- the site has no "
+             "display name for them yet, and they have no published points to lose")
+    if any(PULL_ERROR in (e.get("reasons") or []) for e in prior_points):
+        # A prior manifest that still carries a pull error was never a clean window; reusing its
+        # entries would re-raise the error (and wedge) every night. Start cold instead.
+        _log("pull: prior manifest holds a pull error -- ignoring it and pulling cold")
+        prior_manifest, prior_points = None, []
     # Every row becomes a point only through the ledger: the point is the row's unit, and
     # records the ledger joins are one point (design §10.2). Rows the ledger holds no unit for
     # are listed with why, in the manifest, and counted in coverage.
@@ -109,17 +134,6 @@ def cmd_pull(a) -> int:
         want = set(a.only)
         points_in = [x for x in points_in if x.point_id in want]
         _log(f"pull: --only -> {len(points_in)} of the window's points")
-    # Incremental: extend a prior frozen pull. A point's measurement is immutable, so one already
-    # frozen is reused verbatim (files + manifest entry), only fresh points are fetched, and
-    # aged-out points leave the store. A cold pull (no --prior, or --prior == --out) freezes
-    # every point.
-    prior_manifest = pl.load_prior_manifest(Path(a.prior)) if a.prior else None
-    prior_points = prior_manifest["points"] if prior_manifest else []
-    if any(PULL_ERROR in (e.get("reasons") or []) for e in prior_points):
-        # A prior manifest that still carries a pull error was never a clean window; reusing its
-        # entries would re-raise the error (and wedge) every night. Start cold instead.
-        _log("pull: prior manifest holds a pull error -- ignoring it and pulling cold")
-        prior_manifest, prior_points = None, []
     inc = pl.plan_incremental(points_in, prior_points)
     prior_dir = Path(a.prior) if a.prior else out
     _log(f"pull: reuse {len(inc.reuse)} frozen, freeze {len(inc.fresh)} fresh, drop {len(inc.dropped)} aged-out")
@@ -666,6 +680,15 @@ def cmd_nightly(a) -> int:
         if unknown:
             raise ldg.LedgerError(f"{len(unknown)} anchor units are not units of the ledger {lg.revision} "
                                   f"(first: {unknown[0]}); the anchor list and the ledger are not one release's")
+        # cmd_pull's prior-manifest guard never fires here (prior=None), so check the anchors instead: an
+        # anchored slug losing its name means a partial map, and deferring it would make its scores G5 NOT_IN_FEED.
+        unnamed_anchors = sorted(u for u in anchors if lg.units[u].identity.get("model") in p.unnamed_slugs)
+        if unnamed_anchors:
+            slugs = sorted({lg.units[u].identity["model"] for u in unnamed_anchors})
+            raise RuntimeError(f"the site no longer names {', '.join(slugs)}, which {len(unnamed_anchors)} "
+                               f"anchor unit(s) are scored under (first: {unnamed_anchors[0]}); "
+                               "display_names likely read a partial map -- the night stops rather than let "
+                               "their published scores become G5 NOT_IN_FEED")
         changed = {lg.by_record[str(r["id"])].unit.unit_id for r in differing if str(r["id"]) in lg.by_record}
         missing.clear()
         missing.update({u: pl.ROW_DIFFERS if u in changed else pl.NOT_IN_FEED for u in anchors - listed})
