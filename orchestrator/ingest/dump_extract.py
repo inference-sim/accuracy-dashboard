@@ -21,6 +21,8 @@ the public model-hub API unless `--base-models-from` names a manifest that alrea
 it is cached by CI and never committed (.gitignore), only its sha256 is (dump_pin.json).
 
   dump_extract.py extract --ledger L --anchor A --out DIR (--parts-dir D | --download) [--git-dir G] [--base-models-from M]
+  dump_extract.py probe   --ledger L --anchor A --out DIR (--parts-dir D | --download) --checked-on DATE
+                                                    place every anchor unit by the dump's own records (the funnel's recoverable stage)
   dump_extract.py verify  --extract DIR            the files and the content hash match dump_pin.json (exit 1 if not)
   dump_extract.py hash    --extract DIR            print the content hash
   dump_extract.py cache-key                         print the Actions cache key (dump revision + pinned extract hash)
@@ -147,6 +149,7 @@ class PartStream:
     def __init__(self, pin: dict, parts_dir: Path | None):
         self.pin, self.parts_dir, self.err = pin, parts_dir, []
         self.sent = 0
+        self.stopped = False
         self.proc = subprocess.Popen(["zstd", "-dc", "-q"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         self.out = self.proc.stdout
         self.thread = threading.Thread(target=self._feed, daemon=True)
@@ -162,6 +165,8 @@ class PartStream:
             for part in self.pin["parts"]:
                 h = hashlib.sha256()
                 for block in self._blocks(part):
+                    if self.stopped:
+                        return
                     h.update(block)
                     self.sent += len(block)
                     self.proc.stdin.write(block)
@@ -175,6 +180,14 @@ class PartStream:
                 self.proc.stdin.close()
             except OSError:
                 pass
+
+    def abort(self):
+        """Stop reading: a probe that needs only the first tables never fetches the rest. Nothing after the last byte read is
+        checked, so an aborted stream vouches only for the parts that finished (their sha256 lines)."""
+        self.stopped = True
+        self.proc.kill()
+        self.thread.join(timeout=60)
+        self.proc.wait()
 
     def close(self):
         # Drain what is left (the archive ends after its last table), then insist on a clean finish.
@@ -437,6 +450,32 @@ def select_rule(row: dict) -> str | None:
     return None
 
 
+EXCLUDED, RECOVERABLE, NOT_RECOVERED = "excluded", "recoverable", "not_recovered"
+NOT_PROBED = "not_probed"      # the dump holds none of the unit's records: the API owns it, and this probe says nothing of it
+
+
+def probe_status(why: str | None, cfg: dict, kept: dict) -> tuple[str, str]:
+    """How the dump's own records place one anchor unit it holds (the funnel's recoverable stage, plan row 12), from select_rule's
+    answer for its kept row. The dump records whether a run's server log was kept (benchmark_results.server_log_id), so no log
+    is read: the unit's inputs are recoverable from the dump when its kept row is in the lane and carries one. It is not
+    recovered when the dump holds no log for it, and the API's /server-log is the same data, so its 404 is the same fact."""
+    if why is None:
+        return RECOVERABLE, "dump_server_log"
+    if why == "amd_chip":
+        return EXCLUDED, "amd_or_tpu"
+    if why == "framework_not_scored":
+        try:
+            scored = engines.scored(engines.lookup(cfg["framework"]), {engines.VLLM, engines.SGLANG})
+        except engines.EngineError:
+            return EXCLUDED, f"unknown_framework:{cfg['framework']}"
+        # an engine BLIS runs behind another stack (Dynamo, llm-d, MoRI) is outside the lane, not outside the simulator
+        return (NOT_RECOVERED, f"no_probe:framework_outside_lane:{cfg['framework']}") if scored \
+            else (EXCLUDED, f"engine_unsupported:{cfg['framework']}")
+    if why == "not_single_turn":
+        return NOT_RECOVERED, f"no_probe:{kept['benchmark_type']}"
+    return NOT_RECOVERED, "dump_server_log_absent"
+
+
 class Slice:
     """What one pass over the archive keeps."""
 
@@ -453,6 +492,8 @@ class Slice:
         self.max_id = 0
         self.counts = Counter()
         self.bytes_logs = 0
+        self.unit_status = {}       # unit id -> how the dump's own records place it (probe_status)
+        self.probe_only = False     # stop once the tables that say whether a record has a server log have been read
 
     def benchmark_results(self, a: Archive, entry: dict):
         cols = columns(entry["copy"])
@@ -477,6 +518,7 @@ class Slice:
             have = [r for r in recs if r in self.full]
             if not have:
                 self.skipped["not_in_dump"] += 1              # the API's unit: its records are above the dump's cutoff
+                self.unit_status[uid] = (NOT_PROBED, "not_in_dump", {})
                 continue
             if len(have) != len(recs):
                 raise DumpError(f"unit {uid}: the dump holds {len(have)} of its {len(recs)} records; it is owned by both "
@@ -486,6 +528,14 @@ class Slice:
             why = select_rule({**kept, **cfg})
             if why is None and kept["server_log_id"] is None:
                 why = "no_server_log"
+            facts = {"framework": cfg["framework"], "hardware": cfg["hardware"], "benchmark_type": kept["benchmark_type"],
+                     "measured_date": kept["date"], "model": cfg["model"], "precision": cfg["precision"],
+                     "workflow_run_id": kept["workflow_run_id"], "isl": kept["isl"], "osl": kept["osl"], "conc": kept["conc"],
+                     "image": kept["image"], "spec_method": cfg["spec_method"], "disagg": cfg["disagg"],
+                     "decode_tp": cfg["decode_tp"], "decode_ep": cfg["decode_ep"], "decode_dp_attention": cfg["decode_dp_attention"],
+                     "num_decode_gpu": cfg["num_decode_gpu"], "is_multinode": cfg["is_multinode"],
+                     "offload_mode": kept["offload_mode"], "recipe_fingerprint": kept["recipe_fingerprint"]}
+            self.unit_status[uid] = (*probe_status(why, cfg, kept), facts)
             if why:
                 self.skipped[why] += 1
                 continue
@@ -526,6 +576,8 @@ class Slice:
                 self.configs = {r["id"]: r for r in (record(cols, raw) for raw in rows(a))}
                 self.pick_units()
                 log(f"  {len(self.selected)} units selected; skipped {dict(self.skipped)}")
+                if self.probe_only:
+                    return
             elif name == "server_logs":
                 self.server_logs(a, e, tmp)
             else:
@@ -533,7 +585,7 @@ class Slice:
                 self.runs = {r["id"]: r for r in (record(cols, raw) for raw in rows(a))}
                 self.counts["workflow_runs"] = len(self.runs)
             done.add(name)
-        if done != set(TABLES):
+        if not self.probe_only and done != set(TABLES):
             raise DumpError(f"the archive lacks the tables {sorted(set(TABLES) - done)}")
 
     # -- after the pass
@@ -781,6 +833,75 @@ def verify(extract: Path, pin: dict) -> list[str]:
 
 
 # ---------------------------------------------------------------- the command
+def probe_doc(statuses: dict, *, ledger_revision: str, anchor_sha256: str, pin: dict, checked_on: str) -> dict:
+    """The recoverable-1 document (baseline/recoverable.py) for the anchor units `statuses` places: counts by detail, for
+    the units the dump holds, and the units it does not hold listed as the API's. `statuses` is Slice.unit_status."""
+    by = {k: Counter() for k in (EXCLUDED, RECOVERABLE, NOT_RECOVERED, NOT_PROBED)}
+    for state, detail, _ in statuses.values():
+        by[state][detail] += 1
+    probed = {k: dict(sorted(v.items())) for k, v in by.items() if k != NOT_PROBED}
+    # anchor_units counts the units the probe placed, so the parts add up as recoverable.check requires; the units the dump
+    # does not hold are listed beside, not folded into "not recovered": the API may well hold their logs.
+    return {"format": "recoverable-1", "anchor_units": len(statuses) - sum(by[NOT_PROBED].values()), "checked_on": checked_on,
+            **probed, "not_probed": dict(sorted(by[NOT_PROBED].items())),
+            "source": {"dump": pin["ref"], "ledger_revision": ledger_revision, "anchor_list_sha256": anchor_sha256,
+                       "probed": ["db-dump:benchmark_results.server_log_id"],
+                       "meaning": "A unit is recoverable when the dump's kept record of it is a single-turn vLLM or SGLang run on "
+                                  "a modelled chip and the dump holds its server log (the same data the API serves at "
+                                  "/server-log, which answers 404 for the rest). A unit the dump does not hold is the API's "
+                                  "(not_in_dump) and is not probed here. Recoverable is a floor: a run whose inputs can be "
+                                  "recovered another way (a job log, a recipe at the run's commit) is not counted."}}
+
+
+PROBE_JSON, PROBE_UNITS = "recoverable.json", "recoverable.jsonl"
+
+
+def probe_is_current(directory: Path, pin: dict, ledger_revision: str, anchor_sha256: str) -> bool:
+    """Whether `directory` holds a probe of this dump, ledger and anchor list: the dump's records do not change, so a probe is
+    placed again only when one of the three does."""
+    try:
+        src = json.loads((directory / PROBE_JSON).read_text())["source"]
+    except (OSError, ValueError, KeyError):
+        return False
+    return ((src.get("dump"), src.get("ledger_revision"), src.get("anchor_list_sha256")) == (pin["ref"], ledger_revision, anchor_sha256)
+            and (directory / PROBE_UNITS).is_file())
+
+
+def cmd_probe(a) -> int:
+    """Place every anchor unit by the dump's own records, reading only the tables that say whether a run's server log exists
+    (benchmark_results and configs, the first of the archive), and stop there. Writes recoverable.json (recoverable-1) and
+    recoverable.jsonl (one line per unit) into --out, unless it already holds this dump's, ledger's and anchor list's."""
+    pin = load_pin(Path(a.pin))
+    lg = ldg.load(Path(a.ledger))
+    anchors = ldg.read_unit_set(Path(a.anchor), "anchor")
+    unknown = sorted(anchors - set(lg.units))
+    if unknown:
+        raise DumpError(f"{len(unknown)} anchor units are not units of the ledger {lg.revision}, the first {unknown[0]}")
+    out = Path(a.out)
+    anchor_sha = hashlib.sha256(Path(a.anchor).read_bytes()).hexdigest()
+    if not a.force and probe_is_current(out, pin, lg.revision, anchor_sha):
+        log(f"{out} already places these anchor units by {pin['ref']}")
+        return 0
+    sl = Slice(lg, anchors)
+    sl.probe_only = True
+    ps = PartStream(pin, Path(a.parts_dir) if a.parts_dir else None)
+    log(f"streaming {pin['ref']} up to the end of benchmark_results and configs")
+    try:
+        sl.stream(Archive(ps.out), Path(a.tmp) if a.tmp else out.parent / "probe.tmp")
+    finally:
+        ps.abort()
+    if len(sl.unit_status) != len(anchors):
+        raise DumpError(f"the probe placed {len(sl.unit_status)} of {len(anchors)} anchor units")
+    doc = probe_doc(sl.unit_status, ledger_revision=lg.revision, anchor_sha256=anchor_sha, pin=pin, checked_on=a.checked_on)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / PROBE_UNITS).write_text("".join(
+        json.dumps({"unit_id": u, "status": st, "detail": d, **facts}, sort_keys=True) + "\n"
+        for u, (st, d, facts) in sorted(sl.unit_status.items())))
+    (out / PROBE_JSON).write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
+    log(f"wrote {out}: " + ", ".join(f"{k} {sum(doc[k].values())}" for k in (EXCLUDED, RECOVERABLE, NOT_RECOVERED, NOT_PROBED)))
+    return 0
+
+
 def cmd_extract(a) -> int:
     pin = load_pin(Path(a.pin))
     out = Path(a.out)
@@ -849,6 +970,17 @@ def main(argv=None) -> int:
     p.add_argument("--pulled-at")
     p.add_argument("--workers", type=int, default=2)
     p.add_argument("--no-verify", action="store_true", help="skip the check against the pinned extract hash")
+    p = sub.add_parser("probe", help="place every anchor unit by the dump's own records (plan row 12), without extracting")
+    p.add_argument("--ledger", required=True)
+    p.add_argument("--anchor", required=True)
+    p.add_argument("--out", required=True, help="the directory recoverable.json (recoverable-1) and recoverable.jsonl (one line per "
+                   "unit: id, status, detail and the kept row's facts) are written to")
+    p.add_argument("--force", action="store_true", help="place the units again although the directory holds this dump's probe")
+    p.add_argument("--checked-on", required=True)
+    p.add_argument("--tmp")
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--parts-dir")
+    g.add_argument("--download", action="store_true")
     p = sub.add_parser("verify")
     p.add_argument("--extract", required=True)
     p = sub.add_parser("hash")
@@ -858,6 +990,8 @@ def main(argv=None) -> int:
     try:
         if a.cmd == "extract":
             return cmd_extract(a)
+        if a.cmd == "probe":
+            return cmd_probe(a)
         if a.cmd == "hash":
             print(content_sha256(Path(a.extract)))
             return 0

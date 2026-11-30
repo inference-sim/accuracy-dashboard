@@ -205,7 +205,7 @@ def inferencex_units(anchor: dict, recoverable: list[dict] | None, outcomes: dic
             u["excluded"] = r["detail"]
         elif o.get("g5") in OUT_OF_SCOPE:
             u["excluded"] = o["g5"]
-        elif r is not None:
+        elif r is not None and r["status"] in ("recoverable", "not_recovered"):      # a unit a probe did not reach stays unprobed
             u["recoverable"] = r["status"] == "recoverable"
             if r["status"] == "not_recovered":
                 u["blocked"] = r["detail"]
