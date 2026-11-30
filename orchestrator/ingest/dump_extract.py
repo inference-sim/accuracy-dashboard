@@ -450,6 +450,16 @@ def select_rule(row: dict) -> str | None:
     return None
 
 
+RECONSTRUCTED_MODELS = ("gptoss120b", "llama70b")
+
+
+def reconstructible(cfg: dict, kept: dict) -> bool:
+    """A single-node, aggregated, non-speculative vLLM run of a model whose benchmark scripts the reconstruction reads."""
+    return (cfg["framework"] == "vllm" and cfg["model"] in RECONSTRUCTED_MODELS and kept["benchmark_type"] == SELECTED_TYPE
+            and cfg["disagg"] == "f" and cfg["is_multinode"] == "f" and cfg["spec_method"] == "none"
+            and not str(cfg["hardware"]).startswith(EXCLUDED_HARDWARE_PREFIX))
+
+
 EXCLUDED, RECOVERABLE, NOT_RECOVERED = "excluded", "recoverable", "not_recovered"
 NOT_PROBED = "not_probed"      # the dump holds none of the unit's records: the API owns it, and this probe says nothing of it
 
@@ -493,6 +503,8 @@ class Slice:
         self.counts = Counter()
         self.bytes_logs = 0
         self.unit_status = {}       # unit id -> how the dump's own records place it (probe_status)
+        self.reconstruct = False    # also take the single-node vLLM units whose server log the dump lacks (reconstructed launches)
+        self.recon = {}             # unit id -> kept record id, for those units
         self.probe_only = False     # stop once the tables that say whether a record has a server log have been read
 
     def benchmark_results(self, a: Archive, entry: dict):
@@ -536,6 +548,9 @@ class Slice:
                      "num_decode_gpu": cfg["num_decode_gpu"], "is_multinode": cfg["is_multinode"],
                      "offload_mode": kept["offload_mode"], "recipe_fingerprint": kept["recipe_fingerprint"]}
             self.unit_status[uid] = (*probe_status(why, cfg, kept), facts)
+            if why == "no_server_log" and self.reconstruct and reconstructible(cfg, kept):
+                self.recon[uid] = have[0]
+                continue
             if why:
                 self.skipped[why] += 1
                 continue
@@ -600,7 +615,7 @@ class Slice:
 
     def point_rows(self) -> list[dict]:
         out = []
-        for uid in self.selected:
+        for uid in [*self.selected, *self.recon]:
             for rid in self.lg.units[uid].records():
                 br = self.full[rid]
                 out.append(api_row(br, self.configs[br["config_id"]], self.runs[br["workflow_run_id"]]))
@@ -757,8 +772,8 @@ def freeze(sl: Slice, out: Path, git_dir: Path, workers: int) -> list[dict]:
     lg = sl.lg
     placed = pl.place(rows_, lg, dates=sl.run_dates())
     byid = {p.point_id: p for p in placed.points}
-    if set(byid) != set(sl.selected):
-        raise DumpError(f"placing the rows gave {len(byid)} units, the selection {len(sl.selected)}")
+    if set(byid) != set(sl.selected) | set(sl.recon):
+        raise DumpError(f"placing the rows gave {len(byid)} units, the selection {len(sl.selected) + len(sl.recon)}")
     shas = {str(r["github_run_id"]): r["head_sha"] for r in sl.runs.values() if r["head_sha"]}
     git = Git(git_dir)
 
@@ -782,6 +797,8 @@ def freeze(sl: Slice, out: Path, git_dir: Path, workers: int) -> list[dict]:
 
     def one(uid):
         pt = byid[uid]
+        if uid in sl.recon:
+            return reconstructed_point(pt, sl, git, git_dir)
         try:
             e = pl.freeze_point(pt, resolver=resolver, gh=gh, fetch=fetch, out=out, recipes=recipes, scoring=scoring)
             if "server_log" in e["files"]:
@@ -800,6 +817,73 @@ def freeze(sl: Slice, out: Path, git_dir: Path, workers: int) -> list[dict]:
             if n % 200 == 0:
                 log(f"  frozen {n}/{len(byid)}")
     return done
+
+
+def reconstructed_point(pt, sl: Slice, git: Git, git_dir: Path) -> dict:
+    """The manifest entry of a unit whose server log the dump lacks: no file, and the launch rebuilt from the InferenceX benchmark
+    script at the run's own commit (workflow_runs.head_sha) as `supplemental_recipe`, the shape ingest/supplemental.points writes
+    for a unit whose recipe is gone. A unit whose launch cannot be rebuilt is a plain point without a log (G5 server_log_missing)."""
+    sys.path.insert(0, str(HERE.parent / "supplemental"))
+    import reconstruct as rc
+    import reconstruct_dump as rd
+    import supplemental as sup
+    row = pt.row
+    kept = sl.full[pt.records[0]]
+    cfg = sl.configs[kept["config_id"]]
+    sha = (sl.runs.get(kept["workflow_run_id"]) or {}).get("head_sha")
+    commit = sha if sha and git.ensure(sha) else None
+    rc.REPO = str(git_dir)
+    unit = {"unit_id": pt.point_id, "model": cfg["model"], "hardware": cfg["hardware"], "precision": cfg["precision"],
+            "measured_date": str(row["date"])[:10], "isl": row["isl"], "osl": row["osl"], "conc": row["conc"],
+            "decode_tp": cfg["decode_tp"]}
+    rec = rd.reconstruct_unit(unit, commit)
+    e = {"point_id": pt.point_id, "identity": dict(pt.unit.identity), "row": row, "records": pt.records,
+         "measurements": pt.measurements, "files": {}, "source": SOURCE_LABEL, "client_args": None,
+         "client_args_reason": "job_log_expired", "client_commit": commit, "result_filename": None,
+         "artifact_notes": ["artifact_unmatched:no_recipe_fingerprint"], "reconstruction": {k: rec.get(k) for k in
+                                                                                             ("status", "commit_source", "script")}}
+    if rec["status"] != "ok":
+        return {**e, "reasons": ["server_log_missing"], "build": None}
+    supp = sup.entry_for(rd.supplemental_unit(rec, int(row["isl"]), int(row["osl"])))
+    return {**e, "reasons": [], "supplemental_recipe": supp,
+            "build": {"image": rec["image"], "commit": None, "source": "supplemental", "ref": build.VLLM_REF, "distance": None,
+                      "match": "estimated", "why": build.COMMIT_UNRESOLVABLE}}
+
+
+def validate_reconstruction(sl: Slice, out: Path, git: Git, git_dir: Path) -> dict:
+    """Reconstruct, at the run's own commit, each selected unit of a reconstructed model whose server log the dump holds, and
+    compare every argument the log records as passed (reconstruct_dump.validate_unit). Per model: the units compared, the ones
+    reconstructed, the ones equal, and how often each argument differed."""
+    sys.path.insert(0, str(HERE.parent / "supplemental"))
+    import reconstruct as rc
+    import reconstruct_dump as rd
+    rc.REPO = str(git_dir)
+    res: dict = {}
+    for uid, rid in sorted(sl.selected.items()):
+        kept = sl.full[rid]
+        cfg = sl.configs[kept["config_id"]]
+        if not reconstructible(cfg, kept):
+            continue
+        sha = (sl.runs.get(kept["workflow_run_id"]) or {}).get("head_sha")
+        unit = {"unit_id": uid, "model": cfg["model"], "hardware": cfg["hardware"], "precision": cfg["precision"],
+                "measured_date": str(kept["date"])[:10], "isl": kept["isl"], "osl": kept["osl"], "conc": kept["conc"],
+                "decode_tp": cfg["decode_tp"]}
+        rec = rd.reconstruct_unit(unit, sha if sha and git.ensure(sha) else None)
+        m = res.setdefault(cfg["model"], {"units": 0, "reconstructed": 0, "equal": 0, "by_status": Counter(), "differing_arguments": Counter()})
+        m["units"] += 1
+        m["by_status"][rec["status"]] += 1
+        if rec["status"] != "ok":
+            continue
+        m["reconstructed"] += 1
+        log_gz = out / "points" / uid / "server_log.gz"
+        recorded = rc.recorded_args(str(log_gz)) if log_gz.is_file() else None
+        if recorded is None:
+            m["by_status"]["no_recorded_args"] += 1
+            continue
+        diffs = rd.compare_args(rec["args"], recorded)
+        m["equal"] += not diffs
+        m["differing_arguments"].update(diffs)
+    return {k: {**v, "by_status": dict(v["by_status"]), "differing_arguments": dict(v["differing_arguments"])} for k, v in res.items()}
 
 
 def write_extract(out: Path, points: list[dict], pin: dict, lg, bases: dict, pulled_at: str, cutoff_id: int) -> str:
@@ -942,6 +1026,7 @@ def cmd_extract(a) -> int:
         log(f"cloning the recipe repository to {git_dir}")
         subprocess.run(["git", "clone", "--bare", "-q", f"https://github.com/{pl.IX_REPO}.git", str(git_dir)], check=True)
     sl = Slice(lg, anchors)
+    sl.reconstruct = a.reconstruct
     ps = PartStream(pin, Path(a.parts_dir) if a.parts_dir else None)
     log(f"streaming {len(pin['parts'])} parts of {pin['ref']}")
     try:
@@ -952,6 +1037,7 @@ def cmd_extract(a) -> int:
     log(f"stream done in {stream_s:.0f} s: {sl.counts['benchmark_results']} records, max id {sl.max_id}, "
         f"{len(sl.selected)} units, {sl.bytes_logs / 1e6:.0f} MB of logs kept")
     points = freeze(sl, out, git_dir, a.workers)
+    validation = validate_reconstruction(sl, out, Git(git_dir), git_dir) if a.reconstruct else None
     prior = None
     if a.base_models_from:
         prior = json.loads(Path(a.base_models_from).read_text()).get("base_models") or {}
@@ -964,6 +1050,10 @@ def cmd_extract(a) -> int:
               "stream_seconds": round(stream_s), "total_seconds": round(time.time() - t0),
               "peak_rss_mb": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1 << 20 if sys.platform == "darwin" else 1 << 10)),
               "log_bytes_kept": sl.bytes_logs}
+    if a.reconstruct:
+        report["reconstructed"] = {"units": len(sl.recon), "by_status": dict(Counter((p.get("reconstruction") or {}).get("status")
+                                                                                    for p in points if p["point_id"] in sl.recon)),
+                                   "validation_against_logs": validation}
     (out / "extract-report.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
     shutil.rmtree(tmp / "logs", ignore_errors=True)
     log(json.dumps(report, sort_keys=True))
@@ -990,6 +1080,8 @@ def main(argv=None) -> int:
     p.add_argument("--no-hub", action="store_true", help="look up no base_model on the model hub")
     p.add_argument("--pulled-at")
     p.add_argument("--workers", type=int, default=2)
+    p.add_argument("--reconstruct", action="store_true", help="also take the single-node vLLM units of a reconstructed model whose "
+                   "server log the dump lacks, with their launch rebuilt from the benchmark script at the run's commit")
     p.add_argument("--no-verify", action="store_true", help="skip the check against the pinned extract hash")
     p = sub.add_parser("probe", help="place every anchor unit by the dump's own records (plan row 12), without extracting")
     p.add_argument("--ledger", required=True)
