@@ -624,3 +624,13 @@ def test_an_sglang_unit_without_a_log_is_taken_and_its_script_command_is_frozen_
     monkeypatch.setattr(rd, "reconstruct_sglang_unit", lambda u, c=None: {"status": "sglang_never_started"})
     e = dx.reconstructed_sglang_point(pt, {**cfg_sg, "decode_ep": "1", "decode_dp_attention": "f"}, unit, None, tmp_path)
     assert e["reasons"] == ["server_log_missing"] and e["files"] == {}
+
+
+def test_a_log_that_prints_the_launchers_staging_directory_of_the_repository_the_script_names_is_the_same_value():
+    # b200 runners pass /lustre/fsw/models/dsr1-0528-nvfp4-v2 where the script says nvidia/DeepSeek-R1-0528-FP4-V2 (launch_b200-dgxc.sh)
+    assert dx.same_value("model_path", "nvidia/DeepSeek-R1-0528-FP4-V2", "/lustre/fsw/models/dsr1-0528-nvfp4-v2")
+    assert dx.same_value("model_path", "deepseek-ai/DeepSeek-R1-0528", "/lustre/fsw/models/dsr1-0528-fp8/")
+    # another quantisation, another model, a directory the launcher does not name, or another flag is a difference
+    assert not dx.same_value("model_path", "deepseek-ai/DeepSeek-R1-0528", "/lustre/fsw/models/dsr1-0528-nvfp4-v2")
+    assert not dx.same_value("model_path", "nvidia/DeepSeek-R1-0528-FP4-V2", "/lustre/fsw/models/some-other-dir")
+    assert not dx.same_value("tp_size", 8, 4) and dx.same_value("tp_size", 8, 8)

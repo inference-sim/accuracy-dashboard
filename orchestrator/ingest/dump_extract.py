@@ -881,6 +881,29 @@ def reconstructed_sglang_point(pt, cfg: dict, unit: dict, commit: str | None, ou
                       "match": "estimated", "why": build.COMMIT_UNRESOLVABLE}}
 
 
+# The checkpoint directories a b200 runner passes as --model-path where the script names the repository: the launcher
+# (SemiAnalysisAI/InferenceX at 6a4fe2a127, runners/launch_b200-dgxc.sh:19-26) sets MODEL_PATH=/lustre/fsw/models/dsr1-0528-nvfp4-v2
+# for MODEL_PREFIX dsr1 at PRECISION fp4 and .../dsr1-0528-fp8 at fp8, and nvidia-master.yaml binds those to the models
+# nvidia/DeepSeek-R1-0528-FP4-V2 (dsr1-fp4-b200-sglang) and deepseek-ai/DeepSeek-R1-0528 (dsr1-fp8-b200-sglang). Used only to
+# compare a rebuilt command with a log; support.STAGED_ALIASES, which the scorer reads, is not changed by it.
+LAUNCHER_CHECKPOINTS = {
+    "dsr1-0528-nvfp4-v2": "nvidia/DeepSeek-R1-0528-FP4-V2",
+    "dsr1-0528-fp8": "deepseek-ai/DeepSeek-R1-0528",
+}
+
+
+def same_value(argument: str, rebuilt, logged) -> bool:
+    """Whether a rebuilt flag value and the one the log prints are one value. A --model-path is also one when the script names the
+    repository and the log prints the launcher's staging directory of that repository (LAUNCHER_CHECKPOINTS): the same files
+    under another name. A path outside the table is a difference."""
+    if st._canon(rebuilt) == st._canon(logged):
+        return True
+    if argument == "model_path" and isinstance(logged, str) and isinstance(rebuilt, str):
+        staged = LAUNCHER_CHECKPOINTS.get(logged.rstrip("/").rsplit("/", 1)[-1])
+        return staged is not None and staged == rebuilt
+    return False
+
+
 def _validate_sglang(sl: Slice, uid: str, kept: dict, cfg: dict, out: Path, git: Git, res: dict) -> None:
     """Reconstruct a dsr1 SGLang unit whose server log the dump holds and compare each flag of the rebuilt command with the value the
     log's `server_args=ServerArgs(...)` line prints for it (SGLang prints the value it used, so a flag the run passed must be the
@@ -908,7 +931,7 @@ def _validate_sglang(sl: Slice, uid: str, kept: dict, cfg: dict, out: Path, git:
     got = ss.read_launch_command(rec["command"], decl).values
     printed = ss.read_server_args(gzip.decompress(log_gz.read_bytes()).decode("utf-8", "replace")).values
     diffs = {k: (v[0], printed[k][0]) for k, v in got.items() if not k.startswith("env.") and k in printed and v
-             and st._canon(v[0]) != st._canon(printed[k][0])}
+             and not same_value(k, v[0], printed[k][0])}
     m["equal"] += not diffs
     m["differing_arguments"].update(diffs.keys())
     for k, (rebuilt, logged) in sorted(diffs.items()):          # each difference, so a reader can see whether it is a name or a value
