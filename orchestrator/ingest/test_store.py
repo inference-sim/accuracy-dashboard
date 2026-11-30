@@ -1,5 +1,5 @@
-"""The persistent store (docs/design-cluster-nightly.md 4.2): what GitHub and the API expire is kept and served back, and
-the published files are replaced atomically, so a rewrite never reaches another tree that hardlinks them (4.3)."""
+"""The persistent store (discussion #207): what GitHub and the API expire is kept and served back, and
+the published files are replaced atomically, so a rewrite never reaches another tree that hardlinks them."""
 import io
 import json
 import os

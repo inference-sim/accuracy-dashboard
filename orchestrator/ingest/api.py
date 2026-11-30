@@ -158,7 +158,7 @@ def server_log(fetch, row_id) -> str | None:
 
 class KeptServerLogs:
     """A `fetch` that keeps every /server-log the API serves (store/server-logs/<row id>.json.gz) and answers from the
-    kept copy after, so a log the API later drops (404, 413) is still read (design docs/design-cluster-nightly.md 4.2).
+    kept copy after, so a log the API later drops (404, 413) is still read (discussion #207).
     A row's log is a fact about its measurement and does not change. Only a response carrying a log is kept; an empty
     one is asked again next night. Every other URL goes to `fetch` untouched."""
 

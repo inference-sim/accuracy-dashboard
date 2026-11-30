@@ -8,6 +8,12 @@ name: api-nightly
 # into the published summary). Only the agentic artifact downloads are cached, via actions/cache
 # (ephemeral, not committed), to keep a BLIS-release night fast.
 #
+# Running on the cluster (discussion #207, deploy/cluster/README.md): two repository variables move run-night onto the
+# cluster's runner set with a persistent store, and leave every other job where it is. NIGHTLY_RUNNER names the runner set
+# (unset: ubuntu-latest); NIGHTLY_STORE is the store's mount path on it (unset: no store). With a store, `cli.py nightly
+# --store` keeps what GitHub and the API expire (artifact zips and listings, run commits, job-log archives, server logs) and
+# serves it back, and replaces the actions/cache artifact cache. Unset both and the night runs exactly as before.
+#
 # Two triggers, detected inside `cli.py nightly` from last night's point-id set in state, never
 # here (#15, "Two triggers, two actions"):
 #   * an IX data release (a new point id)  -> fetch+score only the new points, merge into the live
@@ -113,11 +119,13 @@ jobs:
   # ----------------------------------------------------------------- 2. run the night (pull+score)
   run-night:
     needs: resolve
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.NIGHTLY_RUNNER || 'ubuntu-latest' }}
     # A BLIS-release night re-fetches the whole window (~4.5 h cold, mostly artifact downloads);
     # parallel downloads + a warm artifact cache bring it well under GitHub's 360-min cap and inside
     # #15's 6 h budget. An IX-only night fetches only the delta and is minutes.
     timeout-minutes: 345
+    env:
+      NIGHTLY_STORE: ${{ vars.NIGHTLY_STORE }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Read the Go release from the pin file
@@ -141,8 +149,9 @@ jobs:
       # on disk (GitHubArtifacts.download). Ephemeral and NOT committed -- a cold cache just means a
       # slower night, never wrong data. Single-turn needs no artifact (its log is the live API's
       # /server-log), so this holds only the agentic working set, well under the 10 GB cache limit.
+      # With a store (NIGHTLY_STORE) the zips live there instead, and ignore_cache does not apply to it.
       - name: Restore the artifact-download cache
-        if: ${{ !inputs.ignore_cache }}
+        if: ${{ !inputs.ignore_cache && !vars.NIGHTLY_STORE }}
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/artifacts
@@ -198,6 +207,14 @@ jobs:
           DUMP_FORCE: ${{ inputs.force_dump && '--dump-force' || '' }}
         run: |
           set -euo pipefail
+          # The artifact zips: in the store when there is one (it also keeps listings, logs and server logs), else in the
+          # actions/cache directory restored above.
+          STORE_FLAG=()
+          ARTIFACTS="$RUNNER_TEMP/artifacts"
+          if [ -n "${NIGHTLY_STORE:-}" ]; then
+            STORE_FLAG=(--store "$NIGHTLY_STORE")
+            ARTIFACTS="$NIGHTLY_STORE/artifacts"
+          fi
           for BLIS_TAG in $BLIS_TAGS; do
             echo "::group::score $BLIS_TAG"
             rm -rf "$RUNNER_TEMP/sim" "$RUNNER_TEMP/substrate" \
@@ -276,7 +293,7 @@ jobs:
               --keep-api "$KEEP_API" \
               --today "$TODAY" \
               --workers 4 --agentic-workers 1 --download-workers 4 --max-rss-mb 13000 \
-              --cache "$RUNNER_TEMP/artifacts" --corpus-cache "$RUNNER_TEMP/corpus-cache" \
+              --cache "$ARTIFACTS" "${STORE_FLAG[@]}" --corpus-cache "$RUNNER_TEMP/corpus-cache" \
               --work "$RUNNER_TEMP/contract" --score-work "$RUNNER_TEMP/scorework" \
               --evaluator-commit "$GITHUB_SHA" \
               --ledger "$LEDGER" \

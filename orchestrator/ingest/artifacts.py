@@ -293,7 +293,7 @@ class GitHubArtifacts:
     """Lists a run's artifacts and downloads them (authenticated; the archive URL redirects to
     blob storage, which must not receive the GitHub token). Downloads are cached by artifact id.
 
-    With a `store` (a persistent directory, design docs/design-cluster-nightly.md 4.2), what GitHub expires or deletes is
+    With a `store` (a persistent directory, discussion #207), what GitHub expires or deletes is
     kept and used after it is gone: each run's artifact listing (store/listings), its commit (store/runs), and each
     completed run attempt's log archive and job list (store/joblogs). An artifact whose zip is in the cache is never
     treated as expired, so a point frozen from it once freezes the same way every night after. Without a store nothing

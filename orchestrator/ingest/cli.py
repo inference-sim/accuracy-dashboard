@@ -148,7 +148,7 @@ def cmd_pull(a) -> int:
                               ref=vllm_ref)
     # A persistent store keeps what upstream expires (artifact listings, job logs, API server logs) and serves it back,
     # so a night downloads only what it has never seen and freezes each point from the same bytes every night
-    # (docs/design-cluster-nightly.md 4.2). The point is frozen again every night from those bytes, by this code and
+    # (discussion #207). The point is frozen again every night from those bytes, by this code and
     # this night's vLLM ref, so nothing derived is reused stale.
     store = Path(a.store) if getattr(a, "store", None) else None
     cache_dir = Path(a.cache) if a.cache else (store / "artifacts" if store else out / "_artifacts")

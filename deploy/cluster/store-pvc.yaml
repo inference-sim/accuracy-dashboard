@@ -1,0 +1,17 @@
+# The nightly's persistent store, mounted at /store by the blis-dashboard-nightly runner (runner-values.yaml).
+# ReadWriteMany so a later job (promote, backup) can mount it beside the runner; one writer at a time is the workflow's
+# concurrency group plus maxRunners: 1. Expandable: grow it with `oc patch pvc ix-store`, no data copy.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ix-store
+  namespace: blis
+  labels:
+    app.kubernetes.io/name: blis-dashboard-nightly
+    app.kubernetes.io/component: store
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: ibm-spectrum-scale-fileset
+  resources:
+    requests:
+      storage: 100Gi

@@ -1,8 +1,8 @@
 """Replace a file atomically: write a temp file in the same directory, fsync it, then os.replace it over the target.
 
 A reader (or a crash) sees the old file or the new one, never a truncated one. It also never writes through an existing
-inode, so a file that is hardlinked into another tree (a published view sharing a snapshot with the archive, design
-docs/design-cluster-nightly.md 4.3) gets a new inode here, and the other tree keeps its bytes.
+inode, so a file that is hardlinked into another tree (a published view sharing a snapshot with the archive in the
+cluster nightly design, discussion #207) gets a new inode here, and the other tree keeps its bytes.
 """
 from __future__ import annotations
 
