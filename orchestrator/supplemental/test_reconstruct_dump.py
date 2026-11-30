@@ -4,6 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import reconstruct_dump as rd  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "ingest"))
 
 GPTOSS_TMPL = """name: gptoss
 jobs:
@@ -40,3 +41,16 @@ def test_arguments_equal_when_the_script_states_a_subset_of_the_logged_config_an
     assert rd.compare_args(ok, recorded) == {}
     bad = {**ok, "max_model_len": 2248, "gpu_memory_utilization": 0.95}
     assert set(rd.compare_args(bad, recorded)) == {"max_model_len", "gpu_memory_utilization"}
+
+
+def test_a_recorded_sglang_launch_is_written_as_the_export_lines_and_command_the_scorer_reads():
+    rec = {"env": {"SGL_ENABLE_JIT_DEEPGEMM": "false", "PYTHONNOUSERSITE": "1"},
+           "argv": ["-m", "sglang.launch_server", "--model-path=deepseek-ai/DeepSeek-R1-0528", "--tensor-parallel-size=8",
+                    "--scheduler-recv-interval", "30"]}
+    text = rd.sglang_command(rec)
+    assert text.splitlines() == ["export SGL_ENABLE_JIT_DEEPGEMM=false",
+                                 "PYTHONNOUSERSITE=1 python3 -m sglang.launch_server --model-path=deepseek-ai/DeepSeek-R1-0528 "
+                                 "--tensor-parallel-size=8 --scheduler-recv-interval 30"]
+    import sglang_settings as ss
+    r = ss.read_launch_command(text, ss.load_declarations())
+    assert r.values["tp_size"] == [8] and r.values["scheduler_recv_interval"] == [30] and r.values["env.SGL_ENABLE_JIT_DEEPGEMM"] == ["false"]

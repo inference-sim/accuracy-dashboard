@@ -756,3 +756,45 @@ def test_a_flag_whose_value_the_shell_computes_is_named_with_its_value_left_to_t
 
 def test_an_expansion_that_decides_whether_a_flag_is_set_is_still_refused():
     assert ss.launch_command_of("python3 -m sglang.launch_server $( [[ $X ]] && echo --ep-size 4 ) --tp-size 2\n") == (None, ss.SHELL_EXPANSION)
+
+
+RECON_TEXT = "launch rebuilt from the InferenceX benchmark script benchmarks/dsr1_fp8_b200_docker.sh at commit abc (run_head_sha); not validated"
+
+
+def _recon(tmp, command=COMMAND):
+    """A unit the dump holds no server log for: no log file, and the launch its script gives frozen as the command."""
+    entry, env = _setup(tmp, command=command)
+    pdir = tmp / "pull" / "points" / entry["point_id"]
+    entry["files"].pop("server_log", None)
+    for f in pdir.glob("server_log*"):
+        f.unlink()
+    entry["launch_command"] = {"from": "reconstructed", "script": "benchmarks/dsr1_fp8_b200_docker.sh", "commit": "a" * 40,
+                               "text": RECON_TEXT}
+    return entry, env
+
+
+def test_an_sglang_unit_with_no_log_is_scored_from_its_reconstructed_command_and_names_what_that_lacks():
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        entry, env = _recon(tmp)
+        o, work = _score(tmp, entry, env)
+        assert o.fidelity is not None, o.reasons
+        names = {s["subject"]: s for s in o.fidelity["substitutions"]}
+        assert names["engine.recipe"]["detail"].startswith(RECON_TEXT) and "pp_size=1" in names["engine.recipe"]["detail"]
+        assert "conflict:server_log_unreadable" not in o.reasons
+        pool = list(yaml.safe_load_all(next((work / "single_turn" / entry["point_id"]).glob("p-*.yaml")).read_text()))[1]["pools"][0]
+        assert pool["parallel"]["tp"] == 8 and pool["engine"]["mem_fraction_static"] == 0.85
+        assert "page_size" not in pool["engine"]          # a value only the printout holds is not stated: the log is not there
+    finally:
+        shutil.rmtree(tmp)
+
+
+def test_an_sglang_unit_with_no_log_and_no_reconstructed_command_is_still_refused_for_its_missing_log():
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        entry, env = _recon(tmp)
+        entry["launch_command"] = {"from": "script"}                 # a command read from a script is not a reconstruction
+        o, _ = _score(tmp, entry, env)
+        assert o.fidelity is None and "server_log_missing" in o.reasons
+    finally:
+        shutil.rmtree(tmp)
