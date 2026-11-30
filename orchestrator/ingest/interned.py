@@ -84,3 +84,19 @@ def loads(text: str):
 
 def load(path) -> object:
     return loads(Path(path).read_text())
+
+
+def main(argv=None) -> int:
+    """interned.py expand IN OUT: write a published summary as the full document, in the encoding published_dumps uses
+    (compact, key order kept, one trailing newline), so a file built now can be compared with one committed in full."""
+    import sys
+    args = list(sys.argv[1:] if argv is None else argv)
+    if len(args) != 3 or args[0] != "expand":
+        print(__doc__ and "usage: interned.py expand IN OUT", file=sys.stderr)
+        return 2
+    Path(args[2]).write_text(json.dumps(load(args[1]), separators=(",", ":"), sort_keys=False, ensure_ascii=False) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

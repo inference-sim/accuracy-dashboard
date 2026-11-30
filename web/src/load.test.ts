@@ -195,8 +195,8 @@ describe('a summary whose repeated fidelity blocks are stored once', () => {
     const want = JSON.parse(JSON.stringify(full))
     const table: Record<string, unknown> = {}
     points(full).forEach((p, i) => {
-      table[`k${i % 2}`] = p.fidelity.args
-      p.fidelity.args = { $interned: `k${i % 2}` }
+      table[`k${i}`] = p.fidelity.args
+      p.fidelity.args = { $interned: `k${i}` }
     })
     full.interned = table
     const got = validateSummary(full) as unknown as Record<string, unknown>

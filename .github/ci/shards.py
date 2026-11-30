@@ -59,8 +59,10 @@ python3 orchestrator/test_build_summary_v2.py
 t="$(mktemp -d)"
 python3 orchestrator/build_summary_v2.py --contract orchestrator/ingest/testdata/contract/run-a --out "$t/v3a.json"
 python3 orchestrator/build_summary_v2.py --contract orchestrator/ingest/testdata/contract/run-b --out "$t/v3b.json" --generated-at 2026-10-22T00:00:00Z
-cmp "$t/v3a.json" web/testdata/render-fixture.v3.summary.json
-cmp "$t/v3b.json" web/testdata/render-fixture.v3b.summary.json
+python3 orchestrator/ingest/interned.py expand "$t/v3a.json" "$t/v3a.full.json"
+python3 orchestrator/ingest/interned.py expand "$t/v3b.json" "$t/v3b.full.json"
+cmp "$t/v3a.full.json" web/testdata/render-fixture.v3.summary.json
+cmp "$t/v3b.full.json" web/testdata/render-fixture.v3b.summary.json
 python3 orchestrator/validate_summary_v2.py web/testdata/render-fixture.v3.summary.json web/testdata/render-fixture.v3b.summary.json
 python3 orchestrator/validate_summary_v2.py web/testdata/render-fixture.v2.summary.json web/testdata/render-fixture.v2b.summary.json
 """),
