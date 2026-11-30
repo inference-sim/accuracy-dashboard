@@ -680,14 +680,8 @@ def cmd_nightly(a) -> int:
         if unknown:
             raise ldg.LedgerError(f"{len(unknown)} anchor units are not units of the ledger {lg.revision} "
                                   f"(first: {unknown[0]}); the anchor list and the ledger are not one release's")
-        # cmd_pull defers a slug the site has no display name for (see its own unnamed_slugs
-        # check) unless that slug already has points to lose -- but every real caller of
-        # cmd_pull, including the one below, passes prior=None, so that guard never fires here.
-        # The nightly's own "already has something to lose" set is its anchor units: a slug with
-        # an anchor unit has a published score that an unnamed slug's excluded rows would turn
-        # into NOT_IN_FEED (missing, below) on every whole-fetch night. Stop here instead, before
-        # a scrape returning a partial name map (not a brand-new, never-anchored model) can
-        # silently downgrade a published score to G5.
+        # cmd_pull's prior-manifest guard never fires here (prior=None), so check the anchors instead: an
+        # anchored slug losing its name means a partial map, and deferring it would make its scores G5 NOT_IN_FEED.
         unnamed_anchors = sorted(u for u in anchors if lg.units[u].identity.get("model") in p.unnamed_slugs)
         if unnamed_anchors:
             slugs = sorted({lg.units[u].identity["model"] for u in unnamed_anchors})
