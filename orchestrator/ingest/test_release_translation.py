@@ -62,3 +62,20 @@ def test_a_substitution_whose_second_setting_is_inert_names_it_and_loses_nothing
     c = _decide(_list(TRANSLATED, MOE_X, ACT_INERT), env__VLLM_USE_FLASHINFER_MOE_MXFP4_MXFP8=True)
     assert "setting_differs:quantization_config.moe.activation" not in c.reasons
     assert any(a["arg"] == "quantization_config.moe.activation" and a["match"] == "inert" for a in c.args)
+
+
+MAXSIZE = {"name": "max_cudagraph_capture_size", "source": "config", "status": "modelled", "evidence": {"traces": ["t"]},
+           "estimation": {"rule": "none"}}
+
+
+def test_the_removed_cuda_graph_sizes_flag_is_the_largest_capture_size_and_the_point_says_what_differs():
+    c = _decide(_list(MAXSIZE), cuda_graph_sizes=2048)
+    assert c.reasons == []
+    sub = {x["subject"]: x for x in c.substitutions}["cuda_graph_sizes"]
+    assert sub["kind"] == "resolved_differs" and "max_cudagraph_capture_size=2048" in sub["detail"] and "step by 16" in sub["detail"]
+    assert [a for a in c.args if a["arg"] == "max_cudagraph_capture_size"], c.args
+
+
+def test_a_list_of_graph_sizes_has_no_single_successor_and_stays_not_in_the_release():
+    c = _decide(_list(MAXSIZE), cuda_graph_sizes="1 2 128")
+    assert c.reasons == ["field_not_in_release:cuda_graph_sizes"]

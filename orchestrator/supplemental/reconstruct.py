@@ -30,6 +30,19 @@ P
 echo "Application startup complete"
 '''
 STUB_NOOP = '#!/bin/bash\nexit 0\n'
+# SGLang's server is `python3 -m sglang.launch_server`: python3 is the recorder (any other python3 call does nothing)
+STUB_SGLANG_PYTHON = r'''#!/bin/bash
+case "$*" in
+  *sglang.launch_server*|*"sglang serve"*)
+    @REAL@ - "$@" <<'P'
+import json, os, sys
+env = {k: v for k, v in os.environ.items() if k.startswith(("SGL", "SGLANG", "VLLM_", "TORCH_CUDA", "PYTHONNOUSERSITE", "NCCL_", "CUDA_", "FLASHINFER", "HF_"))}
+json.dump({"argv": sys.argv[1:], "env": env}, open(os.environ["RECORD"], "w"))
+P
+    /bin/sleep 1 ;;
+esac
+exit 0
+'''
 LIB_STUB = '''check_env_vars() { :; }
 start_gpu_monitor() { :; }
 stop_gpu_monitor() { :; }
@@ -40,7 +53,7 @@ append_lm_eval_summary() { :; }
 setup_eval_context() { :; }
 '''
 
-def run_script(commit, path, env):
+def run_script(commit, path, env, engine="vllm"):
     """Run <path> as of <commit> under bash with a restricted PATH in a temporary directory (not a sandbox: there is no network or
     filesystem isolation, so run it only on InferenceX's own scripts); return the recorded launch, or {"error": ...} if vllm was never started."""
     with tempfile.TemporaryDirectory() as d:
@@ -69,6 +82,9 @@ def run_script(commit, path, env):
             os.chmod(os.path.join(bindir, n), 0o755)
         open(os.path.join(bindir, "vllm"), "w").write(STUB_VLLM); os.chmod(os.path.join(bindir, "vllm"), 0o755)
         real_python = subprocess.check_output(["bash", "-lc", "command -v python3"], text=True).strip()
+        if engine == "sglang":
+            open(os.path.join(bindir, "python3"), "w").write(STUB_SGLANG_PYTHON.replace("@REAL@", real_python))
+            os.chmod(os.path.join(bindir, "python3"), 0o755)
         # the vllm stub needs a real python3; keep it under another name
         st = open(os.path.join(bindir, "vllm")).read().replace("python3 -", real_python + " -")
         open(os.path.join(bindir, "vllm"), "w").write(st)

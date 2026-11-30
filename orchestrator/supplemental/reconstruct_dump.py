@@ -33,6 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import reconstruct as rc  # noqa: E402
 
 MODELS = {"gptoss120b": ("gptoss", "openai/gpt-oss-120b"), "llama70b": ("70b", None)}
+SGLANG_MODELS = {"dsr1": ("dsr1", "deepseek-ai/DeepSeek-R1-0528")}
 TRT = re.compile(r"trt|dynamo|atom")
 
 
@@ -47,19 +48,19 @@ def blob(commit: str, path: str) -> str | None:
         return None
 
 
-def master_entry(commit: str, prefix: str, precision: str, chip: str) -> dict | None:
+def master_entry(commit: str, prefix: str, precision: str, chip: str, framework: str = "vllm") -> dict | None:
     """The vLLM entry of the master config for (model prefix, precision, chip): its image, model and runner."""
     text = (blob(commit, ".github/configs/nvidia-master.yaml") or "") + "\n" + (blob(commit, ".github/configs/amd-master.yaml") or "")
     for m in re.finditer(r"^([a-z0-9]+)-([a-z0-9]+)-([a-z0-9]+)(?:-([a-z0-9]+))?:\s*\n((?:[ \t#].*\n|\n)*)", text, re.M):
         name_prefix, prec, hw, fw, body = m.groups()
-        if name_prefix != prefix or prec != precision or hw != chip or (fw or "vllm") != "vllm" or "framework: vllm" not in body:
+        if name_prefix != prefix or prec != precision or hw != chip or (fw or "vllm") != framework or f"framework: {framework}" not in body:
             continue
         g = lambda k: (re.search(rf"^  {k}:\s*(\S+)", body, re.M) or [None, None])[1]  # noqa: E731
         return {"image": (g("image") or "").replace("#", "/"), "model": g("model"), "entry": m.group(0).split(":")[0]}
     return None
 
 
-def template_entry(commit: str, prefix: str, precision: str, chip: str) -> dict | None:
+def template_entry(commit: str, prefix: str, precision: str, chip: str, framework: str = "vllm") -> dict | None:
     """Before the master config (2025-10), the image and model are in the model's workflow template, job bmk-<chip>-<precision>."""
     text = blob(commit, f".github/workflows/{prefix}-tmpl.yml")
     for b in re.split(r"\n  (?=bmk-)", text or ""):
@@ -68,13 +69,13 @@ def template_entry(commit: str, prefix: str, precision: str, chip: str) -> dict 
         if m and m.group(1) in (f"bmk-{chip}-{precision}", f"bmk-{chip}" if prefix == "gptoss" else None):
             g = lambda k: (re.search(rf"\n\s+{k}: '?([^'\n]+)'?", b) or [None, None])[1]  # noqa: E731
             fw = g("framework")
-            if fw and fw != "vllm":
+            if fw and fw != framework:
                 continue
             return {"image": g("image"), "model": g("model"), "entry": m.group(1), "template": True}
     return None
 
 
-def candidates(commit: str, prefix: str, precision: str, chip: str) -> list[str]:
+def candidates(commit: str, prefix: str, precision: str, chip: str) -> list[str]:  # noqa: C901
     stems = [f"benchmarks/{prefix if prefix != '70b' else '70b'}_{precision}_{chip}_docker.sh",
              f"benchmarks/{prefix if prefix != '70b' else '70b'}_{precision}_{chip}_slurm.sh",
              f"benchmarks/single_node/{prefix}_{precision}_{chip}.sh"]
@@ -129,6 +130,56 @@ def supplemental_unit(rec: dict, isl: int, osl: int) -> dict:
             "runner_env_omitted": sup.OMITTED_RUNNER_ENV.get(rec["hardware"], []),
             "substitution": SUBSTITUTION.format(script=rec["script"], commit=rec["commit"][:12], commit_source=rec["commit_source"],
                                                 image=rec["image"], mml=args.get("max_model_len"), validation=VALIDATION[rec["model"]])}
+
+
+def sglang_command(rec: dict) -> str:
+    """The launch of a recorded SGLang run as the text sglang_settings.read_launch_command reads: an `export` line per
+    environment variable the script set, then the command."""
+    import shlex
+    lines = [f"export {k}={shlex.quote(str(v))}" for k, v in sorted((rec.get("env") or {}).items()) if k != "PYTHONNOUSERSITE"]
+    env_prefix = "PYTHONNOUSERSITE=1 " if "PYTHONNOUSERSITE" in (rec.get("env") or {}) else ""
+    return "\n".join(lines + [env_prefix + "python3 " + " ".join(shlex.quote(a) for a in rec["argv"])])
+
+
+def reconstruct_sglang_unit(u: dict, commit: str | None = None) -> dict:
+    """The launch of one single-node SGLang unit at `commit` (the run's head commit, else the measured day's last), by running its
+    benchmark script with `python3 -m sglang.launch_server` recorded. The workflow's EP_SIZE and DP_ATTENTION come from the
+    row's decode parallelism."""
+    prefix, default_model = SGLANG_MODELS[u["model"]]
+    source = "run_head_sha" if commit else "measured_day"
+    commit = commit or commit_for(u["measured_date"])
+    out = {"unit_id": u["unit_id"], "commit": commit, "commit_source": source, "model": u["model"], "hardware": u["hardware"],
+           "precision": u["precision"], "engine": "sglang"}
+    entry = master_entry(commit, prefix, u["precision"], u["hardware"], "sglang") or template_entry(
+        commit, prefix, u["precision"], u["hardware"], "sglang")
+    if entry is None:
+        return {**out, "status": "no_master_entry"}
+    out["image"], out["entry"], out["from_template"] = entry["image"], entry["entry"], bool(entry.get("template"))
+    scripts = candidates(commit, prefix, u["precision"], u["hardware"])
+    if not scripts:
+        return {**out, "status": "no_script"}
+    isl, osl = int(u["isl"]), int(u["osl"])
+    ep = int(u.get("decode_ep") or 1)
+    env = {"MODEL": entry["model"] or default_model, "TP": int(u["decode_tp"]), "CONC": int(u["conc"]), "ISL": isl, "OSL": osl,
+           "MAX_MODEL_LEN": (2048 if (isl, osl) == (1024, 1024) else 9216) if entry.get("template") else isl + osl + 200,
+           "EP_SIZE": ep, "DP_ATTENTION": "true" if u.get("decode_dp_attention") in ("t", True, "true") else "false",
+           "RANDOM_RANGE_RATIO": "0.8", "RESULT_FILENAME": "x", "PORT": "8888", "PORT_OFFSET": "0", "SLURM_JOB_ID": "1",
+           "SLURMD_NODENAME": "n"}
+    got = [(s_, rc.run_script(commit, s_, env, engine="sglang")) for s_ in scripts]
+    ok = [(s_, g) for s_, g in got if "error" not in g]
+    if not ok:
+        return {**out, "status": "sglang_never_started", "scripts": scripts}
+    cmds = [sglang_command(g) for _, g in ok]
+    if any(c != cmds[0] for c in cmds):
+        return {**out, "status": "several_scripts_differ", "scripts": [s_ for s_, _ in ok]}
+    return {**out, "status": "ok", "script": ok[0][0], "env": ok[0][1]["env"], "argv": ok[0][1]["argv"], "command": cmds[0]}
+
+
+SGLANG_VALIDATION = "not validated: no server log of this model on SGLang from the same period survives to compare with"
+SGLANG_SUBSTITUTION = ("launch rebuilt from the InferenceX benchmark script {script} at commit {commit} ({commit_source}) with the "
+                       "workflow's environment (image {image}, max-model-len {mml}, EP_SIZE {ep}); the run's server log is not in "
+                       "the database dump, so the values SGLang resolved for fields the script leaves unset are not recorded; "
+                       "{validation}")
 
 
 def run(a) -> int:

@@ -710,6 +710,13 @@ RELEASE_TRANSLATIONS = {
         "2 ranks 64 MB, 4 ranks 32, 8 ranks 1; the run's thresholds were 32, 32 and 8 MB). The engine's field list classes the "
         "successor as inert (leave_unset), so the scenario states neither the variable nor the field"),
     "disable_log_requests": (None, None, lambda v: True, _LOG_FLAG),
+    "cuda_graph_sizes": (
+        "max_cudagraph_capture_size", SAME_VALUE, lambda v: _is_size(v),
+        "--cuda-graph-sizes (SchedulerConfig.cuda_graph_sizes, vllm/config/scheduler.py:72-76 at v0.11.0) was removed by v0.11.1 (the "
+        "file has no such field at v0.11.1, v0.11.2 or v0.12.0); a single value N meant the capture sizes [1, 2, 4] + range(8, N + 1, 8). "
+        "Its successor is the largest capture size, max_cudagraph_capture_size (vllm/config/compilation.py:591-602 at v0.12.0), whose "
+        "sizes are the same up to 256 and step by 16 above it, so a value above 256 gives fewer, coarser capture sizes than the run's. "
+        "A list of several sizes has no single successor value and is not translated"),
     "attention_config.use_trtllm_ragged_deepseek_prefill": (
         "attention_config.mla_prefill_backend", "TRTLLM_RAGGED", lambda v: _is_true(v),
         "vLLM #42555 (9898f94abe00, 2026-05-14) removed the flag; before it AttentionConfig.__post_init__ migrated a stated "
@@ -721,6 +728,11 @@ RELEASE_TRANSLATIONS = {
         "SM100 (fused_moe/oracle/nvfp4.py:90-102 and quantization/utils/flashinfer_utils.py:233-252 at 42135d689^); "
         "VLLM_FLASHINFER_MOE_BACKEND is not stated by these recipes"),
 }
+
+
+def _is_size(v) -> bool:
+    """A single graph size: an integer, or the digits of one (a list of several sizes is not one)."""
+    return (isinstance(v, int) and not isinstance(v, bool)) or (isinstance(v, str) and v.strip().isdigit())
 
 
 def translate_removed(settings: dict, field_list, table: dict | None = None) -> tuple:
