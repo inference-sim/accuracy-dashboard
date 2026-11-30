@@ -804,6 +804,10 @@ def cmd_nightly(a) -> int:
     return 0
 
 
+STORE_HELP = ("a persistent directory that keeps what upstream expires (artifact zips, listings, job logs, API server "
+              "logs) and serves it back; --cache defaults to DIR/artifacts. Omit for today's behavior")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -812,9 +816,7 @@ def main(argv=None) -> int:
     p.add_argument("--out", required=True)
     p.add_argument("--today")
     p.add_argument("--cache")
-    p.add_argument("--store", help="a persistent directory that keeps what upstream expires (artifact zips, listings, "
-                                   "job logs, API server logs) and serves it back; --cache defaults to DIR/artifacts. "
-                                   "Omit for today's behavior")
+    p.add_argument("--store", help=STORE_HELP)
     p.add_argument("--prior", help="a prior frozen pull to extend: reuse its frozen points, freeze "
                                    "only new rows, drop aged-out ones. Omit for a cold pull.")
     p.add_argument("--only", nargs="*", help="freeze only these point_ids of the window (the nightly's delta fetch)")
@@ -925,9 +927,7 @@ def main(argv=None) -> int:
     n.add_argument("--keep-api", type=int, default=5)
     n.add_argument("--today")
     n.add_argument("--cache")
-    n.add_argument("--store", help="a persistent directory that keeps what upstream expires (artifact zips, listings, "
-                                   "job logs, API server logs) and serves it back; --cache defaults to DIR/artifacts. "
-                                   "Omit for today's behavior")
+    n.add_argument("--store", help=STORE_HELP)
     n.add_argument("--work", help="the contract directory the scored window is written to")
     n.add_argument("--score-work")
     n.add_argument("--evaluator-commit")

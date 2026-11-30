@@ -480,8 +480,8 @@ class GitHubArtifacts:
 
     def _job_log_inputs(self, run_id: str, attempt: int) -> tuple[bytes, list] | None:
         """The attempt's log archive and its jobs listing, or None when GitHub no longer holds the archive. With a store,
-        a completed run's pair is kept (store/joblogs/<run>/<attempt>.zip and .jobs.json) and read from there after;
-        a run still in progress is not kept, since its archive is still growing."""
+        a completed attempt's pair is kept (store/joblogs/<run>/<attempt>.zip and .jobs.json) and read from there after;
+        an attempt still in progress is not kept, since its archive is still growing."""
         kept = self.store / "joblogs" / str(run_id) if self.store else None
         if kept is not None and (kept / f"{attempt}.zip").is_file() and (kept / f"{attempt}.jobs.json").is_file():
             return (kept / f"{attempt}.zip").read_bytes(), json.loads((kept / f"{attempt}.jobs.json").read_text())
@@ -498,15 +498,18 @@ class GitHubArtifacts:
             if len(jobs) >= int(doc.get("total_count") or 0) or not got:
                 break
             page += 1
-        if kept is not None and self._completed(run_id):
+        if kept is not None and self._attempt_completed(run_id, attempt):
             # The job list first: a reader takes the pair only when the archive exists, which is written last.
             atomic_write.write_text(kept / f"{attempt}.jobs.json", json.dumps(jobs) + "\n")
             atomic_write.write_bytes(kept / f"{attempt}.zip", data)
         return data, jobs
 
-    def _completed(self, run_id: str) -> bool:
+    def _attempt_completed(self, run_id: str, attempt: int) -> bool:
+        """Whether this attempt has finished. Asked of the attempt, not the run: a completed run that is re-run gets a
+        new attempt that is still in progress, and the run's kept doc would not see it."""
+        url = f"https://api.github.com/repos/{self.repo}/actions/runs/{run_id}/attempts/{attempt}"
         try:
-            return bool(self.run(run_id).get("completed"))
+            return clients._get_json(url, self._headers(), 120, sleep=self.sleep).get("status") == "completed"
         except urllib.error.HTTPError:
             return False
 

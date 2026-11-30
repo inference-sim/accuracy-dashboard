@@ -111,6 +111,8 @@ def github(monkeypatch):
                     "status": world["status"]}
         if "/jobs?" in url:
             return {"total_count": 1, "jobs": [{"id": 99, "name": "bench a"}]}
+        if "/actions/runs/7/attempts/" in url:
+            return {"status": world.get("attempt_status", {}).get(url.rsplit("/", 1)[1], world["status"])}
         raise AssertionError(url)
 
     def get_bytes(url, *a, **k):
@@ -145,6 +147,14 @@ def test_a_running_runs_log_archive_is_not_kept(tmp_path, github):
     assert not (tmp_path / "joblogs").exists() and not (tmp_path / "runs").exists()
     github["archive"] = None
     assert art.GitHubArtifacts("o/r", None, tmp_path / "a", store=tmp_path).job_logs_cached("7", 1) == ({}, 1)
+
+
+def test_a_rerun_attempt_in_progress_is_not_kept(tmp_path, github):
+    # The run's doc is kept as completed; a later re-run's attempt 2 is still running and must not be frozen.
+    art.GitHubArtifacts("o/r", None, tmp_path / "a", store=tmp_path).run("7")
+    github["attempt_status"] = {"2": "in_progress"}
+    art.GitHubArtifacts("o/r", None, tmp_path / "a", store=tmp_path).job_logs_cached("7", 2)
+    assert (tmp_path / "runs" / "7.json").is_file() and not (tmp_path / "joblogs" / "7" / "2.zip").exists()
 
 
 def test_without_a_store_an_expired_archive_is_expired(tmp_path, github):
