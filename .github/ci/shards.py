@@ -98,6 +98,7 @@ python3 orchestrator/ingest/contract.py orchestrator/ingest/testdata/contract/ru
                "orchestrator/ingest/test_nightly.py", "orchestrator/ingest/test_incremental.py",
                "orchestrator/ingest/test_nightly_run.py", "orchestrator/ingest/test_cli_nightly.py",
                "orchestrator/ingest/test_parallel.py", "orchestrator/ingest/test_score_pool.py",
+               "orchestrator/ingest/test_store.py",
                "orchestrator/ingest/test_ledger.py", "orchestrator/ingest/test_inferencex_client.py",
                "orchestrator/ingest/test_comparability.py", "orchestrator/ingest/test_inferencex_runners.py",
                "orchestrator/ingest/test_result.py", "orchestrator/ingest/test_grade.py",

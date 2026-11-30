@@ -19,6 +19,7 @@ The dashboard asks one question of every InferenceX benchmark point it can read:
 | [Coefficients](coefficients.md) | How the cost model's coefficients are produced and graded, with links to the substrate's pages. |
 | [Limits and known gaps](limits.md) | What the numbers do not show. |
 | [RFC 0001](RFC-0001.md) | The founding design of the dashboard's web page. |
+| [The nightly on the cluster](design-cluster-nightly.md) | The design for running the nightly on an OpenShift runner with a persistent store: what is kept, how a night is published, rolled back and backed up. |
 
 ## Reports and evidence under `m2/`
 

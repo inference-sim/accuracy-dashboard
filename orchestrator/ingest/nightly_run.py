@@ -33,6 +33,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent))
+import atomic_write  # noqa: E402
 import contract  # noqa: E402
 import nightly as nt  # noqa: E402
 import stack as sk  # noqa: E402
@@ -152,16 +153,15 @@ def _write_summary(path: Path, summary: dict) -> None:
     """Write a published JSON file. Every file the night publishes goes through here, and through scrub: text copied from an
     engine's field list or a registry names no outside tool by its product name (public_text). Written with the one encoding
     build_summary_v2.dumps uses (contract.published_dumps): compact, since indented a night of 1011 scored points was 105 MB
-    and GitHub refuses a file over 100 MB."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(contract.published_dumps(pt.scrub(summary)))
+    and GitHub refuses a file over 100 MB. Written atomically (atomic_write), so a killed night never leaves a truncated
+    file and a rewrite never reaches another tree that hardlinks the old one."""
+    atomic_write.write_text(path, contract.published_dumps(pt.scrub(summary)))
 
 
 def _write_state(state_path: Path, blis_tag: str, snapshot_id: str, point_ids: list[str]) -> None:
     """Record the night's result AND the window's point-id set. Under the no-storage design the id
     set is how the NEXT night detects an IX release (new ids) or an age-out (missing ids) without
     any persisted raw store -- it's the whole trigger mechanism, and it's tiny (sha256 strings)."""
-    state_path.parent.mkdir(parents=True, exist_ok=True)
-    state_path.write_text(json.dumps(
+    atomic_write.write_text(state_path, json.dumps(
         {"ingest": "api", "blis_tag": blis_tag, "snapshot_id": snapshot_id,
          "point_count": len(point_ids), "point_ids": point_ids}, indent=2) + "\n")
