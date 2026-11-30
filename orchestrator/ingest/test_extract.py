@@ -1279,6 +1279,31 @@ def test_parse_display_map_ignores_entries_naming_no_requested_slug():
     assert api.parse_display_map(js, {"dsr1"}) == {}
 
 
+def test_entry_object_gives_up_past_a_bound_rather_than_scan_to_eof():
+    # A stray '"' or "{" inside a regex or template literal elsewhere in the bundle can throw
+    # off the depth count; without a bound, every later "x":{ match would rescan to EOF (O(n^2)
+    # over a whole bundle) and could pick up some later, unrelated entry's dbKeys.
+    unterminated = "{" + "x" * 25000
+    assert api._entry_object(unterminated, 0) == ""
+    too_far = "{" + "x" * 25000 + "}"      # closes, but past the bound
+    assert api._entry_object(too_far, 0) == ""
+    within_bound = "{" + "x" * 100 + "}"
+    assert api._entry_object(within_bound, 0) == within_bound
+
+
+def test_display_names_unions_entries_split_across_two_scripts():
+    # A prior version kept only the single best-matching script; the registry can be split
+    # across bundles, so each script here holds only one entry.
+    site = {"/": b'<script src="/_next/static/c/a.js"></script><script src="/_next/static/c/b.js"></script>',
+            "/_next/static/c/a.js": b'x={"DeepSeek-R1-0528":{dbKeys:["dsr1"]}}',
+            "/_next/static/c/b.js": b'x={"GLM-5":{dbKeys:["glm5"]}}'}
+
+    def fetch(url):
+        return site[url[len(api.BASE):]]
+
+    assert api.display_names(fetch, {"dsr1", "glm5"}) == {"dsr1": "DeepSeek-R1-0528", "glm5": "GLM-5"}
+
+
 def test_display_map_is_read_from_the_site_and_rows_windowed_on_date():
     # MODEL_REGISTRY shape (SemiAnalysisAI/InferenceX-app#1904): a display name key maps to an
     # object naming its slugs in dbKeys, not directly to the display name -- and entries sit

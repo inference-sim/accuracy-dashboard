@@ -30,16 +30,23 @@ API = BASE + "/api/v1"
 # values may themselves be objects (specMethodLabels, releaseNames), so a flat regex over the
 # whole entry would stop at the first nested "}" rather than the entry's own.
 _REGISTRY_ENTRY = re.compile(r'"([A-Za-z][^"]*)":\{')
-_DB_KEYS = re.compile(r'dbKeys:\[([^\]]*)\]')
+_DB_KEYS = re.compile(r'"?dbKeys"?\s*:\s*\[([^\]]*)\]')
 _QUOTED = re.compile(r'"([^"]*)"')
 _SCRIPT = re.compile(r'(/_next/static/[^"\'\s]+\.js)')
+# An entry past this many characters is implausible (the old flat regex capped at the same
+# figure); a scan that reaches it is either not a registry entry or malformed JS elsewhere (a
+# stray '"' or "{" inside a regex or template literal) throwing off the brace depth -- either
+# way, give up rather than rescan toward EOF for every later "x":{ match.
+_MAX_ENTRY = 20000
 
 
 def _entry_object(js: str, open_brace: int) -> str:
-    """The object literal opening at js[open_brace] == "{", through its matching close brace.
-    Braces inside a "…" string (escapable with a backslash) don't count towards the depth."""
+    """The object literal opening at js[open_brace] == "{", through its matching close brace,
+    within _MAX_ENTRY characters. Braces inside a "…" string (escapable with a backslash) don't
+    count towards the depth. "" if it doesn't close in time: not a registry entry."""
     depth, i, in_string, escaped = 0, open_brace, False, False
-    while i < len(js):
+    end = min(len(js), open_brace + _MAX_ENTRY)
+    while i < end:
         c = js[i]
         if in_string:
             if escaped:
@@ -57,7 +64,7 @@ def _entry_object(js: str, open_brace: int) -> str:
             if depth == 0:
                 return js[open_brace:i + 1]
         i += 1
-    return js[open_brace:]   # unterminated: the dbKeys search below just won't find one
+    return ""
 
 
 def http_fetch(url: str, timeout: int = 120) -> bytes:
