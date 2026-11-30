@@ -136,6 +136,7 @@ class Fakes:
 
     def cmd_pull(self, a):
         self.pulled_only = a.only
+        self.pull_score_sglang = getattr(a, "score_sglang", False)
         want = self.rows if a.only is None else [r for r in self.rows
                                                  if ledger_fake.point_id(r) in set(a.only)]
         out = Path(a.out)
@@ -1138,3 +1139,23 @@ def test_a_forced_dump_lane_with_nothing_new_republishes_through_the_merge_with_
     assert cli.cmd_nightly(n.args(today="2026-10-24", dump_force=True)) == 0
     assert len(n.lane_cmds) == 2
     assert seen == [({n.units[1]}, tmp_path / "dumpstate")]            # the API lane's window, and the lane's result
+
+
+def test_nightly_scores_sglang_when_it_is_given_the_engines_field_list_and_not_otherwise(tmp_path, monkeypatch):
+    # The pull fetches SGLang's artifacts and the scorer is handed its field list together, or neither: a night with
+    # the list fetched but not scored (or scored on artifacts never fetched) would grade every SGLang point wrongly.
+    rows = [_row("m", 1, "2026-10-01")]
+    fakes = Fakes(rows)
+    _install(monkeypatch, fakes, [ledger_fake.point_id(r) for r in rows])
+    fakes.ledger(tmp_path)
+    assert cli.cmd_nightly(_args(tmp_path)) == 0
+    assert not fakes.pull_score_sglang and "--sglang-fields" not in fakes.harness_cmd
+    sg, decl = tmp_path / "sg.json", tmp_path / "decl.json"
+    sg.write_text("{}")
+    decl.write_text("{}")
+    shutil.rmtree(tmp_path / "data")
+    (tmp_path / "state.json").unlink()
+    assert cli.cmd_nightly(_args(tmp_path, sglang_fields=str(sg), sglang_declarations=str(decl))) == 0
+    assert fakes.pull_score_sglang is True
+    assert fakes.harness_cmd[fakes.harness_cmd.index("--sglang-fields") + 1] == str(sg.resolve())
+    assert fakes.harness_cmd[fakes.harness_cmd.index("--sglang-declarations") + 1] == str(decl.resolve())
