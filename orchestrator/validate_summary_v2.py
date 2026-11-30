@@ -27,6 +27,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "orchestrator" / "ingest"))
 import contract  # noqa: E402
+import interned  # noqa: E402
 import legacy_ids  # noqa: E402
 
 
@@ -369,7 +370,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     bad = 0
     for path in a.summary:
-        found = problems(json.loads(Path(path).read_text()))
+        found = problems(interned.load(path))
         if found:
             bad += 1
             print(f"INVALID: {path}", file=sys.stderr)

@@ -16,6 +16,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import gzip
 import shutil
 import sys
 from dataclasses import dataclass
@@ -81,6 +82,32 @@ def extract_units(extract: Path) -> list[str]:
         raise LaneError(f"the extract holds {len(bad)} unit(s) that are not single_turn (first: {bad[0]}); "
                         "the dump lane scores no agentic unit")
     return sorted(p["point_id"] for p in m["points"])
+
+
+# The two per-point files of a kept result that grow with the units scored (123 MB and 118 MB for 4,799 scored units; GitHub refuses a
+# file over 100 MB). They are kept gzipped in state/dump and read plain: `unpack` before a night reads the state, `pack` after it.
+PACKED = (contract.FIDELITY_JSONL, contract.POINTRECORDS_JSONL)
+
+
+def unpack(state: Path) -> None:
+    """Write each packed file of a kept result back as plain text beside its .gz, so the result reads as a contract directory."""
+    for name in PACKED:
+        gz, plain = Path(state) / (name + ".gz"), Path(state) / name
+        if gz.is_file() and not plain.exists():
+            with gzip.open(gz, "rb") as src, open(plain, "wb") as dst:
+                shutil.copyfileobj(src, dst)
+
+
+def pack(state: Path) -> None:
+    """Keep each packed file as .gz and remove the plain file. The gzip header holds no time and no name, so a result that did not
+    change is the same bytes and git stores nothing new for it."""
+    for name in PACKED:
+        plain, gz = Path(state) / name, Path(state) / (name + ".gz")
+        if plain.is_file():
+            with open(plain, "rb") as src, open(gz, "wb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0,
+                                                                                  compresslevel=9) as dst:
+                shutil.copyfileobj(src, dst)
+            plain.unlink()
 
 
 def _read(path: Path):
@@ -189,6 +216,7 @@ def night_lane(*, extract: Path, state: Path, anchors: set, key_args: dict, forc
                         "the dump lane scores anchor units only")
     key = lane_key(pin=pin, **key_args)
     state = Path(state)
+    unpack(state)
     prior = load_result(state)
     d = decide(prior, key, force)
     if not d.rerun:

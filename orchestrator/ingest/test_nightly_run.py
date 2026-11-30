@@ -20,6 +20,7 @@ import nightly as nt  # noqa: E402
 import nightly_run as nr  # noqa: E402
 import pull as pl  # noqa: E402
 import contract as c  # noqa: E402
+import interned  # noqa: E402
 import stack as sk  # noqa: E402
 
 
@@ -340,8 +341,10 @@ def test_a_summary_of_realistic_points_is_written_at_half_its_indented_size(tmp_
     nr._write_summary(out, summary)
     indented = len(json.dumps(summary, indent=2, ensure_ascii=False).encode())
     assert out.read_text() == c.published_dumps(summary)
-    assert 3_000_000 < out.stat().st_size < indented * 0.55
-    assert json.loads(out.read_text()) == summary
+    assert out.stat().st_size < indented * 0.55
+    # these 200 points share their blocks, so they are stored once (interned.py); read back, the summary is what was written
+    assert "interned" in json.loads(out.read_text()) and out.stat().st_size < 100_000
+    assert interned.loads(out.read_text()) == summary
 
 
 def test_a_pre_release_build_named_by_its_commit_is_published_but_never_listed_as_a_scored_release(tmp_path):

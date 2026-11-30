@@ -32,6 +32,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "ingest"))
 import headline as hl  # noqa: E402
+import interned  # noqa: E402
 
 FORMAT = "classes-1"
 SCHEMA = HERE.parent / "docs" / "m3" / "classes" / "classes.v1.schema.json"
@@ -232,7 +233,7 @@ def regular_class(summary: dict) -> dict:
 
 
 def build(summary_path: Path, supplemental: Path, generated_at: str) -> dict:
-    summary = json.loads(Path(summary_path).read_text())
+    summary = interned.load(summary_path)
     classes = [regular_class(summary)]
     files = {p.stem: p for p in sorted(Path(supplemental).glob("*.json"))}
     unknown = sorted(set(files) - set(SUPPLEMENTAL_ORDER))
@@ -344,7 +345,7 @@ def main(argv=None) -> int:
                                   model_gaps=dict(x.split("=", 1) for x in a.model_gap))
             Path(a.out).write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
         elif a.cmd == "build":
-            summary = json.loads(Path(a.summary).read_text())
+            summary = interned.load(a.summary)
             doc = build(Path(a.summary), Path(a.supplemental), a.generated_at or summary["generated_at"])
             Path(a.out).write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
         else:

@@ -45,6 +45,7 @@ import dump_lane as dl  # noqa: E402
 import supplemental as sup  # noqa: E402
 import engines  # noqa: E402
 import fields as fl  # noqa: E402
+import interned  # noqa: E402
 import ledger as ldg  # noqa: E402
 import pull as pl  # noqa: E402
 import resolve_agentic_corpus as rac  # noqa: E402
@@ -684,7 +685,7 @@ def cmd_nightly(a) -> int:
         missing.clear()
         missing.update({u: pl.ROW_DIFFERS if u in changed else pl.NOT_IN_FEED for u in anchors - listed})
         window_ids = set(anchors)
-        prior = json.loads(latest_path.read_text()) if latest_path.is_file() else None
+        prior = interned.load(latest_path) if latest_path.is_file() else None
         whole = (blis_changed or not last_ids or not mergeable(prior, bsv2.SCHEMA_VERSION)
                  or not same_harness(prior, harness_now))
         to_fetch = window_ids if whole else (window_ids - set(last_ids))
@@ -759,7 +760,7 @@ def cmd_nightly(a) -> int:
             raise RuntimeError(f"score failed (rc={rc})")
         prov = json.loads((contract_dir / contract.PROVENANCE_JSON).read_text())
         gen_at = prov["pulled_at"]
-        prior = json.loads(latest_path.read_text()) if latest_path.is_file() else None
+        prior = interned.load(latest_path) if latest_path.is_file() else None
         # IX-only night: merge the delta contract into last night's published summary (summary.json
         # IS the store). A BLIS release (or the seed) rebuilds the whole window from the contract.
         # A prior that is not mergeable was never merged into: pull_fn fetched the whole window.
@@ -786,6 +787,9 @@ def cmd_nightly(a) -> int:
     except dl.LaneError as e:
         _log(f"FATAL: {e}; nothing is published and the headline stays at the last good night")
         return 2
+    finally:
+        if getattr(a, "dump_state", None):
+            dl.pack(Path(a.dump_state))      # the result's two large files are kept gzipped (dump_lane.PACKED)
     _log(f"nightly: {res.action} -- {res.decision.reason}")
     if res.snapshot_id:
         _log(f"nightly: froze snapshot {res.snapshot_id}")

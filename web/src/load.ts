@@ -8,6 +8,7 @@
  * user view an older run's full results (no re-run, just that snapshot's data), or pick a second
  * run for the explicit A-vs-B Compare view (RFC discussion #2 point 3).
  */
+import { expandInterned } from './interned'
 import type { Summary } from './types'
 
 export class SummaryLoadError extends Error {}
@@ -45,6 +46,11 @@ export interface RunIndex {
 export function validateSummary(raw: unknown): Summary {
   if (raw == null || typeof raw !== 'object') {
     throw new SummaryLoadError('summary.json is not a JSON object')
+  }
+  try {
+    expandInterned(raw)
+  } catch (e) {
+    throw new SummaryLoadError(`summary.json: ${(e as Error).message}`)
   }
   const doc = raw as Record<string, unknown>
   if (doc.schema_version !== 1 && doc.schema_version !== 2 && doc.schema_version !== 3) {
