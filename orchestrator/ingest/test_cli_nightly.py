@@ -421,6 +421,25 @@ def test_nightly_stops_when_the_pull_fails(tmp_path, monkeypatch):
         cli.cmd_nightly(_args(tmp_path))
 
 
+def test_a_pull_with_unnamed_slugs_warns_and_still_publishes_instead_of_failing_the_whole_night(tmp_path, monkeypatch):
+    # A handful of brand-new InferenceX models with no display name yet used to fail the whole
+    # pull (and so the whole night) for every model. The site not having named them is still
+    # reported -- never guessed -- but it no longer kills a pull that otherwise has nothing to
+    # fetch.
+    monkeypatch.setenv("GH_TOKEN", "fake-token")
+    monkeypatch.setattr(api, "pull", lambda fetch, **kw: types.SimpleNamespace(
+        rows=[], unnamed_slugs=["newmodel"], undated=[], window=("2026-11-01", "2026-11-30")))
+    ledger_dir = tmp_path / "ledger"
+    ledger_fake.write(ledger_dir, [])
+    a = types.SimpleNamespace(out=str(tmp_path / "out"), today="2026-11-30", window_days=180,
+                              ledger=str(ledger_dir), cache=None, prior=None)
+    rc = cli.cmd_pull(a)
+    assert rc == 0
+    manifest = json.loads((tmp_path / "out" / "manifest.json").read_text())
+    assert manifest["unnamed_slugs"] == ["newmodel"]       # reported, not guessed, not fatal
+    assert manifest["points"] == []
+
+
 def test_the_nightly_scores_by_running_the_harness_script_and_no_container(tmp_path, monkeypatch):
     # Design §11.7: the night runs harness/run.sh from this checkout, so every figure records the
     # checkout's commit. It does not call cmd_score in its own process, and starts no container.

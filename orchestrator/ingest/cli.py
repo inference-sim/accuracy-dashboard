@@ -85,11 +85,11 @@ def cmd_pull(a) -> int:
     if unknown:
         _log("FATAL: engines.FRAMEWORKS does not name the framework(s) " + ", ".join(unknown))
         return 3
-    if p.unnamed_slugs:
-        # /benchmarks takes display names, so these models' rows can't be listed at all. Fail
-        # rather than publish a pull that silently lacks a model.
-        _log("FATAL: the site names no display name for " + ", ".join(p.unnamed_slugs))
-        return 3
+    # p.unnamed_slugs is logged above unconditionally; a non-empty one used to be fatal for every
+    # model's pull, not just the unnamed ones. api.pull already excludes their rows (never
+    # guessed) and the manifest records them below, so there is nothing left to do here but let
+    # the rest of the pull proceed rather than fail every other model until the site, which can
+    # take days to name a new model, catches up.
     # Every row becomes a point only through the ledger: the point is the row's unit, and
     # records the ledger joins are one point (design §10.2). Rows the ledger holds no unit for
     # are listed with why, in the manifest, and counted in coverage.
