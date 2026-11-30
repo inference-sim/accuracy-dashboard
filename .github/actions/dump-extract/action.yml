@@ -55,4 +55,4 @@ runs:
         command -v zstd >/dev/null || sudo apt-get install -y --no-install-recommends zstd
         python3 "$GITHUB_ACTION_PATH/../../../orchestrator/ingest/dump_extract.py" extract \
           --ledger "${{ inputs.ledger }}" --anchor "${{ inputs.anchor }}" --out "${{ inputs.out }}" \
-          --tmp "$RUNNER_TEMP/dump-extract.tmp" --download --workers 2
+          --tmp "$RUNNER_TEMP/dump-extract.tmp" --download --workers 2 --reconstruct

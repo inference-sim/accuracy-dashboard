@@ -568,7 +568,7 @@ def test_a_reconstructed_unit_is_a_point_with_the_launch_of_its_scripts_commit_a
     import reconstruct_dump as rd
     sha = "a" * 40
     kept = {"config_id": "c1", "workflow_run_id": "10"}
-    sl = types.SimpleNamespace(full={"2": kept}, configs={"c1": {"model": "gptoss120b", "hardware": "h200", "precision": "fp4",
+    sl = types.SimpleNamespace(full={"2": kept}, configs={"c1": {"framework": "vllm", "model": "gptoss120b", "hardware": "h200", "precision": "fp4",
                                                                    "decode_tp": "4"}},
                                runs={"10": {"head_sha": sha}})
     pt = types.SimpleNamespace(point_id="u2", row={"date": "2025-11-02", "isl": 1024, "osl": 1024, "conc": 4}, records=["2"],
@@ -596,3 +596,31 @@ def test_a_reconstructed_unit_is_a_point_with_the_launch_of_its_scripts_commit_a
     sl.runs = {}                                                       # no recorded commit: the unit's day stands in, and a failure is a plain point
     e = dx.reconstructed_point(pt, sl, git, tmp_path)
     assert e["reasons"] == ["server_log_missing"] and "supplemental_recipe" not in e and seen[-1] is None
+
+
+def test_an_sglang_unit_without_a_log_is_taken_and_its_script_command_is_frozen_as_the_launch_command(tmp_path, monkeypatch):
+    import gzip
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "supplemental"))
+    import reconstruct_dump as rd
+    cfg_sg = {"framework": "sglang", "model": "dsr1", "hardware": "b200", "disagg": "f", "is_multinode": "f", "spec_method": "none"}
+    kept = {"benchmark_type": "single_turn"}
+    assert dx.reconstructible(cfg_sg, kept) and not dx.reconstructible({**cfg_sg, "model": "glm5"}, kept)
+    assert not dx.reconstructible({**cfg_sg, "hardware": "mi355x"}, kept) and not dx.reconstructible({**cfg_sg, "spec_method": "mtp"}, kept)
+    seen = {}
+
+    def fake(unit, commit=None):
+        seen.update(unit=unit, commit=commit)
+        return {"status": "ok", "commit": "c" * 40, "commit_source": "run_head_sha", "script": "benchmarks/dsr1_fp8_b200_docker.sh",
+                "image": "lmsysorg/sglang:v0.5.5-cu129-amd64", "env": {"MAX_MODEL_LEN": 2248}, "command": "python3 -m sglang.launch_server --tp 8"}
+    monkeypatch.setattr(rd, "reconstruct_sglang_unit", fake)
+    pt = types.SimpleNamespace(point_id="u9", row={}, records=["9"], measurements=[], unit=types.SimpleNamespace(identity={}))
+    unit = {"unit_id": "u9", "model": "dsr1", "hardware": "b200", "precision": "fp8", "measured_date": "2025-11-02", "isl": 1024, "osl": 1024,
+            "conc": 4, "decode_tp": "8"}
+    e = dx.reconstructed_sglang_point(pt, {**cfg_sg, "decode_ep": "1", "decode_dp_attention": "f"}, unit, "c" * 40, tmp_path)
+    assert seen["unit"]["decode_ep"] == "1" and e["reasons"] == [] and e["launch_command"]["from"] == "reconstructed"
+    f = e["files"]["launch_command"]
+    assert gzip.decompress((tmp_path / "points" / "u9" / f["path"]).read_bytes()) == b"python3 -m sglang.launch_server --tp 8"
+    assert "not validated" in e["launch_command"]["text"] and "run_head_sha" in e["launch_command"]["text"]
+    monkeypatch.setattr(rd, "reconstruct_sglang_unit", lambda u, c=None: {"status": "sglang_never_started"})
+    e = dx.reconstructed_sglang_point(pt, {**cfg_sg, "decode_ep": "1", "decode_dp_attention": "f"}, unit, None, tmp_path)
+    assert e["reasons"] == ["server_log_missing"] and e["files"] == {}

@@ -451,11 +451,14 @@ def select_rule(row: dict) -> str | None:
 
 
 RECONSTRUCTED_MODELS = ("gptoss120b", "llama70b")
+SGLANG_RECONSTRUCTED_MODELS = ("dsr1",)
 
 
 def reconstructible(cfg: dict, kept: dict) -> bool:
     """A single-node, aggregated, non-speculative vLLM run of a model whose benchmark scripts the reconstruction reads."""
-    return (cfg["framework"] == "vllm" and cfg["model"] in RECONSTRUCTED_MODELS and kept["benchmark_type"] == SELECTED_TYPE
+    return (((cfg["framework"] == "vllm" and cfg["model"] in RECONSTRUCTED_MODELS)
+             or (cfg["framework"] == "sglang" and cfg["model"] in SGLANG_RECONSTRUCTED_MODELS))
+            and kept["benchmark_type"] == SELECTED_TYPE
             and cfg["disagg"] == "f" and cfg["is_multinode"] == "f" and cfg["spec_method"] == "none"
             and not str(cfg["hardware"]).startswith(EXCLUDED_HARDWARE_PREFIX))
 
@@ -798,7 +801,7 @@ def freeze(sl: Slice, out: Path, git_dir: Path, workers: int) -> list[dict]:
     def one(uid):
         pt = byid[uid]
         if uid in sl.recon:
-            return reconstructed_point(pt, sl, git, git_dir)
+            return reconstructed_point(pt, sl, git, git_dir, out)
         try:
             e = pl.freeze_point(pt, resolver=resolver, gh=gh, fetch=fetch, out=out, recipes=recipes, scoring=scoring)
             if "server_log" in e["files"]:
@@ -819,7 +822,7 @@ def freeze(sl: Slice, out: Path, git_dir: Path, workers: int) -> list[dict]:
     return done
 
 
-def reconstructed_point(pt, sl: Slice, git: Git, git_dir: Path) -> dict:
+def reconstructed_point(pt, sl: Slice, git: Git, git_dir: Path, out: Path | None = None) -> dict:
     """The manifest entry of a unit whose server log the dump lacks: no file, and the launch rebuilt from the InferenceX benchmark
     script at the run's own commit (workflow_runs.head_sha) as `supplemental_recipe`, the shape ingest/supplemental.points writes
     for a unit whose recipe is gone. A unit whose launch cannot be rebuilt is a plain point without a log (G5 server_log_missing)."""
@@ -836,6 +839,8 @@ def reconstructed_point(pt, sl: Slice, git: Git, git_dir: Path) -> dict:
     unit = {"unit_id": pt.point_id, "model": cfg["model"], "hardware": cfg["hardware"], "precision": cfg["precision"],
             "measured_date": str(row["date"])[:10], "isl": row["isl"], "osl": row["osl"], "conc": row["conc"],
             "decode_tp": cfg["decode_tp"]}
+    if cfg["framework"] == "sglang":
+        return reconstructed_sglang_point(pt, cfg, unit, commit, out)
     rec = rd.reconstruct_unit(unit, commit)
     e = {"point_id": pt.point_id, "identity": dict(pt.unit.identity), "row": row, "records": pt.records,
          "measurements": pt.measurements, "files": {}, "source": SOURCE_LABEL, "client_args": None,
@@ -848,6 +853,64 @@ def reconstructed_point(pt, sl: Slice, git: Git, git_dir: Path) -> dict:
     return {**e, "reasons": [], "supplemental_recipe": supp,
             "build": {"image": rec["image"], "commit": None, "source": "supplemental", "ref": build.VLLM_REF, "distance": None,
                       "match": "estimated", "why": build.COMMIT_UNRESOLVABLE}}
+
+
+def reconstructed_sglang_point(pt, cfg: dict, unit: dict, commit: str | None, out: Path | None) -> dict:
+    """A single-node SGLang unit whose server log the dump lacks: the launch command its benchmark script gives at the run's commit,
+    frozen as the role `launch_command` (as a script read at that commit would be), and the substitution naming what is rebuilt
+    and that the values SGLang resolved for fields the script leaves unset are not recorded."""
+    import reconstruct_dump as rd
+    unit = {**unit, "decode_ep": cfg["decode_ep"], "decode_dp_attention": cfg["decode_dp_attention"]}
+    rec = rd.reconstruct_sglang_unit(unit, commit)
+    row = pt.row
+    e = {"point_id": pt.point_id, "identity": dict(pt.unit.identity), "row": row, "records": pt.records,
+         "measurements": pt.measurements, "files": {}, "source": SOURCE_LABEL, "client_args": None,
+         "client_args_reason": "job_log_expired", "client_commit": commit, "result_filename": None,
+         "artifact_notes": ["artifact_unmatched:no_recipe_fingerprint"],
+         "reconstruction": {k: rec.get(k) for k in ("status", "commit_source", "script")}}
+    if rec["status"] != "ok" or out is None:
+        return {**e, "reasons": ["server_log_missing"], "build": None}
+    frozen = pl.Frozen(out / "points" / pt.point_id)
+    frozen.put("launch_command", rec["command"].encode(), f"reconstructed:{rec['script']}@{rec['commit']}")
+    text = rd.SGLANG_SUBSTITUTION.format(script=rec["script"], commit=rec["commit"][:12], commit_source=rec["commit_source"],
+                                         image=rec["image"], mml=rec["env"].get("MAX_MODEL_LEN", "the workflow's"), ep=unit["decode_ep"],
+                                         validation=rd.SGLANG_VALIDATION)
+    return {**e, "reasons": [], "files": frozen.files, "launch_command": {"from": "reconstructed", "script": rec["script"],
+            "commit": rec["commit"], "text": text},
+            "build": {"image": rec["image"], "commit": None, "source": "supplemental", "ref": build.VLLM_REF, "distance": None,
+                      "match": "estimated", "why": build.COMMIT_UNRESOLVABLE}}
+
+
+def _validate_sglang(sl: Slice, uid: str, kept: dict, cfg: dict, out: Path, git: Git, res: dict) -> None:
+    """Reconstruct a dsr1 SGLang unit whose server log the dump holds and compare each flag of the rebuilt command with the value the
+    log's `server_args=ServerArgs(...)` line prints for it (SGLang prints the value it used, so a flag the run passed must be the
+    value printed)."""
+    import reconstruct_dump as rd
+    import sglang_settings as ss
+    sha = (sl.runs.get(kept["workflow_run_id"]) or {}).get("head_sha")
+    unit = {"unit_id": uid, "model": cfg["model"], "hardware": cfg["hardware"], "precision": cfg["precision"],
+            "measured_date": str(kept["date"])[:10], "isl": kept["isl"], "osl": kept["osl"], "conc": kept["conc"],
+            "decode_tp": cfg["decode_tp"], "decode_ep": cfg["decode_ep"], "decode_dp_attention": cfg["decode_dp_attention"]}
+    rec = rd.reconstruct_sglang_unit(unit, sha if sha and git.ensure(sha) else None)
+    m = res.setdefault("sglang:" + cfg["model"], {"units": 0, "reconstructed": 0, "equal": 0, "by_status": Counter(),
+                                                  "differing_arguments": Counter()})
+    m["units"] += 1
+    m["by_status"][rec["status"]] += 1
+    if rec["status"] != "ok":
+        return
+    m["reconstructed"] += 1
+    log_gz = out / "points" / uid / "server_log.gz"
+    if not log_gz.is_file():
+        m["by_status"]["no_server_log_file"] += 1
+        return
+    import gzip
+    decl = json.loads((HERE.parent / "sglang_declarations.json").read_text())
+    got = ss.read_launch_command(rec["command"], decl).values
+    printed = ss.read_server_args(gzip.decompress(log_gz.read_bytes()).decode("utf-8", "replace")).values
+    diffs = {k: (v[0], printed[k][0]) for k, v in got.items() if not k.startswith("env.") and k in printed and v
+             and st._canon(v[0]) != st._canon(printed[k][0])}
+    m["equal"] += not diffs
+    m["differing_arguments"].update(diffs.keys())
 
 
 def validate_reconstruction(sl: Slice, out: Path, git: Git, git_dir: Path) -> dict:
@@ -863,6 +926,9 @@ def validate_reconstruction(sl: Slice, out: Path, git: Git, git_dir: Path) -> di
         kept = sl.full[rid]
         cfg = sl.configs[kept["config_id"]]
         if not reconstructible(cfg, kept):
+            continue
+        if cfg["framework"] == "sglang":
+            _validate_sglang(sl, uid, kept, cfg, out, git, res)
             continue
         sha = (sl.runs.get(kept["workflow_run_id"]) or {}).get("head_sha")
         unit = {"unit_id": uid, "model": cfg["model"], "hardware": cfg["hardware"], "precision": cfg["precision"],

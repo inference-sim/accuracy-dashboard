@@ -873,7 +873,11 @@ def score_point(entry: dict, pull_dir: Path, work: Path, env: Env, *, simulate: 
     # from the benchmark scripts of its day (supplemental.py): that launch is read as the launch config, named on
     # the point as the substitution it is, and the point is graded as a run of another release (G4).
     supp = entry.get("supplemental_recipe") if log_b is None and agg is None and not sglang else None
-    if log_b is None and agg is None and supp is None:
+    # An SGLang unit whose server log the dump lacks, with the launch its benchmark script gives at the run's commit frozen as its
+    # launch command (dump_extract.reconstructed_sglang_point): scored from the command alone, named as the substitution it is.
+    sg_recon = (sglang and log_b is None and (entry.get("launch_command") or {}).get("from") == "reconstructed"
+                and "launch_command" in (entry.get("files") or {}))
+    if log_b is None and agg is None and supp is None and not sg_recon:
         # The pull may already have said why (the API answered 413 or 404): that reason stands alone.
         bare = [] if any(r.startswith("server_log_missing:api_") for r in o.reasons) else ["server_log_missing"]
         o.reasons = sorted(set(o.reasons + bare + asx.router_reason(row, fw.router)))
@@ -923,6 +927,21 @@ def score_point(entry: dict, pull_dir: Path, work: Path, env: Env, *, simulate: 
     if rm.get("router_name") and "frontend.router" not in readings["launch_config"].values:
         readings["api_row"] = st.Reading()
         readings["api_row"].add("frontend.router", f"{rm['router_name']}/{rm.get('router_version') or ''}".rstrip("/"))
+    if sg_recon:
+        # no printout to read: the resolved values of fields the script leaves unset are not recorded, and the point says so
+        problems = [p for p in problems if "server log has no" not in p]
+        # SGLang's printout states the three parallel sizes on every run; with none, a size the script does not pass is the
+        # field's declared default, which the point names with the recipe.
+        stood_in = []
+        for fname in ("tp_size", "pp_size", "dp_size"):
+            have = [v for rd_ in readings.values() for v in rd_.values.get(fname, [])]
+            default = kit.declarations["fields"].get(fname, {}).get("default")
+            if not have and default is not None:
+                readings["resolved_config"].add(fname, default)
+                stood_in.append(f"{fname}={default}")
+        text = entry["launch_command"]["text"] + (f"; parallel sizes the script does not pass are SGLang's declared defaults "
+                                                  f"({', '.join(stood_in)})" if stood_in else "")
+        recovery = [{"kind": "estimated", "subject": "engine.recipe", "detail": text}]
     if problems:
         o.reasons.append("conflict:server_log_unreadable")
     # The catalog part the row's hardware label names (support.catalog_part); the label itself
