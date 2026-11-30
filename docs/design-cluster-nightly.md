@@ -25,11 +25,11 @@ So the migration fixes three things: a persistent store removes repeated downloa
 
 ## 2. What the namespace has today
 
-Checked with `oc` against `api.pokprod001.ete14.res.ibm.com`, project `blis`:
+Checked with `oc` against the cluster, project `blis`:
 
-- **ARC is already installed** (Helm `gha-runner-scale-set-controller` 0.15.1) with five runner scale sets: `blis-ci-small` (4 CPU / 16 Gi, max 20), `blis-ci-large` (16 CPU / 48 Gi, max 3), `blis-ci-oracle`, `blis-ci-agents`, `blis-ci-pr-review`. All are registered to `https://github.com/inference-sim/inference-sim`, not to this repository, and authenticate with a PAT in secret `blis-ci-github`. Every runner uses `emptyDir` volumes only.
+- **ARC is already installed** (Helm `gha-runner-scale-set-controller` 0.15.1) with five runner scale sets: `blis-ci-small` (4 CPU / 16 Gi, max 20), `blis-ci-large` (16 CPU / 48 Gi, max 3), `blis-ci-oracle`, `blis-ci-agents`, `blis-ci-pr-review`. All are registered to `https://github.com/inference-sim/inference-sim`, not to this repository, and authenticate with a PAT stored in a namespace secret. Every runner uses `emptyDir` volumes only.
 - **Quota `blis-ci`: `persistentvolumeclaims: "0"`** and **`services: "1"` (already used by `litellm-proxy`)**. Both block this design until an admin raises them. CPU/memory headroom is large (218 CPU / 585 Gi requests, ~1 CPU used).
-- Storage classes with RWX: `ibm-spectrum-scale-fileset` (default, expandable), `nfs-client-pokprod`, `longhorn`.
+- Storage classes with RWX: `ibm-spectrum-scale-fileset` (default, expandable), an NFS provisioner, `longhorn`.
 - I can create PVCs, CronJobs, Deployments and Routes (RBAC says yes); only the quota stops PVCs and Services.
 
 ## 3. Recommendation: keep GitHub Actions as the orchestrator, run the store-touching jobs on an ARC runner
@@ -161,7 +161,7 @@ Decision: published data lives in the cluster (`/store/site/`), and the cluster 
 ### 5.1 Why the direction matters
 
 - **Outbound works.** ARC is outbound-only: the listener long-polls GitHub for jobs, and runner pods push logs, artifacts and git commits back. Any job on the namespace's runner set can mount `/store` and post to GitHub.
-- **Inbound almost certainly does not.** Routes live under `*.apps.pokprod001.ete14.res.ibm.com`, which resolves to `129.34.98.41`, an IBM-owned address that is very likely behind the corporate firewall. GitHub-hosted runners, Pages and outside browsers should be assumed unable to fetch from the cluster. One `ubuntu-latest` dispatch that runs `curl -sI` against a test Route would confirm it; even if it were reachable, exposing a Route publicly is an IBM security-policy question.
+- **Inbound almost certainly does not.** Routes live under the cluster's apps domain, which resolves to an IBM-owned address that is very likely behind the corporate firewall. GitHub-hosted runners, Pages and outside browsers should be assumed unable to fetch from the cluster. One `ubuntu-latest` dispatch that runs `curl -sI` against a test Route would confirm it; even if it were reachable, exposing a Route publicly is an IBM security-policy question.
 
 ### 5.2 The flow
 
@@ -190,7 +190,7 @@ ns blis (ARC, /store)                                   GitHub (hosted)
 
 | Credential | Where | Can do |
 |---|---|---|
-| ARC registration PAT (exists, `blis-ci-github`) | namespace secret, read by the ARC controller | register runners |
+| ARC registration PAT (exists) | namespace secret, read by the ARC controller | register runners |
 | Trigger token (new) | namespace secret, read by `nightly-trigger` | `actions: write` on this repository: start, cancel and re-run runs; delete runs, logs and artifacts; manage caches; enable or disable workflows. No contents write (3.3) |
 | Job `GITHUB_TOKEN` | the runner pod, for the job's lifetime | what the job's `permissions:` grant: `contents: read` |
 | `PUBLISH_PAT` (ruleset-bypass push to `main`) | GitHub secret, hosted `publish` and `rollback.yml`'s `revert-git` jobs only | **never on the cluster** |
