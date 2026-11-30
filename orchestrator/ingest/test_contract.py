@@ -418,15 +418,21 @@ def _summary_validator(version: int):
     return vs.validator(version)
 
 
+# The last published v2 snapshot (2026-10-31), its matrix cut to the first row at each level. update_index.py keeps only
+# the newest API snapshots, so a night eventually prunes every v2 one from data/; the frozen form is still checked on this.
+FROZEN_V2 = HERE / "testdata" / "summary_v2" / "2026-10-31_blis-v0.15.0_ix-api-2026-10-31.trimmed.json"
+
+
 def _published_v2(data: Path | None = None) -> dict:
     """The newest published v2 snapshot. `latest` is whatever the last night published, and since the M3.0 scorer that is
-    a v3 snapshot; these tests are about the frozen v2 form, so they read the newest snapshot that is one."""
+    a v3 snapshot; these tests are about the frozen v2 form, so they read the newest snapshot that is one, or the frozen
+    copy once retention has pruned them all."""
     root = data or REPO / "data"
     for f in sorted(root.glob("snapshots/*/summary.json"), key=lambda f: f.parent.name, reverse=True):
         doc = json.loads(f.read_text())
         if doc.get("schema_version") == 2:
             return doc
-    raise AssertionError("no published v2 snapshot under " + str(root))
+    return json.loads(FROZEN_V2.read_text())
 
 
 def test_the_published_v2_snapshot_is_the_newest_v2_one_when_latest_is_v3():
@@ -437,6 +443,17 @@ def test_the_published_v2_snapshot_is_the_newest_v2_one_when_latest_is_v3():
             d.mkdir(parents=True)
             (d / "summary.json").write_text(json.dumps({"schema_version": version, "snapshot_id": sid}))
         assert _published_v2(Path(tmp))["snapshot_id"] == "2026-11-09_b"
+
+
+def test_the_frozen_v2_form_is_still_checked_after_retention_prunes_every_v2_snapshot():
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp) / "snapshots" / "2026-11-30_d"
+        d.mkdir(parents=True)
+        (d / "summary.json").write_text(json.dumps({"schema_version": 3, "snapshot_id": "2026-11-30_d"}))
+        doc = _published_v2(Path(tmp))
+    assert doc["schema_version"] == 2
+    assert list(_summary_validator(2).iter_errors(doc)) == []
 
 
 def _v3() -> dict:
