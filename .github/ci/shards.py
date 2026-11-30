@@ -103,7 +103,7 @@ python3 orchestrator/ingest/contract.py orchestrator/ingest/testdata/contract/ru
                "orchestrator/ingest/test_result.py", "orchestrator/ingest/test_grade.py",
                "orchestrator/ingest/test_assess.py", "orchestrator/ingest/test_engines.py",
                "orchestrator/ingest/test_fields.py", "orchestrator/ingest/test_headline.py",
-               "orchestrator/ingest/test_backlog.py", "orchestrator/ingest/test_coverage.py",
+               "orchestrator/ingest/test_backlog.py", "orchestrator/ingest/test_coverage.py", "orchestrator/ingest/test_display_names.py",
                "orchestrator/ingest/test_stack.py", "orchestrator/ingest/test_server_log.py",
                "orchestrator/ingest/test_gen_grade_doc.py", "orchestrator/ingest/test_drafter.py",
                "orchestrator/ingest/test_recipe_checkpoints.py", "orchestrator/ingest/test_locations.py",
