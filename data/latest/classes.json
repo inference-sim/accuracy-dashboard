@@ -220,9 +220,9 @@
    "provenance": {
     "command": "orchestrator/build_summary_v2.py (the nightly)",
     "heads": {
-     "snapshot_id": "2026-11-28_blis-v0.19.1_ix-api-2026-11-28"
+     "snapshot_id": "2026-11-30_blis-v0.19.1_ix-api-2026-11-30"
     },
-    "pulled_at": "2026-11-28T14:32:38Z"
+    "pulled_at": "2026-11-30T21:15:26Z"
    },
    "refusals": [
     {
@@ -1522,6 +1522,6 @@
   }
  ],
  "format": "classes-1",
- "generated_at": "2026-11-28T14:32:38Z",
- "snapshot_id": "2026-11-28_blis-v0.19.1_ix-api-2026-11-28"
+ "generated_at": "2026-11-30T21:15:26Z",
+ "snapshot_id": "2026-11-30_blis-v0.19.1_ix-api-2026-11-30"
 }
