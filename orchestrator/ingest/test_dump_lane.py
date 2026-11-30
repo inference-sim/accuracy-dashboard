@@ -306,3 +306,11 @@ def test_the_harness_command_carries_the_sglang_field_list_only_when_the_night_h
     assert cmd[cmd.index("--sglang-fields") + 1] == str(Path("sg.json").resolve())
     assert cmd[cmd.index("--sglang-declarations") + 1] == str(Path("decl.json").resolve())
     assert "--sglang-declarations" not in cli.harness_command(**base, sglang_fields="sg.json")
+
+
+def test_only_the_dump_lane_resolves_builds_from_the_runs_own_records():
+    import cli
+    base = dict(sim="v0.16.0", units="u", pull="p", out="o", catalog="c", registry="r", corpus_dir="k", fields="f",
+                catalog_release="v0.3.0", registry_release="v0.2.0")
+    assert "--resolve-builds" not in cli.harness_command(**base)
+    assert "--resolve-builds" in cli.harness_command(**base, resolve_builds=True)

@@ -498,3 +498,12 @@ def test_the_sglang_field_list_reaches_the_scorer_only_when_given(tmp_path):
     assert p.returncode == 2 and "needs --sglang-fields" in p.stderr
     p, *_ = run_real(mk(tmp_path, "missing"), lambda c: "v0.16.0", extra=("--sglang-fields", str(tmp_path / "nope.json")))
     assert p.returncode == 2 and "is not a file" in p.stderr
+
+
+def test_resolve_builds_is_a_flag_and_reaches_the_scorer_only_when_given(tmp_path):
+    assert check("--sim", "v0.16.0", *GOOD, "--resolve-builds").returncode == 0
+    p, _, log, *_ = run_real(mk(tmp_path, "given"), lambda c: "v0.16.0", extra=("--resolve-builds",))
+    assert "--resolve-builds" in log.read_text().splitlines()
+    p, _, log, *_ = run_real(mk(tmp_path, "absent"), lambda c: "v0.16.0")
+    assert p.returncode == 0, p.stderr
+    assert "--resolve-builds" not in log.read_text().splitlines()
