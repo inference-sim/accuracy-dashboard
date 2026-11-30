@@ -911,6 +911,9 @@ def _validate_sglang(sl: Slice, uid: str, kept: dict, cfg: dict, out: Path, git:
              and st._canon(v[0]) != st._canon(printed[k][0])}
     m["equal"] += not diffs
     m["differing_arguments"].update(diffs.keys())
+    for k, (rebuilt, logged) in sorted(diffs.items()):          # each difference, so a reader can see whether it is a name or a value
+        m.setdefault("differences", []).append({"unit": uid, "date": str(kept["date"])[:10], "hardware": cfg["hardware"],
+                                                "precision": cfg["precision"], "argument": k, "rebuilt": rebuilt, "logged": logged})
 
 
 def validate_reconstruction(sl: Slice, out: Path, git: Git, git_dir: Path) -> dict:
