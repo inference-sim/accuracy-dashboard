@@ -256,6 +256,11 @@ def _attention_dp_size(row: dict) -> int:
     tp = int(row.get("decode_tp") or 0)
     if gpus and tp and gpus % tp == 0 and gpus // tp > 1:
         return gpus // tp
+    # InferenceX divides a DP-attention run's GPUs by the tensor width for some multi-node rows, so num_decode_gpu reads tp (4 for a
+    # tp4 x dp4 run on 16 GPUs). Expert parallelism over the attention groups then states the width: ep = tp x dp.
+    ep = int(row.get("decode_ep") or 0)
+    if gpus and tp and gpus <= tp and ep > tp and ep % tp == 0:
+        return ep // tp
     return 2
 
 

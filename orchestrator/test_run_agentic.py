@@ -167,6 +167,12 @@ def test_pure_functions():
     ck("attention-DP width is derived from the row (32/8 = 4, not a hard-coded 2)",
        ra._attention_dp_size(dp_row) == 4, str(ra._attention_dp_size(dp_row)))
     ck("a non-DP row has attention_dp_size 1", ra._attention_dp_size(ROW) == 1)
+    # A row whose GPU count reads the tensor width (the dump row of a tp4 ep16 DP-attention run says 4 GPUs; the run held 16): ep = tp x dp.
+    ep_row = dict(ROW, decode_dp_attention=True, num_decode_gpu=4, decode_tp=4, decode_ep=16)
+    ck("a DP-attention row whose GPU count reads the tensor width takes dp from ep / tp (16 / 4 = 4, not the fallback 2)",
+       ra._attention_dp_size(ep_row) == 4, str(ra._attention_dp_size(ep_row)))
+    ck("a DP-attention row with no usable fields still falls back to 2",
+       ra._attention_dp_size(dict(ROW, decode_dp_attention=True, num_decode_gpu=4, decode_tp=4, decode_ep=0)) == 2)
 
 
 # `blis catalog resolve --chip X --json` as inference-sim m1/packaging prints it, for a chip whose
