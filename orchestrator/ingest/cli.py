@@ -85,11 +85,36 @@ def cmd_pull(a) -> int:
     if unknown:
         _log("FATAL: engines.FRAMEWORKS does not name the framework(s) " + ", ".join(unknown))
         return 3
-    # p.unnamed_slugs is logged above unconditionally; a non-empty one used to be fatal for every
-    # model's pull, not just the unnamed ones. api.pull already excludes their rows (never
-    # guessed) and the manifest records them below, so there is nothing left to do here but let
-    # the rest of the pull proceed rather than fail every other model until the site, which can
-    # take days to name a new model, catches up.
+    # Incremental: extend a prior frozen pull. A point's measurement is immutable, so one already
+    # frozen is reused verbatim (files + manifest entry), only fresh points are fetched, and
+    # aged-out points leave the store. A cold pull (no --prior, or --prior == --out) freezes
+    # every point. Loaded here, ahead of plan_incremental below, because the unnamed-slugs check
+    # right after also needs it.
+    prior_manifest = pl.load_prior_manifest(Path(a.prior)) if a.prior else None
+    prior_points = prior_manifest["points"] if prior_manifest else []
+    if p.unnamed_slugs:
+        # A slug with no prior points is a model the site hasn't published a display name for
+        # yet (api.pull already excludes its rows here, never guessing one): there is nothing of
+        # its to lose, so it is only deferred, not fatal, however many days the site takes to name
+        # it. A slug that DOES have prior points is a different fact -- display_names read a
+        # partial map (the site's shape changed, or its slug -> name map is split across bundles
+        # or objects and parse_display_map/display_names keep only the single best one) -- and
+        # deferring it the same way would prune those already-published points
+        # (plan_incremental: dropped = prior - want). Quietly deleting published data is worse
+        # than failing the pull, so that case stays fatal.
+        established = sorted(set(p.unnamed_slugs) &
+                             {e["row"]["model"] for e in prior_points if e.get("row")})
+        if established:
+            _log("FATAL: the site no longer names " + ", ".join(established) +
+                 ", which already has published points -- display_names likely read a partial map")
+            return 3
+        _log("WARN: deferring " + ", ".join(sorted(p.unnamed_slugs)) + " -- the site has no "
+             "display name for them yet, and they have no published points to lose")
+    if any(PULL_ERROR in (e.get("reasons") or []) for e in prior_points):
+        # A prior manifest that still carries a pull error was never a clean window; reusing its
+        # entries would re-raise the error (and wedge) every night. Start cold instead.
+        _log("pull: prior manifest holds a pull error -- ignoring it and pulling cold")
+        prior_manifest, prior_points = None, []
     # Every row becomes a point only through the ledger: the point is the row's unit, and
     # records the ledger joins are one point (design §10.2). Rows the ledger holds no unit for
     # are listed with why, in the manifest, and counted in coverage.
@@ -109,17 +134,6 @@ def cmd_pull(a) -> int:
         want = set(a.only)
         points_in = [x for x in points_in if x.point_id in want]
         _log(f"pull: --only -> {len(points_in)} of the window's points")
-    # Incremental: extend a prior frozen pull. A point's measurement is immutable, so one already
-    # frozen is reused verbatim (files + manifest entry), only fresh points are fetched, and
-    # aged-out points leave the store. A cold pull (no --prior, or --prior == --out) freezes
-    # every point.
-    prior_manifest = pl.load_prior_manifest(Path(a.prior)) if a.prior else None
-    prior_points = prior_manifest["points"] if prior_manifest else []
-    if any(PULL_ERROR in (e.get("reasons") or []) for e in prior_points):
-        # A prior manifest that still carries a pull error was never a clean window; reusing its
-        # entries would re-raise the error (and wedge) every night. Start cold instead.
-        _log("pull: prior manifest holds a pull error -- ignoring it and pulling cold")
-        prior_manifest, prior_points = None, []
     inc = pl.plan_incremental(points_in, prior_points)
     prior_dir = Path(a.prior) if a.prior else out
     _log(f"pull: reuse {len(inc.reuse)} frozen, freeze {len(inc.fresh)} fresh, drop {len(inc.dropped)} aged-out")
