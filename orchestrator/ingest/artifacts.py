@@ -485,6 +485,8 @@ class GitHubArtifacts:
         kept = self.store / "joblogs" / str(run_id) if self.store else None
         if kept is not None and (kept / f"{attempt}.zip").is_file() and (kept / f"{attempt}.jobs.json").is_file():
             return (kept / f"{attempt}.zip").read_bytes(), json.loads((kept / f"{attempt}.jobs.json").read_text())
+        # Asked before the download: an attempt that finishes mid-download would pass a later check with partial bytes.
+        final = kept is not None and self._attempt_completed(run_id, attempt)
         data = self._log_bytes(f"https://api.github.com/repos/{self.repo}/actions/runs/{run_id}/attempts/{attempt}/logs")
         if data is None:
             return None
@@ -498,7 +500,7 @@ class GitHubArtifacts:
             if len(jobs) >= int(doc.get("total_count") or 0) or not got:
                 break
             page += 1
-        if kept is not None and self._attempt_completed(run_id, attempt):
+        if final:
             # The job list first: a reader takes the pair only when the archive exists, which is written last.
             atomic_write.write_text(kept / f"{attempt}.jobs.json", json.dumps(jobs) + "\n")
             atomic_write.write_bytes(kept / f"{attempt}.zip", data)

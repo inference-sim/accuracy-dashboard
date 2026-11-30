@@ -44,7 +44,7 @@ on:
   workflow_dispatch:
     inputs:
       ignore_cache:
-        description: "Ignore the artifact-download cache and re-download everything"
+        description: "Ignore the actions/cache artifact cache and re-download everything (no effect when NIGHTLY_STORE is set)"
         type: boolean
         default: false
       # A rehearsal: resolve and run-night as always, and publish runs every validation, then prints what it would

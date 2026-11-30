@@ -157,6 +157,20 @@ def test_a_rerun_attempt_in_progress_is_not_kept(tmp_path, github):
     assert (tmp_path / "runs" / "7.json").is_file() and not (tmp_path / "joblogs" / "7" / "2.zip").exists()
 
 
+def test_an_attempt_that_finishes_during_the_download_is_not_kept(tmp_path, github, monkeypatch):
+    # The status is read before the archive: one still in progress then is partial, even if done by the time it lands.
+    github["status"] = "in_progress"
+    get_bytes = clients._get_bytes
+
+    def finish_during_download(*a, **k):
+        github["status"] = "completed"
+        return get_bytes(*a, **k)
+
+    monkeypatch.setattr(clients, "_get_bytes", finish_during_download)
+    art.GitHubArtifacts("o/r", None, tmp_path / "a", store=tmp_path).job_logs_cached("7", 1)
+    assert not (tmp_path / "joblogs" / "7" / "1.zip").exists()
+
+
 def test_without_a_store_an_expired_archive_is_expired(tmp_path, github):
     art.GitHubArtifacts("o/r", None, tmp_path / "a").job_logs_cached("7", 1)
     github["archive"] = None
