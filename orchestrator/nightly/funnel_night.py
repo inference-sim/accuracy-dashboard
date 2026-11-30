@@ -35,6 +35,7 @@ sys.path.insert(0, str(HERE.parent / "ingest"))
 
 import configiq_night as cn  # noqa: E402
 import funnel as fn  # noqa: E402
+import interned  # noqa: E402
 import ledger as ldg  # noqa: E402
 import public_text as pt  # noqa: E402
 
@@ -110,7 +111,7 @@ def write(out: Path, summary_path: Path, make) -> str | None:
     another snapshot and return the reason. None when written."""
     out = Path(out)
     try:
-        summary = json.loads(Path(summary_path).read_text())
+        summary = interned.load(summary_path)
         doc = make(summary)
         out.write_text(json.dumps(pt.scrub(doc), indent=1, sort_keys=True) + "\n")
         return None
@@ -120,7 +121,7 @@ def write(out: Path, summary_path: Path, make) -> str | None:
         reason = f"{type(e).__name__}: {e}"
     if out.is_file():
         try:
-            current = json.loads(Path(summary_path).read_text()).get("snapshot_id")
+            current = interned.load(summary_path).get("snapshot_id")
             kept = current is not None and json.loads(out.read_text()).get("snapshot_id") == current
         except (OSError, ValueError):
             kept = False
