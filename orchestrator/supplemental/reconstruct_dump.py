@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
-"""Reconstruct the launch of each single-node vLLM unit whose server log the database dump does not hold, from the InferenceX
-benchmark script of its day (plan DA-L22-1; design D10: a value no record holds is a named substitution).
+"""Reconstruct the launch of each single-node vLLM (gpt-oss-120b, Llama-3.3-70B) or SGLang (DeepSeek-R1) unit whose server log the
+database dump does not hold, from the InferenceX benchmark script of its day (plan DA-L22-1; design D10: a value no record holds
+is a named substitution). The units are ordinary points of the night's run and of summary.json, each naming the reconstruction; they
+are not the separate reconstructed-recipe class of ingest/supplemental.py (docs/m3/classes/README.md). The text below describes the
+vLLM path; SGLang's (`reconstruct_sglang_unit`) runs the same script with `python3 -m sglang.launch_server` recorded.
 
 The probe (`dump_extract.py probe`) lists the units and, for each, the kept record's model, chip, precision, concurrency,
 lengths and parallelism. The GitHub run of those units is gone (every lookup answers 404), so the commit is not recorded; it is

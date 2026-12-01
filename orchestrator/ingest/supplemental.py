@@ -1,4 +1,6 @@
-"""Reconstructed launches for matched units whose own recipe is gone.
+"""Reconstructed launches for matched units whose own recipe is gone: the reconstructed-recipe class, scored beside the regular run
+(`cli.py score --supplemental`) and refused by the summary builder. The database-dump lane's reconstruction (dump_extract.py
+`--reconstruct`) uses entry_for and substitution below but scores into the regular run and summary.json.
 
 A matched InferenceX unit whose workflow run and server log answer HTTP 404 (pull-errors.json) has no recipe the
 scorer can read. For a unit of a sweep whose benchmark scripts are still in the InferenceX repository, the launch

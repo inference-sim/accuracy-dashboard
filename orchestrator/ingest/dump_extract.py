@@ -13,7 +13,11 @@ sequentially from the pipe in Python (no PostgreSQL client needed) and keeps onl
 then reuses the harness's own `pull.freeze_point` on those rows with an offline adapter (no artifact or job log is read, the
 build is recorded estimated). The units are the ledger's anchor-role units (the published anchor list; the ledger seed is never
 used) whose kept record is a single-turn vLLM or SGLang run on a non-AMD chip with a server log in the dump: the same
-selection the frozen anchor extract was cut with. The dump owns record ids up to its cutoff; a unit with any record missing
+selection the frozen anchor extract was cut with. With `--reconstruct` it also takes the single-node, aggregated, non-speculative
+units of the reconstructed models (vLLM gpt-oss-120b and Llama-3.3-70B, SGLang DeepSeek-R1) whose server log the dump lacks, each
+with its launch rebuilt from the benchmark script at the run's commit (orchestrator/supplemental/reconstruct_dump.py). Those are
+ordinary points of the night's run and of `summary.json`, each naming the reconstruction as a substitution; they are not the
+separate reconstructed-recipe class (docs/m3/classes/README.md). The dump owns record ids up to its cutoff; a unit with any record missing
 from the dump is the API's, and a unit with only some of its records in the dump stops the run.
 
 No credential is read or sent: the parts and the public recipe repository are fetched anonymously, and base_model comes from
@@ -455,7 +459,7 @@ SGLANG_RECONSTRUCTED_MODELS = ("dsr1",)
 
 
 def reconstructible(cfg: dict, kept: dict) -> bool:
-    """A single-node, aggregated, non-speculative vLLM run of a model whose benchmark scripts the reconstruction reads."""
+    """A single-node, aggregated, non-speculative vLLM or SGLang run of a model whose benchmark scripts the reconstruction reads."""
     return (((cfg["framework"] == "vllm" and cfg["model"] in RECONSTRUCTED_MODELS)
              or (cfg["framework"] == "sglang" and cfg["model"] in SGLANG_RECONSTRUCTED_MODELS))
             and kept["benchmark_type"] == SELECTED_TYPE
@@ -506,7 +510,7 @@ class Slice:
         self.counts = Counter()
         self.bytes_logs = 0
         self.unit_status = {}       # unit id -> how the dump's own records place it (probe_status)
-        self.reconstruct = False    # also take the single-node vLLM units whose server log the dump lacks (reconstructed launches)
+        self.reconstruct = False    # also take the single-node vLLM and SGLang units whose server log the dump lacks (reconstructed launches)
         self.recon = {}             # unit id -> kept record id, for those units
         self.probe_only = False     # stop once the tables that say whether a record has a server log have been read
 
@@ -1172,7 +1176,7 @@ def main(argv=None) -> int:
     p.add_argument("--no-hub", action="store_true", help="look up no base_model on the model hub")
     p.add_argument("--pulled-at")
     p.add_argument("--workers", type=int, default=2)
-    p.add_argument("--reconstruct", action="store_true", help="also take the single-node vLLM units of a reconstructed model whose "
+    p.add_argument("--reconstruct", action="store_true", help="also take the single-node vLLM and SGLang units of a reconstructed model whose "
                    "server log the dump lacks, with their launch rebuilt from the benchmark script at the run's commit")
     p.add_argument("--no-verify", action="store_true", help="skip the check against the pinned extract hash")
     p = sub.add_parser("probe", help="place every anchor unit by the dump's own records (plan row 12), without extracting")
