@@ -181,3 +181,13 @@ def test_release_numbers_follow_pep_440_precedence():
     assert st._release_numbers("1.0.0") == st._release_numbers("v1.0.0+c4af57ff93f3") == st._release_numbers("1.0")
     assert st._release_numbers("nightly-dev-20260605") is None
 
+
+
+# --- the table, against SGLang's source at the commit it cites -----------------------------------------------------
+
+@pytest.mark.skipif(not __import__("os").environ.get("SGLANG_CHECKOUT"),
+                    reason="set SGLANG_CHECKOUT to an SGLang checkout at the commit the table cites (run by hand: check_value_renames.py)")
+def test_the_table_matches_sglangs_removal_table_at_the_commit_it_cites():
+    import os
+    root = Path(os.environ["SGLANG_CHECKOUT"])
+    assert cvr.main(["--check", str(root)]) == 0

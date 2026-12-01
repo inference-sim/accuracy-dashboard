@@ -432,9 +432,11 @@ TRANSLATIONS = {
 
 
 # A value of an earlier SGLang release that the modelled release removed and that was the same implementation under another
-# name, read as the new name (settings.translate_renamed_values). Each row is held to SGLang's own removal table by
-# check_value_renames.py: `fields` and `from` -> `to` are REMOVED_CHOICES of python/sglang/srt/arg_groups/choices.py at
-# `commit`, and every other entry of that table is listed in NOT_RENAMES with why it is not one.
+# name, read as the new name (settings.translate_renamed_values). `fields` and `from` -> `to` of each row are REMOVED_CHOICES
+# of python/sglang/srt/arg_groups/choices.py at its `commit`, and every other entry of that table is listed in NOT_RENAMES with
+# why it is not one. check_value_renames.py holds the table to that; no CI job runs it (none checks out SGLang), so when a row or
+# its commit changes run it by hand against a checkout at `commit`, or set SGLANG_CHECKOUT to that checkout and run
+# test_sglang_value_renames.py.
 VALUE_RENAMES = (
     {
         "fields": ("attention_backend", "decode_attention_backend", "prefill_attention_backend",
