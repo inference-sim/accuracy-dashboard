@@ -552,10 +552,12 @@ def test_v1_documents_are_not_v2_or_v3():
 
 
 def test_every_published_v2_snapshot_still_validates():
-    # COV-8: published snapshots never change, so the validator keeps reading v2 as it was.
+    # COV-8: published snapshots never change, so the validator keeps reading v2 as it was. keep_api eventually
+    # prunes the last committed v2 snapshot (2026-10-31, pruned for real on 2026-12-01), so there may be none left
+    # here; test_the_frozen_v2_fixtures_validate_with_the_legacy_identity_and_ids_hash_from_it below keeps v2
+    # validated either way.
     paths = sorted((HERE.parent / "data").glob("snapshots/*api*/summary.json")) + [HERE.parent / "data" / "latest" / "summary.json"]
     v2 = [p for p in paths if json.loads(p.read_text())["schema_version"] == 2]
-    assert v2
     for p in v2:
         assert vs2.problems(json.loads(p.read_text())) == [], p
 
