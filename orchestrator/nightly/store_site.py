@@ -219,8 +219,9 @@ def main(argv=None) -> int:
         site.promote(args.run_id)
     elif args.cmd == "mark-uploaded":
         site.mark_uploaded(args.run_id)
-    elif run_id := site.pending():
-        print(run_id)
+    elif args.cmd == "pending":
+        if run_id := site.pending():
+            print(run_id)
     return 0
 
 
