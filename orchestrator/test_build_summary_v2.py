@@ -551,13 +551,29 @@ def test_v1_documents_are_not_v2_or_v3():
     assert vs2.problems(v1) != []
 
 
+def _published_v2_docs(data: Path | None = None) -> list[dict]:
+    """Every published v2 snapshot (COV-8): published snapshots never change, so the validator keeps reading v2 as
+    it was. keep_api eventually prunes the last real one (discussion #207, test_contract.py's FROZEN_V2); the
+    frozen v2 render fixture stands in once none remain live."""
+    root = data or HERE.parent / "data"
+    paths = sorted(root.glob("snapshots/*api*/summary.json")) + [root / "latest" / "summary.json"]
+    docs = (json.loads(p.read_text()) for p in paths)
+    v2 = [d for d in docs if d.get("schema_version") == 2]
+    return v2 or [json.loads((HERE.parent / "web" / "testdata" / "render-fixture.v2.summary.json").read_text())]
+
+
 def test_every_published_v2_snapshot_still_validates():
-    # COV-8: published snapshots never change, so the validator keeps reading v2 as it was.
-    paths = sorted((HERE.parent / "data").glob("snapshots/*api*/summary.json")) + [HERE.parent / "data" / "latest" / "summary.json"]
-    v2 = [p for p in paths if json.loads(p.read_text())["schema_version"] == 2]
-    assert v2
-    for p in v2:
-        assert vs2.problems(json.loads(p.read_text())) == [], p
+    for doc in _published_v2_docs():
+        assert vs2.problems(doc) == []
+
+
+def test_the_frozen_v2_fixture_stands_in_once_every_real_v2_snapshot_is_pruned():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "latest").mkdir()
+        (root / "latest" / "summary.json").write_text(json.dumps({"schema_version": 3}))
+        docs = _published_v2_docs(root)
+        assert docs and all(d["schema_version"] == 2 for d in docs)
 
 
 # ---------------------------------------------------------------- frozen v2 (COV-8)
