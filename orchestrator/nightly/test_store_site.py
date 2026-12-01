@@ -70,9 +70,6 @@ def night(s: ss.Site, run_id: str, new_snapshot: str | None = None) -> Path:
     return stage
 
 
-Site = ss.Site
-
-
 def tree_bytes(root: Path) -> dict[str, bytes]:
     return {k: v.read_bytes() for k, v in ss.tree(root).items()}
 
@@ -90,7 +87,7 @@ def test_the_first_view_is_refused_until_the_archive_holds_its_snapshots(tmp_pat
     data = write_view(tmp_path / "data")
     (tmp_path / "store").mkdir()
     with pytest.raises(SystemExit, match="seed the archive first"):
-        Site(tmp_path / "store").seed("1", data)
+        ss.Site(tmp_path / "store").seed("1", data)
     assert not list((tmp_path / "store" / "site" / "staging").iterdir())
 
 
