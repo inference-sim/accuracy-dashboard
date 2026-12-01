@@ -431,6 +431,39 @@ TRANSLATIONS = {
 }
 
 
+# A value of an earlier SGLang release that the modelled release removed and that was the same implementation under another
+# name, read as the new name (settings.translate_renamed_values). Each row is held to SGLang's own removal table by
+# check_value_renames.py: `fields` and `from` -> `to` are REMOVED_CHOICES of python/sglang/srt/arg_groups/choices.py at
+# `commit`, and every other entry of that table is listed in NOT_RENAMES with why it is not one.
+VALUE_RENAMES = (
+    {
+        "fields": ("attention_backend", "decode_attention_backend", "prefill_attention_backend",
+                   "speculative_draft_attention_backend"),
+        "from": "nsa", "to": "dsa", "renamed_in": "0.5.13", "removed_in": "1.0.0",
+        "source": {"file": "python/sglang/srt/arg_groups/choices.py", "table": "REMOVED_CHOICES", "commit": "c4af57ff93f301846fa1da4c31f8523c08c7510d"},
+        "why": "PR #25821 (8131641bc66, in v0.5.13) renamed NSA (native sparse attention) to DSA by renaming the files, classes and "
+               "imports: nsa_backend.py became dsa_backend.py, and after the mechanical rename of the words 20 of its 2520 lines "
+               "differ; from then until 1.0 `nsa` was a deprecated alias that built the same DeepseekSparseAttnBackend "
+               "(layers/attention/attention_registry.py:166-176 at 297e54fd), and 1.0 removed the alias (REMOVED_CHOICES "
+               "nsa: dsa, c4af57ff93f3). Before the rename `nsa` was the name of the same code",
+    },
+)
+
+# What SGLang's REMOVED_CHOICES also removes, and why each is not read as a rename: the backends differ, or the value was
+# removed because it did not work. check_value_renames.py fails on an entry of the table that is in neither list.
+NOT_RENAMES = {
+    ("attention_backend", "compressed"): "dsv4 is a different backend, not shown to be the same implementation",
+    ("attention_backend", "tokenspeed_mla"): "cutedsl_mla is a different kernel and also needs a KV dtype and a speculative mode",
+    ("moe_a2a_backend", "flashinfer"): "flashinfer_nvlink_one_sided is a different all-to-all",
+    ("tool_call_parser", "qwen25"): "a parser name, not a backend; not priced",
+    ("tool_call_parser", "glm45"): "a parser name, not a backend; not priced",
+}
+for _f in ("decode_attention_backend", "prefill_attention_backend", "speculative_draft_attention_backend"):
+    NOT_RENAMES[(_f, "compressed")] = NOT_RENAMES[("attention_backend", "compressed")]
+    NOT_RENAMES[(_f, "tokenspeed_mla")] = NOT_RENAMES[("attention_backend", "tokenspeed_mla")]
+NOT_RENAMES[("speculative_moe_a2a_backend", "flashinfer")] = NOT_RENAMES[("moe_a2a_backend", "flashinfer")]
+
+
 def spec_method_of(algorithm, drafter) -> str | None:
     """The speculative method a deployment states for the SGLang `speculative_algorithm` a run set, in the words an
     InferenceX row uses: `mtp` for EAGLE or NEXTN with no draft model of its own. SGLang resolves both spellings to
@@ -446,7 +479,7 @@ def spec_method_of(algorithm, drafter) -> str | None:
     return a.lower()
 
 
-def make_names(decl: dict) -> st.Names:
+def make_names(decl: dict, run_release: str | None = None, modelled_release: str | None = None) -> st.Names:
     def location(path: str):
         if path in PARALLEL:
             return PARALLEL[path]
@@ -454,7 +487,8 @@ def make_names(decl: dict) -> st.Names:
             return f"engine.env.{path[4:]}"
         return f"engine.{path}" if path in decl["fields"] else None
     return st.Names(roles=ROLES, pool_role={}, derived=("frontend.router",), frontend_env=None, location=location,
-                    translations=TRANSLATIONS)
+                    translations=TRANSLATIONS, value_renames=VALUE_RENAMES, run_release=run_release,
+                    modelled_release=modelled_release)
 
 
 def parallel_reasons(reasons: list[str], c: st.Decided, field_list) -> list[str]:

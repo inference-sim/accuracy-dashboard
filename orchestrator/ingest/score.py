@@ -950,7 +950,7 @@ def score_point(entry: dict, pull_dir: Path, work: Path, env: Env, *, simulate: 
         or row["hardware"]
     if sglang:
         c = st.decide(st.merge(readings, {}, ss.make_requested(kit.declarations)), kit.field_list, part_name,
-                      _facts_of(env, part_name, st.recorded_node_size(launch)), names=ss.make_names(kit.declarations))
+                      _facts_of(env, part_name, st.recorded_node_size(launch)), names=_sglang_names(o, kit))
     else:
         defaults = st.defaults_for(o.banner, env.vllm_defaults, env.vllm_defaults_release)
         c = st.decide(st.merge(readings, defaults), env.field_list, part_name, _facts_of(env, part_name, st.recorded_node_size(launch)))
@@ -1484,6 +1484,13 @@ def _router_config_refusal(o: Outcome, router_name: str | None, e: "pdm.PolicyCo
     return o
 
 
+def _sglang_names(o, kit: "EngineKit"):
+    """sglang_settings.make_names for one point: the release its build is (None for a nightly or custom image) and the release
+    the scoring simulator models, which a value rename (settings.translate_renamed_values) is read against."""
+    run = gr.run_release(o.build or {"image": o.row.get("image")}, o.banner)
+    return ss.make_names(kit.declarations, run_release=run.version, modelled_release=kit.release)
+
+
 def _facts_of(env: Env, part_name: str, launch_size):
     """The facts a stand-in's validity is judged on for this part: its GPUs per node (the catalog's packaging, else the launch
     configuration's) and its compute capability (the catalog's hardware entry)."""
@@ -1583,7 +1590,7 @@ def score_pd(o: Outcome, entry: dict, pdir: Path, env: Env, work: Path, fw, *, s
             if taken[role].get("disaggregation_mode") not in (None, role):
                 o.reasons.append("conflict:disaggregation_mode")
             c = st.decide(st.merge({"launch_config": rd}, {}, ss.make_requested(kit.declarations)), field_list, part_name,
-                          _facts_of(env, part_name, recipe.gpus_per_node), names=ss.make_names(kit.declarations))
+                          _facts_of(env, part_name, recipe.gpus_per_node), names=_sglang_names(o, kit))
         else:
             rd, taken[role] = pdm.read_pool(launches[role])
             c = st.decide(st.merge({"launch_config": rd}, {}), field_list, part_name, _facts_of(env, part_name, recipe.gpus_per_node))

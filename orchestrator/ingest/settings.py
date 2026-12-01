@@ -22,7 +22,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import inferencex_runners as ir
@@ -648,6 +648,9 @@ class Names:
     frontend_env: str | None
     location: object
     translations: dict | None = None        # removed name -> successor (RELEASE_TRANSLATIONS where None)
+    value_renames: tuple = ()               # a value an earlier release spelled differently (translate_renamed_values)
+    run_release: str | None = None          # the release the run measured, None when its build names none (nightly, custom)
+    modelled_release: str | None = None     # the release the scoring simulator models
 
 
 @dataclass
@@ -766,6 +769,35 @@ def translate_removed(settings: dict, field_list, table: dict | None = None) -> 
     return out, subs
 
 
+def _release_numbers(v) -> tuple | None:
+    """(major, minor, patch) of a release string such as "0.5.23", "v1.0.0" or "1.0.0+c4af57ff93f3"; None when it has none."""
+    m = re.match(r"v?(\d+)\.(\d+)\.(\d+)", v or "")
+    return tuple(int(x) for x in m.groups()) if m else None
+
+
+def translate_renamed_values(settings: dict, renames, run_release: str | None, modelled_release: str | None) -> dict:
+    """The settings with each value the modelled release removed (the same implementation under a new name) replaced by its
+    successor, the run's setting carrying the sentence that says so (Setting.translated, which decide() names on the point as
+    resolved_differs). A rename row applies only where the modelled release has removed the old value, and not to a run whose own
+    release is that release or later: such a run states a value its release would have refused, so it is passed on unchanged and
+    the simulator refuses it. A run whose build names no release (a nightly or custom image) did serve with the old value, and a
+    release that removed it could not have, so it is an earlier one."""
+    out = dict(settings)
+    modelled, run = _release_numbers(modelled_release), _release_numbers(run_release)
+    for r in renames:
+        removed = _release_numbers(r["removed_in"])
+        if modelled is None or modelled < removed or (run is not None and run >= removed):
+            continue
+        for path in r["fields"]:
+            st = settings.get(path)
+            if st is None or st.conflict is not None or st.value != r["from"]:
+                continue
+            out[path] = replace(st, value=r["to"], translated=(
+                f"{path} {r['from']} -> {r['to']} (renamed in SGLang {r['renamed_in']}, removed in {r['removed_in']}; "
+                f"the same backend): {r['why']}"))
+    return out
+
+
 _TOKEN = re.compile(r"[A-Za-z0-9_.+:/\-]+")
 
 
@@ -798,6 +830,8 @@ def decide(settings: dict[str, Setting], field_list, part: str | None = None, fa
     nm = names or VLLM_NAMES
     ROLES, POOL_ROLE, DERIVED, FRONTEND_ENV, location = nm.roles, nm.pool_role, nm.derived, nm.frontend_env, nm.location
     settings, translated = translate_removed(settings, field_list, nm.translations)
+    if nm.value_renames:
+        settings = translate_renamed_values(settings, nm.value_renames, nm.run_release, nm.modelled_release)
     d = Decided(settings=settings)
     d.substitutions.extend(translated)
     for path, st in sorted(settings.items()):
