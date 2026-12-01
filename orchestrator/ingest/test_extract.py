@@ -1258,9 +1258,63 @@ def test_frozen_files_are_byte_stable():
 
 # ------------------------------------------------------------------ the API pull
 
+def test_parse_display_map_reads_dbkeys_through_nested_braces():
+    # A flat, non-nested object regex stops at the first inner "}" (specMethodLabels' own close),
+    # so it would never see this entry's dbKeys at all; the scan has to track brace depth.
+    js = ('"MiniMax-M3.1-Flash":{dbKeys:["minimaxm3.1flash"],specMethodLabels:{mtp:"DSpark"}},'
+          '"DeepSeek-R1-0528":{dbKeys:["dsr1"],label:"DeepSeek R1 0528 671B"}')
+    assert api.parse_display_map(js, {"minimaxm3.1flash", "dsr1", "unrelated"}) == {
+        "minimaxm3.1flash": "MiniMax-M3.1-Flash", "dsr1": "DeepSeek-R1-0528"}
+
+
+def test_parse_display_map_maps_every_dbkey_of_a_shared_entry_to_the_same_name():
+    # glm5 and glm5.1 are both "GLM-5" (one /benchmarks query covers both); releaseNames is a
+    # cosmetic override elsewhere in the UI, not what names the entry for /benchmarks.
+    js = '"GLM-5":{dbKeys:["glm5","glm5.1"],releaseNames:{"glm5.1":"GLM-5.1"},label:"GLM5/5.1 744B"}'
+    assert api.parse_display_map(js, {"glm5", "glm5.1"}) == {"glm5": "GLM-5", "glm5.1": "GLM-5"}
+
+
+def test_parse_display_map_ignores_entries_naming_no_requested_slug():
+    js = '"Other-Model":{dbKeys:["other"]}'
+    assert api.parse_display_map(js, {"dsr1"}) == {}
+
+
+def test_entry_object_gives_up_past_a_bound_rather_than_scan_to_eof():
+    # A stray '"' or "{" inside a regex or template literal elsewhere in the bundle can throw
+    # off the depth count; without a bound, every later "x":{ match would rescan to EOF (O(n^2)
+    # over a whole bundle) and could pick up some later, unrelated entry's dbKeys.
+    unterminated = "{" + "x" * 25000
+    assert api._entry_object(unterminated, 0) == ""
+    too_far = "{" + "x" * 25000 + "}"      # closes, but past the bound
+    assert api._entry_object(too_far, 0) == ""
+    within_bound = "{" + "x" * 100 + "}"
+    assert api._entry_object(within_bound, 0) == within_bound
+
+
+def test_display_names_unions_entries_split_across_two_scripts():
+    # A prior version kept only the single best-matching script; the registry can be split
+    # across bundles, so each script here holds only one entry.
+    site = {"/": b'<script src="/_next/static/c/a.js"></script><script src="/_next/static/c/b.js"></script>',
+            "/_next/static/c/a.js": b'x={"DeepSeek-R1-0528":{dbKeys:["dsr1"]}}',
+            "/_next/static/c/b.js": b'x={"GLM-5":{dbKeys:["glm5"]}}'}
+
+    def fetch(url):
+        return site[url[len(api.BASE):]]
+
+    assert api.display_names(fetch, {"dsr1", "glm5"}) == {"dsr1": "DeepSeek-R1-0528", "glm5": "GLM-5"}
+
+
 def test_display_map_is_read_from_the_site_and_rows_windowed_on_date():
+    # MODEL_REGISTRY shape (SemiAnalysisAI/InferenceX-app#1904): a display name key maps to an
+    # object naming its slugs in dbKeys, not directly to the display name -- and entries sit
+    # beside other nested objects (specMethodLabels, releaseNames), so the scan must track
+    # brace depth rather than assume one flat, non-nested object.
     site = {"/": b'<script src="/_next/static/c/a.js"></script>',
-            "/_next/static/c/a.js": b'x={dsv41flash:"DeepSeek-V4.1-Flash","glm5.1":"GLM-5",glm5:"GLM-5"}',
+            "/_next/static/c/a.js": (b'x={"MiniMax-M3.1-Flash":{dbKeys:["minimaxm3.1flash"],'
+                                      b'specMethodLabels:{mtp:"DSpark"}},'
+                                      b'"DeepSeek-V4.1-Flash":{dbKeys:["dsv41flash"],label:"DeepSeek V4.1 Flash"},'
+                                      b'"GLM-5":{dbKeys:["glm5","glm5.1"],releaseNames:{"glm5.1":"GLM-5.1"},'
+                                      b'label:"GLM5/5.1 744B"}}'),
             "/api/v1/availability": json.dumps([{"model": m, "framework": "vllm", "date": "2026-10-20"}
                                                 for m in ("dsv41flash", "glm5", "glm5.1", "newmodel")]).encode()}
     rows = {"DeepSeek-V4.1-Flash": [{"id": "2", "model": "dsv41flash", "framework": "vllm", "date": "2026-10-20"},
@@ -1301,7 +1355,7 @@ def test_pull_window_boundary_keeps_today_minus_179_drops_today_minus_180():
     # The pull uses the same in_window, so its window is exactly 180 days too.
     today = date(2026, 10, 23)
     site = {"/": b'<script src="/_next/static/c/a.js"></script>',
-            "/_next/static/c/a.js": b'x={m:"M"}',
+            "/_next/static/c/a.js": b'x={"M":{dbKeys:["m"]}}',
             "/api/v1/availability": json.dumps([{"model": "m", "framework": "vllm", "date": "2026-10-20"}]).encode()}
     rows = {"M": [{"id": "keep", "model": "m", "framework": "vllm", "date": "2026-04-27"},   # today-179
                   {"id": "drop", "model": "m", "framework": "vllm", "date": "2026-04-26"}]}  # today-180
@@ -1335,7 +1389,7 @@ def test_no_age_limit_keeps_a_row_of_any_age():
 def test_the_default_pull_holds_rows_older_than_180_days():
     today = date(2026, 10, 23)
     site = {"/": b'<script src="/_next/static/c/a.js"></script>',
-            "/_next/static/c/a.js": b'x={m:"M"}',
+            "/_next/static/c/a.js": b'x={"M":{dbKeys:["m"]}}',
             "/api/v1/availability": json.dumps([{"model": "m", "framework": "vllm", "date": "2026-10-20"}]).encode()}
     rows = {"M": [{"id": "new", "model": "m", "framework": "vllm", "date": "2026-10-20"},
                   {"id": "old", "model": "m", "framework": "vllm", "date": "2026-04-26"},

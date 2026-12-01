@@ -40,6 +40,7 @@ import clients
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from _argv import command_after, flag  # noqa: E402
+import atomic_write  # noqa: E402
 
 RESULT_PREFIXES = ("bmk_agentic_", "bmk_")
 SERVER_LOGS_PREFIX = "server_logs_"
@@ -290,13 +291,20 @@ def stable_gzip(data: bytes) -> bytes:
 
 class GitHubArtifacts:
     """Lists a run's artifacts and downloads them (authenticated; the archive URL redirects to
-    blob storage, which must not receive the GitHub token). Downloads are cached by artifact id."""
+    blob storage, which must not receive the GitHub token). Downloads are cached by artifact id.
 
-    def __init__(self, repo: str, token: str | None, cache_dir, sleep=None):
+    With a `store` (a persistent directory, discussion #207), what GitHub expires or deletes is
+    kept and used after it is gone: each run's artifact listing (store/listings), its commit (store/runs), and each
+    completed run attempt's log archive and job list (store/joblogs). An artifact whose zip is in the cache is never
+    treated as expired, so a point frozen from it once freezes the same way every night after. Without a store nothing
+    here persists beyond the zips, as before."""
+
+    def __init__(self, repo: str, token: str | None, cache_dir, sleep=None, store=None):
         import threading
         self.repo, self.token, self.sleep = repo, token, sleep
         self.cache = Path(cache_dir)
         self.cache.mkdir(parents=True, exist_ok=True)
+        self.store = Path(store) if store is not None else None
         # Per-run artifact listings, memoized under a lock so a thread pool freezing many points of
         # one run lists it once, not once per point (and never races the dict).
         self._lists: dict = {}
@@ -313,7 +321,7 @@ class GitHubArtifacts:
         with lock:
             if run_id not in self._lists:
                 try:
-                    self._lists[run_id] = self.list(run_id)
+                    self._lists[run_id] = self._list_kept(run_id) if self.store else self.list(run_id)
                 except urllib.error.HTTPError as e:
                     if e.code not in (404, 410):
                         raise
@@ -322,6 +330,32 @@ class GitHubArtifacts:
             if isinstance(got, Exception):
                 raise got
             return got
+
+    def _list_kept(self, run_id: str) -> list[Artifact]:
+        """The run's listing, live, merged with the kept one: an artifact GitHub has dropped from the listing (or the
+        whole run, 404 or 410) stays listed as last seen. Live metadata wins for an artifact both hold, then an
+        artifact whose zip is cached is marked live, since its bytes are here."""
+        import dataclasses
+        path = self.store / "listings" / f"{run_id}.json"
+        kept = [Artifact(**d) for d in json.loads(path.read_text())] if path.is_file() else []
+        try:
+            live = self.list(run_id)
+        except urllib.error.HTTPError as e:
+            if e.code not in (404, 410) or not kept:
+                raise
+            live = None
+        merged = {a.id: a for a in kept}
+        if live is not None:
+            merged.update({a.id: a for a in live})
+            if not path.is_file() or set(merged) != {a.id for a in kept} or any(merged[a.id] != a for a in kept):
+                atomic_write.write_text(path, json.dumps([dataclasses.asdict(a) for a in
+                                                          sorted(merged.values(), key=lambda a: a.id)]) + "\n")
+        order = [a.id for a in (live or [])] + sorted(set(merged) - {a.id for a in (live or [])})
+        return [dataclasses.replace(merged[i], expired=False) if merged[i].expired and self._zip(i).is_file()
+                else merged[i] for i in order]
+
+    def _zip(self, artifact_id: int) -> Path:
+        return self.cache / f"{artifact_id}.zip"
 
     def _headers(self):
         h = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
@@ -348,11 +382,18 @@ class GitHubArtifacts:
             lock = self._list_locks.setdefault(("run", run_id), __import__("threading").Lock())
             runs = self.__dict__.setdefault("_runs", {})
         with lock:
+            kept = self.store / "runs" / f"{run_id}.json" if self.store else None
+            if run_id not in runs and kept is not None and kept.is_file():
+                runs[run_id] = json.loads(kept.read_text())
             if run_id not in runs:
                 try:
                     doc = clients._get_json(f"https://api.github.com/repos/{self.repo}/actions/runs/{run_id}",
                                             self._headers(), 120, sleep=self.sleep)
-                    runs[run_id] = {"sha": doc["head_sha"], "date": (doc.get("head_commit") or {}).get("timestamp")}
+                    runs[run_id] = {"sha": doc["head_sha"], "date": (doc.get("head_commit") or {}).get("timestamp"),
+                                    "completed": doc.get("status") == "completed"}
+                    if kept is not None and runs[run_id]["completed"]:
+                        # A completed run's commit never changes; one still running is asked again next night.
+                        atomic_write.write_text(kept, json.dumps(runs[run_id]) + "\n")
                 except urllib.error.HTTPError as e:
                     if e.code not in (404, 410):
                         raise
@@ -409,19 +450,10 @@ class GitHubArtifacts:
         log has expired."""
         import io
         import zipfile
-        data = self._log_bytes(f"https://api.github.com/repos/{self.repo}/actions/runs/{run_id}/attempts/{attempt}/logs")
-        if data is None:
+        got_logs = self._job_log_inputs(run_id, attempt)
+        if got_logs is None:
             return {}, 1
-        jobs, page = [], 1
-        while True:
-            url = (f"https://api.github.com/repos/{self.repo}/actions/runs/{run_id}/attempts/{attempt}"
-                   f"/jobs?per_page=100&page={page}")
-            doc = clients._get_json(url, self._headers(), 120, sleep=self.sleep)
-            got = doc.get("jobs") or []
-            jobs += got
-            if len(jobs) >= int(doc.get("total_count") or 0) or not got:
-                break
-            page += 1
+        data, jobs = got_logs
         by_name: dict = {}
         for j in jobs:
             by_name.setdefault((j.get("name") or "").replace("/", "_"), []).append(j)
@@ -446,8 +478,45 @@ class GitHubArtifacts:
                 index.setdefault(normal_result_name(rname), (job["id"], job.get("name"), text))
         return index, 0
 
+    def _job_log_inputs(self, run_id: str, attempt: int) -> tuple[bytes, list] | None:
+        """The attempt's log archive and its jobs listing, or None when GitHub no longer holds the archive. With a store,
+        a completed attempt's pair is kept (store/joblogs/<run>/<attempt>.zip and .jobs.json) and read from there after;
+        an attempt still in progress is not kept, since its archive is still growing."""
+        kept = self.store / "joblogs" / str(run_id) if self.store else None
+        if kept is not None and (kept / f"{attempt}.zip").is_file() and (kept / f"{attempt}.jobs.json").is_file():
+            return (kept / f"{attempt}.zip").read_bytes(), json.loads((kept / f"{attempt}.jobs.json").read_text())
+        # Asked before the download: an attempt that finishes mid-download would pass a later check with partial bytes.
+        final = kept is not None and self._attempt_completed(run_id, attempt)
+        data = self._log_bytes(f"https://api.github.com/repos/{self.repo}/actions/runs/{run_id}/attempts/{attempt}/logs")
+        if data is None:
+            return None
+        jobs, page = [], 1
+        while True:
+            url = (f"https://api.github.com/repos/{self.repo}/actions/runs/{run_id}/attempts/{attempt}"
+                   f"/jobs?per_page=100&page={page}")
+            doc = clients._get_json(url, self._headers(), 120, sleep=self.sleep)
+            got = doc.get("jobs") or []
+            jobs += got
+            if len(jobs) >= int(doc.get("total_count") or 0) or not got:
+                break
+            page += 1
+        if final:
+            # The job list first: a reader takes the pair only when the archive exists, which is written last.
+            atomic_write.write_text(kept / f"{attempt}.jobs.json", json.dumps(jobs) + "\n")
+            atomic_write.write_bytes(kept / f"{attempt}.zip", data)
+        return data, jobs
+
+    def _attempt_completed(self, run_id: str, attempt: int) -> bool:
+        """Whether this attempt has finished. Asked of the attempt, not the run: a completed run that is re-run gets a
+        new attempt that is still in progress, and the run's kept doc would not see it."""
+        url = f"https://api.github.com/repos/{self.repo}/actions/runs/{run_id}/attempts/{attempt}"
+        try:
+            return clients._get_json(url, self._headers(), 120, sleep=self.sleep).get("status") == "completed"
+        except urllib.error.HTTPError:
+            return False
+
     def download(self, art: Artifact) -> bytes:
-        path = self.cache / f"{art.id}.zip"
+        path = self._zip(art.id)
         if path.exists():
             return path.read_bytes()
 
@@ -464,14 +533,9 @@ class GitHubArtifacts:
                 raise
             # The blob URL is signed: no GitHub token goes to it.
             data = clients._get_bytes(e.headers["Location"], {}, 600, sleep=self.sleep)
-        # A unique temp name per writer, so concurrent downloads of the same artifact id (two
-        # points can share one) don't race the same .part file; the atomic replace makes the
-        # winner's bytes the cache entry (both downloaded identical bytes anyway).
-        import os
-        import threading
-        tmp = path.with_suffix(f".part.{os.getpid()}.{threading.get_ident()}")
-        tmp.write_bytes(data)
-        tmp.replace(path)
+        # atomic_write uses a temp name unique per writer, so concurrent downloads of the same artifact id (two points
+        # can share one) don't race; the last replace is the cache entry (both downloaded identical bytes anyway).
+        atomic_write.write_bytes(path, data)
         return data
 
 

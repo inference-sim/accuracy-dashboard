@@ -1,0 +1,104 @@
+# Helm values for the blis-dashboard-nightly runner scale set in the blis-accuracy namespace (chart gha-runner-scale-set
+# 0.15.1, the version of the namespace's ARC controller, controller-values.yaml). Install and upgrade steps: README.md.
+#
+# Copied from inference-sim's blis-ci-large set (namespace blis), with three changes: it registers to this repository, it
+# mounts the store PVC at /store, and an init container puts zstd on the runner's PATH (the dump-extract action falls back
+# to `sudo apt-get`, which a non-root pod cannot run).
+githubConfigUrl: https://github.com/inference-sim/accuracy-dashboard
+# A namespace secret with key github_token: a PAT that can register runners on this repository (README.md, step 2).
+githubConfigSecret: blis-dashboard-nightly-github
+runnerScaleSetName: blis-dashboard-nightly
+controllerServiceAccount:
+  name: arc-blis-accuracy-gha-rs-controller
+  namespace: blis-accuracy
+
+# One runner: the store has one writer, and the workflow's concurrency group already serializes nights.
+minRunners: 0
+maxRunners: 1
+
+template:
+  spec:
+    automountServiceAccountToken: false
+    enableServiceLinks: false
+    restartPolicy: Never
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 1001
+      runAsGroup: 1001
+      # The store is group-writable by 1001; only the volume's root is re-chowned when it does not match.
+      fsGroup: 1001
+      fsGroupChangePolicy: OnRootMismatch
+      seccompProfile:
+        type: RuntimeDefault
+    initContainers:
+      # The runner's own files, from the official runner image, into the home volume.
+      - name: runner-files
+        image: ghcr.io/actions/actions-runner:2.338.1@sha256:e275409999c37162649aa050ca573f03eab2eabcb3a1e7fcc47548de6b4f9690
+        command: ["bash", "-c", "set -o pipefail; tar -C /home/runner -cf - . | tar -C /runner-home -xf - --no-overwrite-dir"]
+        resources: {requests: {cpu: "1", memory: 1Gi}, limits: {cpu: "1", memory: 1Gi}}
+        securityContext: &restricted
+          allowPrivilegeEscalation: false
+          privileged: false
+          capabilities: {drop: [ALL]}
+        volumeMounts:
+          - {name: home, mountPath: /runner-home}
+      # Go at the release harness/harness.pin names (GO_VERSION=1.27.2), in the tool cache, so setup-go finds it. When the
+      # pin moves, move this image to the matching golang:<version>-bookworm digest.
+      - name: go-toolchain
+        image: docker.io/library/golang:1.27.2-bookworm@sha256:5cf287a799e6b94384bad13d16b14904c531f51ba65792237e122ce42b392f61
+        command:
+          - bash
+          - -c
+          - >-
+            set -euo pipefail; v=$(head -n1 /usr/local/go/VERSION); d=/runner-work/_tool/go/${v#go};
+            mkdir -p $d/x64; tar -C /usr/local/go -cf - . | tar -C $d/x64 -xf -; touch $d/x64.complete
+        resources: {requests: {cpu: "1", memory: 1Gi}, limits: {cpu: "1", memory: 1Gi}}
+        securityContext: *restricted
+        volumeMounts:
+          - {name: work, mountPath: /runner-work}
+      # zstd from Ubuntu noble's release pocket, checked against the archive's sha256 and unpacked without root. It comes
+      # from Launchpad's copy of the archive (the same file): the cluster's egress does not reach archive.ubuntu.com's
+      # mirrors. The timeouts make a blocked host fail the pod within minutes instead of hanging it. The binary links only
+      # libraries the noble runner image already has.
+      - name: zstd
+        image: docker.io/library/buildpack-deps:noble@sha256:924bf5a2e44d8ad64669df739cc3a7d331dfb0a5b41815f0ca71a4819a503e8a
+        command:
+          - bash
+          - -c
+          - >-
+            set -euo pipefail;
+            curl -fsSL --retry 3 --connect-timeout 10 --max-time 120 -o /tmp/zstd.deb
+            https://launchpad.net/ubuntu/+archive/primary/+files/zstd_1.5.5+dfsg2-2build1_amd64.deb;
+            echo "bb14385ff3d6df723a686778dc5f87849f720a0add261b5de9bcd4915a490b2a  /tmp/zstd.deb" | sha256sum -c -;
+            dpkg-deb -x /tmp/zstd.deb /runner-work/_tool/zstd;
+            /runner-work/_tool/zstd/usr/bin/zstd --version
+        resources: {requests: {cpu: "1", memory: 1Gi}, limits: {cpu: "1", memory: 1Gi}}
+        securityContext: *restricted
+        volumeMounts:
+          - {name: work, mountPath: /runner-work}
+    containers:
+      - name: runner
+        image: docker.io/library/buildpack-deps:noble@sha256:924bf5a2e44d8ad64669df739cc3a7d331dfb0a5b41815f0ca71a4819a503e8a
+        command: ["/home/runner/run.sh"]
+        workingDir: /home/runner
+        env:
+          - {name: HOME, value: /home/runner}
+          - {name: RUNNER_TOOL_CACHE, value: /home/runner/_work/_tool}
+          - name: PATH
+            value: /home/runner/_work/_tool/zstd/usr/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+        resources:
+          requests: {cpu: "16", memory: 32Gi, ephemeral-storage: 20Gi}
+          limits: {cpu: "16", memory: 48Gi, ephemeral-storage: 100Gi}
+        securityContext: *restricted
+        volumeMounts:
+          - {name: home, mountPath: /home/runner}
+          - {name: work, mountPath: /home/runner/_work}
+          - {name: store, mountPath: /store}
+    volumes:
+      - name: home
+        emptyDir: {sizeLimit: 20Gi}
+      - name: work
+        emptyDir: {sizeLimit: 80Gi}
+      - name: store
+        persistentVolumeClaim:
+          claimName: ix-store

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """InferenceX API ingest -> BLIS scoring -> contract directory (Discussion #28, issue #29).
 
-  cli.py pull  [--window-days N] --out PULL [--today YYYY-MM-DD] [--cache DIR]
+  cli.py pull  [--window-days N] --out PULL [--today YYYY-MM-DD] [--cache DIR] [--store DIR]
       Pull the API, resolve builds, join and freeze artifacts. Network: InferenceX API,
       GitHub (artifacts + vllm-project/vllm), Docker Hub, HuggingFace (base_model only).
 
@@ -86,11 +86,35 @@ def cmd_pull(a) -> int:
     if unknown:
         _log("FATAL: engines.FRAMEWORKS does not name the framework(s) " + ", ".join(unknown))
         return 3
+    # Incremental: extend a prior frozen pull. A point's measurement is immutable, so one already
+    # frozen is reused verbatim (files + manifest entry), only fresh points are fetched, and
+    # aged-out points leave the store. A cold pull (no --prior, or --prior == --out) freezes
+    # every point. Loaded here, ahead of plan_incremental below, because the unnamed-slugs check
+    # right after also needs it.
+    prior_manifest = pl.load_prior_manifest(Path(a.prior)) if a.prior else None
+    prior_points = prior_manifest["points"] if prior_manifest else []
     if p.unnamed_slugs:
-        # /benchmarks takes display names, so these models' rows can't be listed at all. Fail
-        # rather than publish a pull that silently lacks a model.
-        _log("FATAL: the site names no display name for " + ", ".join(p.unnamed_slugs))
-        return 3
+        # A slug with no prior points is a model the site hasn't published a display name for
+        # yet (api.pull already excludes its rows here, never guessing one): there is nothing of
+        # its to lose, so it is only deferred, not fatal, however many days the site takes to name
+        # it. A slug that DOES have prior points is a different fact -- display_names read a
+        # partial map (the site's shape changed, dropping or restructuring its entry) -- and
+        # deferring it the same way would prune those already-published points
+        # (plan_incremental: dropped = prior - want). Quietly deleting published data is worse
+        # than failing the pull, so that case stays fatal.
+        established = sorted(set(p.unnamed_slugs) &
+                             {e["row"]["model"] for e in prior_points if e.get("row")})
+        if established:
+            _log("FATAL: the site no longer names " + ", ".join(established) +
+                 ", which already has published points -- display_names likely read a partial map")
+            return 3
+        _log("WARN: deferring " + ", ".join(sorted(p.unnamed_slugs)) + " -- the site has no "
+             "display name for them yet, and they have no published points to lose")
+    if any(PULL_ERROR in (e.get("reasons") or []) for e in prior_points):
+        # A prior manifest that still carries a pull error was never a clean window; reusing its
+        # entries would re-raise the error (and wedge) every night. Start cold instead.
+        _log("pull: prior manifest holds a pull error -- ignoring it and pulling cold")
+        prior_manifest, prior_points = None, []
     # Every row becomes a point only through the ledger: the point is the row's unit, and
     # records the ledger joins are one point (design §10.2). Rows the ledger holds no unit for
     # are listed with why, in the manifest, and counted in coverage.
@@ -110,17 +134,6 @@ def cmd_pull(a) -> int:
         want = set(a.only)
         points_in = [x for x in points_in if x.point_id in want]
         _log(f"pull: --only -> {len(points_in)} of the window's points")
-    # Incremental: extend a prior frozen pull. A point's measurement is immutable, so one already
-    # frozen is reused verbatim (files + manifest entry), only fresh points are fetched, and
-    # aged-out points leave the store. A cold pull (no --prior, or --prior == --out) freezes
-    # every point.
-    prior_manifest = pl.load_prior_manifest(Path(a.prior)) if a.prior else None
-    prior_points = prior_manifest["points"] if prior_manifest else []
-    if any(PULL_ERROR in (e.get("reasons") or []) for e in prior_points):
-        # A prior manifest that still carries a pull error was never a clean window; reusing its
-        # entries would re-raise the error (and wedge) every night. Start cold instead.
-        _log("pull: prior manifest holds a pull error -- ignoring it and pulling cold")
-        prior_manifest, prior_points = None, []
     inc = pl.plan_incremental(points_in, prior_points)
     prior_dir = Path(a.prior) if a.prior else out
     _log(f"pull: reuse {len(inc.reuse)} frozen, freeze {len(inc.fresh)} fresh, drop {len(inc.dropped)} aged-out")
@@ -133,7 +146,14 @@ def cmd_pull(a) -> int:
     vllm_ref = os.environ.get("VLLM_REF") or build.VLLM_REF
     resolver = build.Resolver(registry=clients.DockerHubRegistry(), github=clients.GitHubREST(token),
                               ref=vllm_ref)
-    gh = art.GitHubArtifacts(pl.IX_REPO, token, Path(a.cache or out / "_artifacts"))
+    # A persistent store keeps what upstream expires (artifact listings, job logs, API server logs) and serves it back,
+    # so a night downloads only what it has never seen and freezes each point from the same bytes every night
+    # (discussion #207). The point is frozen again every night from those bytes, by this code and
+    # this night's vLLM ref, so nothing derived is reused stale.
+    store = Path(a.store) if getattr(a, "store", None) else None
+    cache_dir = Path(a.cache) if a.cache else (store / "artifacts" if store else out / "_artifacts")
+    gh = art.GitHubArtifacts(pl.IX_REPO, token, cache_dir, store=store)
+    fetch = api.KeptServerLogs(api.http_fetch, store / "server-logs") if store else api.http_fetch
     ix_git = getattr(a, "inferencex_git", None)
     recipes = (rcp.GitRecipes(clients.GitHubREST(token)._get, pl.IX_REPO, ix_git) if ix_git
                else rcp.GitHubRecipes(clients.GitHubREST(token)._get, pl.IX_REPO))
@@ -158,7 +178,7 @@ def cmd_pull(a) -> int:
 
     def _freeze(pt):
         try:
-            return pt, pl.freeze_point(pt, resolver=resolver, gh=gh, fetch=api.http_fetch, out=out,
+            return pt, pl.freeze_point(pt, resolver=resolver, gh=gh, fetch=fetch, out=out,
                                        recipes=recipes, scoring=scoring), None
         except (clients.RateLimited, clients.FetchFailed):
             raise   # the whole pull is invalid, not this point
@@ -681,6 +701,15 @@ def cmd_nightly(a) -> int:
         if unknown:
             raise ldg.LedgerError(f"{len(unknown)} anchor units are not units of the ledger {lg.revision} "
                                   f"(first: {unknown[0]}); the anchor list and the ledger are not one release's")
+        # cmd_pull's prior-manifest guard never fires here (prior=None), so check the anchors instead: an
+        # anchored slug losing its name means a partial map, and deferring it would make its scores G5 NOT_IN_FEED.
+        unnamed_anchors = sorted(u for u in anchors if lg.units[u].identity.get("model") in p.unnamed_slugs)
+        if unnamed_anchors:
+            slugs = sorted({lg.units[u].identity["model"] for u in unnamed_anchors})
+            raise RuntimeError(f"the site no longer names {', '.join(slugs)}, which {len(unnamed_anchors)} "
+                               f"anchor unit(s) are scored under (first: {unnamed_anchors[0]}); "
+                               "display_names likely read a partial map -- the night stops rather than let "
+                               "their published scores become G5 NOT_IN_FEED")
         changed = {lg.by_record[str(r["id"])].unit.unit_id for r in differing if str(r["id"]) in lg.by_record}
         missing.clear()
         missing.update({u: pl.ROW_DIFFERS if u in changed else pl.NOT_IN_FEED for u in anchors - listed})
@@ -695,7 +724,7 @@ def cmd_nightly(a) -> int:
              f"{sum(v == pl.NOT_IN_FEED for v in missing.values())} no longer in the API feed, "
              f"{sum(v == pl.ROW_DIFFERS for v in missing.values())} whose row differs from the ledger")
         rc = cmd_pull(types.SimpleNamespace(out=str(work), today=today_.isoformat(),
-                                            window_days=a.window_days, cache=a.cache, prior=None,
+                                            window_days=a.window_days, cache=a.cache, store=getattr(a, "store", None), prior=None,
                                             only=sorted(to_fetch & listed), download_workers=a.download_workers,
                                             ledger=a.ledger,
                                             # SGLang's artifacts are fetched when the score step has its field list
@@ -796,6 +825,10 @@ def cmd_nightly(a) -> int:
     return 0
 
 
+STORE_HELP = ("a persistent directory that keeps what upstream expires (artifact zips, listings, job logs, API server "
+              "logs) and serves it back; --cache defaults to DIR/artifacts. Omit for today's behavior")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -804,6 +837,7 @@ def main(argv=None) -> int:
     p.add_argument("--out", required=True)
     p.add_argument("--today")
     p.add_argument("--cache")
+    p.add_argument("--store", help=STORE_HELP)
     p.add_argument("--prior", help="a prior frozen pull to extend: reuse its frozen points, freeze "
                                    "only new rows, drop aged-out ones. Omit for a cold pull.")
     p.add_argument("--only", nargs="*", help="freeze only these point_ids of the window (the nightly's delta fetch)")
@@ -916,6 +950,7 @@ def main(argv=None) -> int:
     n.add_argument("--keep-api", type=int, default=5)
     n.add_argument("--today")
     n.add_argument("--cache")
+    n.add_argument("--store", help=STORE_HELP)
     n.add_argument("--work", help="the contract directory the scored window is written to")
     n.add_argument("--score-work")
     n.add_argument("--evaluator-commit")

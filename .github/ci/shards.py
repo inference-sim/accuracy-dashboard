@@ -100,6 +100,8 @@ python3 orchestrator/ingest/contract.py orchestrator/ingest/testdata/contract/ru
                "orchestrator/ingest/test_nightly.py", "orchestrator/ingest/test_incremental.py",
                "orchestrator/ingest/test_nightly_run.py", "orchestrator/ingest/test_cli_nightly.py",
                "orchestrator/ingest/test_parallel.py", "orchestrator/ingest/test_score_pool.py",
+               "orchestrator/ingest/test_store.py",
+               "orchestrator/test_cluster_deploy.py",
                "orchestrator/ingest/test_ledger.py", "orchestrator/ingest/test_inferencex_client.py",
                "orchestrator/ingest/test_comparability.py", "orchestrator/ingest/test_inferencex_runners.py",
                "orchestrator/ingest/test_result.py", "orchestrator/ingest/test_grade.py",
@@ -147,6 +149,7 @@ python3 orchestrator/ingest/contract.py orchestrator/ingest/testdata/contract/ru
         pytest("A night's notes are warnings and never stop a publish", "orchestrator/nightly/test_night_notes.py"),
         pytest("A night publishes the Sources tab data (funnel-2) when its contract is the whole summary, and none otherwise", "orchestrator/nightly/test_funnel_night.py"),
         pytest("The night scores every configiq anchor unit with no split withheld", "orchestrator/nightly/test_configiq_night.py"),
+        pytest("The store's site: a night writes only staging, promote publishes it, and a killed promote is finished", "orchestrator/nightly/test_store_site.py"),
         Cmd("BLIS is read only through the inference-sim commands: the lint", argv=["python3", "orchestrator/lint_blis_boundary.py"]),
     ],
 }

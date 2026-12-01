@@ -30,6 +30,10 @@ import json
 import os
 import shutil
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import atomic_write  # noqa: E402
 
 # A snapshot whose summary.json says this came from the live API ingest; anything else (a v1
 # snapshot with no such field) is a legacy database-dump snapshot.
@@ -110,9 +114,8 @@ def main(argv=None) -> int:
         "runs": entries,
     }
     out = os.path.join(args.data_dir, "index.json")
-    with open(out, "w") as fh:
-        json.dump(index, fh, indent=2)
-        fh.write("\n")
+    # Atomic: a killed run never leaves a truncated index, and a staging copy never writes through to a view (4.3).
+    atomic_write.write_text(out, json.dumps(index, indent=2) + "\n")
     n_api = sum(1 for e in entries if e["ingest"] == API_INGEST)
     print(f"index.json: {len(entries)} run(s) ({n_api} API, {len(entries) - n_api} dump), "
           f"latest={index['latest']}", file=sys.stderr)

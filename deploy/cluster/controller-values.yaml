@@ -1,0 +1,7 @@
+# Helm values for the ARC controller of the blis-accuracy namespace (chart gha-runner-scale-set-controller 0.15.1, release
+# arc-blis-accuracy; install steps: README.md). It watches this namespace alone, so it and inference-sim's arc-blis
+# (which watches blis) never act on each other's runner sets. In this mode the chart creates only namespaced objects: its
+# service account (arc-blis-accuracy-gha-rs-controller, which runner-values.yaml names), roles, role bindings and the
+# deployment. The CRDs are cluster-wide and already installed, so the install skips them (--skip-crds).
+flags:
+  watchSingleNamespace: blis-accuracy

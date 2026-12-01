@@ -220,9 +220,9 @@
    "provenance": {
     "command": "orchestrator/build_summary_v2.py (the nightly)",
     "heads": {
-     "snapshot_id": "2026-11-28_blis-v0.19.1_ix-api-2026-11-28"
+     "snapshot_id": "2026-12-01_blis-v0.20.0_ix-api-2026-12-01"
     },
-    "pulled_at": "2026-11-28T14:32:38Z"
+    "pulled_at": "2026-12-01T17:07:38Z"
    },
    "refusals": [
     {
@@ -1267,13 +1267,13 @@
     "command": "orchestrator/nightly/configiq_night.py: score_configiq.py over every configiq anchor unit, then build_classes.py derive-configiq",
     "dataset": "21cc6eb06b1934485a83b17a93e634ef38b5799e",
     "heads": {
-     "blis": "c9c5b98d57bb3478269bdda86d666a885495cf16",
-     "catalog": "c9c5b98d57bb3478269bdda86d666a885495cf16",
+     "blis": "3f4234d44395cc0f084a4e7e832047e683d7fbdf",
+     "catalog": "3f4234d44395cc0f084a4e7e832047e683d7fbdf",
      "dataset": "21cc6eb06b1934485a83b17a93e634ef38b5799e",
-     "harness": "467e2d0845f6241b1c038ad39eb1f1ab05e96ab0",
-     "registry": "c9c5b98d57bb3478269bdda86d666a885495cf16"
+     "harness": "fedfc79c27eb8169d6eeff1749cfb8bb8a93d070",
+     "registry": "3f4234d44395cc0f084a4e7e832047e683d7fbdf"
     },
-    "pulled_at": "2026-11-26",
+    "pulled_at": "2026-12-01",
     "split": "none (anchor-only, D9)"
    },
    "refusals": [],
@@ -1522,6 +1522,6 @@
   }
  ],
  "format": "classes-1",
- "generated_at": "2026-11-28T14:32:38Z",
- "snapshot_id": "2026-11-28_blis-v0.19.1_ix-api-2026-11-28"
+ "generated_at": "2026-12-01T17:07:38Z",
+ "snapshot_id": "2026-12-01_blis-v0.20.0_ix-api-2026-12-01"
 }

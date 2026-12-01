@@ -103,9 +103,13 @@ class Fakes:
         self.rows = rows
         self.pulled_only = None   # the --only list cmd_pull got
         self.anchors = None       # the anchor list blis prints; None = every row's unit
+        self.unnamed_slugs = []   # slugs the site has no display name for, this api.pull
 
     def api_pull(self, fetch, *, today, window_days, framework="vllm"):
-        return types.SimpleNamespace(rows=[r for r in self.rows if api.in_window(r["date"], today, window_days)])
+        return types.SimpleNamespace(
+            rows=[r for r in self.rows if r["model"] not in self.unnamed_slugs
+                  and api.in_window(r["date"], today, window_days)],
+            unnamed_slugs=self.unnamed_slugs)
 
     def ledger(self, tmp):
         # The ledger the night reads: one unit per row, written before each night, and the blis
@@ -420,6 +424,71 @@ def test_nightly_stops_when_the_pull_fails(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "cmd_pull", lambda a: 4)      # a pull error
     with pytest.raises(RuntimeError, match="pull failed"):
         cli.cmd_nightly(_args(tmp_path))
+
+
+def test_nightly_stops_when_an_unnamed_slug_is_scored_under_one_of_the_anchor_units(tmp_path, monkeypatch):
+    # cmd_pull's own prior-manifest guard never fires on the real nightly path: pull_fn always
+    # calls cmd_pull with prior=None (as do every other caller), so the dsr1-style regression --
+    # an established model silently turning into NOT_IN_FEED because the site returned a partial
+    # name map -- has to be caught here, keyed on the ledger's anchor units, not there.
+    fakes = Fakes([_row("m", 1, "2026-10-01")])
+    _install(monkeypatch, fakes, [])
+    fakes.ledger(tmp_path)
+    fakes.unnamed_slugs = ["m"]        # "m" is an anchor unit: it has a published score to lose
+    with pytest.raises(RuntimeError, match="the site no longer names m"):
+        cli.cmd_nightly(_args(tmp_path))
+
+
+def test_nightly_does_not_stop_for_an_unnamed_slug_that_is_not_an_anchor_unit(tmp_path, monkeypatch):
+    # A genuinely new model has no ledger unit yet, so it can't be an anchor unit either --
+    # nothing of its can turn into NOT_IN_FEED, so deferring it is safe.
+    fakes = Fakes([_row("m", 1, "2026-10-01")])
+    _install(monkeypatch, fakes, [])
+    fakes.ledger(tmp_path)
+    fakes.unnamed_slugs = ["newmodel"]    # not one of self.rows' models, so not an anchor unit
+    cli.cmd_nightly(_args(tmp_path))      # does not raise
+
+
+def test_a_pull_with_an_unnamed_slug_that_has_no_prior_points_defers_it_instead_of_failing_the_whole_night(
+        tmp_path, monkeypatch):
+    # A brand-new InferenceX model with no display name yet used to fail the whole pull (and so
+    # the whole night) for every model. It has no prior points -- nothing can be pruned -- so the
+    # site not having named it yet is reported (never guessed) but no longer kills a pull that
+    # otherwise has nothing to fetch.
+    monkeypatch.setenv("GH_TOKEN", "fake-token")
+    monkeypatch.setattr(api, "pull", lambda fetch, **kw: types.SimpleNamespace(
+        rows=[], unnamed_slugs=["newmodel"], undated=[], window=("2026-11-01", "2026-11-30")))
+    ledger_dir = tmp_path / "ledger"
+    ledger_fake.write(ledger_dir, [])
+    a = types.SimpleNamespace(out=str(tmp_path / "out"), today="2026-11-30", window_days=180,
+                              ledger=str(ledger_dir), cache=None, prior=None)
+    rc = cli.cmd_pull(a)
+    assert rc == 0
+    manifest = json.loads((tmp_path / "out" / "manifest.json").read_text())
+    assert manifest["unnamed_slugs"] == ["newmodel"]       # reported, not guessed, not fatal
+
+
+def test_a_pull_still_fails_when_an_unnamed_slug_already_has_published_points(tmp_path, monkeypatch):
+    # dsr1 (DeepSeek-R1-0528) is long-established. If the site stops naming it, that's
+    # display_names reading a partial map (the site's own MODEL_REGISTRY changed shape or
+    # dropped the entry), not "a new model, not named yet". Deferring it the same way would
+    # prune its already-published points (plan_incremental: dropped = prior - want) -- that must
+    # still fail loudly, not quietly delete published data.
+    monkeypatch.setenv("GH_TOKEN", "fake-token")
+    monkeypatch.setattr(api, "pull", lambda fetch, **kw: types.SimpleNamespace(
+        rows=[], unnamed_slugs=["dsr1"], undated=[], window=("2026-11-01", "2026-11-30")))
+    ledger_dir = tmp_path / "ledger"
+    ledger_fake.write(ledger_dir, [])
+    prior_dir = tmp_path / "prior"
+    prior_dir.mkdir()
+    (prior_dir / "manifest.json").write_text(json.dumps({"points": [
+        {"point_id": "p1", "row": {"model": "dsr1", "hardware": "h100", "conc": 1, "date": "2026-11-20"},
+         "records": [], "files": {}, "reasons": []}]}))
+    a = types.SimpleNamespace(out=str(tmp_path / "out"), today="2026-11-30", window_days=180,
+                              ledger=str(ledger_dir), cache=None, prior=str(prior_dir))
+    rc = cli.cmd_pull(a)
+    assert rc == 3
+    assert not (tmp_path / "out" / "manifest.json").exists()   # the pull never got far enough to publish
 
 
 def test_the_nightly_scores_by_running_the_harness_script_and_no_container(tmp_path, monkeypatch):
