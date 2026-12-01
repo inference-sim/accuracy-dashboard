@@ -1,16 +1,16 @@
-# Helm values for the blis-dashboard-nightly runner scale set (chart gha-runner-scale-set 0.15.1, the version of the ARC
-# controller already in the namespace). Install and upgrade steps: README.md.
+# Helm values for the blis-dashboard-nightly runner scale set in the blis-accuracy namespace (chart gha-runner-scale-set
+# 0.15.1, the version of the namespace's ARC controller, controller-values.yaml). Install and upgrade steps: README.md.
 #
-# Copied from the namespace's blis-ci-large set, with three changes: it registers to this repository, it mounts the store
-# PVC at /store, and an init container puts zstd on the runner's PATH (the dump-extract action falls back to
-# `sudo apt-get`, which a non-root pod cannot run).
+# Copied from inference-sim's blis-ci-large set (namespace blis), with three changes: it registers to this repository, it
+# mounts the store PVC at /store, and an init container puts zstd on the runner's PATH (the dump-extract action falls back
+# to `sudo apt-get`, which a non-root pod cannot run).
 githubConfigUrl: https://github.com/inference-sim/accuracy-dashboard
 # A namespace secret with key github_token: a PAT that can register runners on this repository (README.md, step 2).
 githubConfigSecret: blis-dashboard-nightly-github
 runnerScaleSetName: blis-dashboard-nightly
 controllerServiceAccount:
-  name: arc-blis-gha-rs-controller
-  namespace: blis
+  name: arc-blis-accuracy-gha-rs-controller
+  namespace: blis-accuracy
 
 # One runner: the store has one writer, and the workflow's concurrency group already serializes nights.
 minRunners: 0

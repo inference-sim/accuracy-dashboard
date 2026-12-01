@@ -1,0 +1,78 @@
+# The blis-accuracy pods' network (README.md), the same shape as inference-sim's k8s/ci/network.yaml for blis. Ingress
+# is denied whole: the runner only dials out. Egress is denied except DNS and HTTPS/HTTP to public addresses, which is
+# what the nightly reads: GitHub (its API, archives, the Actions service and its Azure blob storage), the InferenceX API,
+# Docker Hub's registry and its S3/CloudFront storage, Python and Go downloads, and archive.ubuntu.com over HTTP (the
+# zstd init container). Nothing in the cluster's own networks is reachable from the runner: not the API server, not other
+# namespaces, not the node or cloud metadata addresses, not the hosting organization's intranet (9.0.0.0/8, public
+# addresses). allow-arc-api-server adds the API server for the ARC controller and its listener only.
+#
+# There is no EgressFirewall (a host allow list): this cluster rejects its wildcard dnsName rules (inference-sim's
+# k8s/ci/README.md, Egress), and the artifact and Docker storage hosts cannot be listed without them.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: blis-accuracy
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-and-public-web
+  namespace: blis-accuracy
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: openshift-dns
+      ports:
+        - {protocol: UDP, port: 5353}
+        - {protocol: TCP, port: 5353}
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+              - 127.0.0.0/8
+              # The hosting organization's intranet is on public addresses in 9.0.0.0/8, so the private ranges above do
+              # not cover it. Nothing the nightly fetches is in it.
+              - 9.0.0.0/8
+      ports:
+        - {protocol: TCP, port: 443}
+        - {protocol: TCP, port: 80}
+---
+# The ARC controller and the listener it starts call the API server; the runner pod, which carries neither label, still
+# cannot. The addresses are the cluster's API server: `oc get svc,endpoints kubernetes -n default` (the service address,
+# and the endpoints it forwards to, which are what the policy sees).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-arc-api-server
+  namespace: blis-accuracy
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app.kubernetes.io/component, operator: In, values: [controller-manager, runner-scale-set-listener]}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock: {cidr: 172.30.0.1/32}
+      ports:
+        - {protocol: TCP, port: 443}
+    - to:
+        - ipBlock: {cidr: 192.168.98.146/32}
+        - ipBlock: {cidr: 192.168.98.147/32}
+        - ipBlock: {cidr: 192.168.98.148/32}
+      ports:
+        - {protocol: TCP, port: 6443}

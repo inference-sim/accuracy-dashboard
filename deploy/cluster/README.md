@@ -1,53 +1,69 @@
 # Running the nightly's `run-night` job on the cluster
 
-How to run `api-nightly.yml`'s `run-night` job on the `blis` OpenShift namespace with a persistent store, as discussion #207 designs. This is the first step of that design: only `run-night` moves. `resolve`, `publish` and Pages stay on `ubuntu-latest`, and the night still publishes through git as today. The store keeps what GitHub and the InferenceX API expire (artifact zips and listings, run commits, job-log archives, API server logs), so a night downloads only what it has never seen and keeps data upstream deletes. It also keeps the AgentX corpora, the replay parse cache and the database-dump extract, each checked against its pinned hash before it is reused.
+How to run `api-nightly.yml`'s `run-night` job in the `blis-accuracy` OpenShift namespace with a persistent store, as discussion #207 designs. This is the first step of that design: only `run-night` moves. `resolve`, `publish` and Pages stay on `ubuntu-latest`, and the night still publishes through git as today. The store keeps what GitHub and the InferenceX API expire (artifact zips and listings, run commits, job-log archives, API server logs), so a night downloads only what it has never seen and keeps data upstream deletes. It also keeps the AgentX corpora, the replay parse cache and the database-dump extract, each checked against its pinned hash before it is reused.
+
+## The cluster
+
+- **Cluster:** the OpenShift 4.19 cluster (Kubernetes 1.32) that runs inference-sim's CI, whose runner sets are in the `blis` namespace ([inference-sim's `k8s/ci/README.md`](https://github.com/inference-sim/inference-sim/blob/main/k8s/ci/README.md)). Nothing here is installed in `blis`, and nothing here changes what is there.
+- **Namespace:** `blis-accuracy`, which holds only the nightly. It already exists; to recreate it, `oc create namespace blis-accuracy`. Its pods run under the `restricted` pod security standard.
+- **ARC:** the Actions Runner Controller CRDs are cluster-wide and already installed, from chart 0.15.1. `blis-accuracy` has its own controller, `arc-blis-accuracy`, which watches this namespace alone, so it and inference-sim's `arc-blis` (which watches `blis`) never act on each other's runner sets. Both use chart 0.15.1, the version of the installed CRDs; moving to a newer chart means upgrading the CRDs for both, so do that together with inference-sim.
+- **Storage:** class `ibm-spectrum-scale-fileset` (IBM Spectrum Scale CSI), reclaim policy `Delete`.
 
 | File | What it is |
 |---|---|
+| `namespace.yaml` | The namespace's quota (sized for one runner, the controller, its listener and the store) and the container defaults the controller and listener take. |
+| `network.yaml` | Network policies: no ingress; egress only to DNS and public HTTPS/HTTP; the API server for the controller and listener only. |
+| `controller-values.yaml` | Helm values for the `arc-blis-accuracy` controller: watches `blis-accuracy` only. |
 | `store-pvc.yaml` | The store: PVC `ix-store`, 100 Gi, ReadWriteMany, `ibm-spectrum-scale-fileset`. |
 | `runner-values.yaml` | Helm values for the `blis-dashboard-nightly` runner scale set: one runner, registered to this repository, `/store` mounted, Go and `zstd` in the tool cache. |
 
-Nothing here holds a credential. The one secret is created by hand (step 2).
+Nothing here holds a credential. The one secret is created by hand (step 3).
 
 ## Before you start
 
-- `oc` logged in to the cluster, project `blis`, and `helm` 3.
-- The ARC controller running in `blis`. inference-sim's CI already installs it (release `arc-blis`, chart `gha-runner-scale-set-controller`, watching only `blis`); see step 3 of [inference-sim's `k8s/ci/README.md`](https://github.com/inference-sim/inference-sim/blob/main/k8s/ci/README.md#setup). `runner-values.yaml` points at its service account, `arc-blis-gha-rs-controller`. Check with `helm status arc-blis -n blis` (STATUS deployed).
-- The namespace quota must allow a PVC. Today `persistentvolumeclaims` is `0`; ask the cluster admin to raise it to at least 1. Check with `oc get resourcequota blis-ci -o jsonpath='{.spec.hard.persistentvolumeclaims}'`.
+- `oc` logged in to the cluster and `helm` 3. Every command below names `-n blis-accuracy`.
 - Admin on `inference-sim/accuracy-dashboard`, to create the registration token and set repository variables.
 
 ## Install
 
-1. **Create the store.**
+1. **Quota and network.**
+
+   ```sh
+   oc apply -f deploy/cluster/namespace.yaml -f deploy/cluster/network.yaml
+   ```
+
+   `network.yaml` names the cluster's API server addresses for the controller. If they change, take the new ones from `oc get svc,endpoints kubernetes -n default`.
+
+2. **Controller.**
+
+   ```sh
+   helm install arc-blis-accuracy -n blis-accuracy --skip-crds -f deploy/cluster/controller-values.yaml \
+     oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set-controller --version 0.15.1
+   oc get deploy -n blis-accuracy arc-blis-accuracy-gha-rs-controller    # READY 1/1
+   ```
+
+3. **Store and registration secret.** Make a fine-grained PAT with repository access to `inference-sim/accuracy-dashboard` only and the permission **Administration: Read and write** (GitHub requires that to register self-hosted runners). Store it under the key `github_token`:
 
    ```sh
    oc apply -f deploy/cluster/store-pvc.yaml
-   oc get pvc ix-store    # STATUS Bound
+   oc get pvc -n blis-accuracy ix-store    # STATUS Bound
+   oc create secret generic -n blis-accuracy blis-dashboard-nightly-github --from-literal=github_token=<token>
    ```
 
-2. **Create the registration secret.** Make a fine-grained PAT with repository access to `inference-sim/accuracy-dashboard` only and the permission **Administration: Read and write** (GitHub requires that to register self-hosted runners). Store it under the key `github_token`:
+4. **Runner scale set**, with the controller's chart version:
 
    ```sh
-   oc create secret generic blis-dashboard-nightly-github --from-literal=github_token=<token>
+   helm install blis-dashboard-nightly -n blis-accuracy -f deploy/cluster/runner-values.yaml \
+     oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set --version 0.15.1
+   oc adm policy add-scc-to-user nonroot-v2 -z blis-dashboard-nightly-gha-rs-no-permission -n blis-accuracy
+   oc get autoscalingrunnerset -n blis-accuracy blis-dashboard-nightly    # PHASE Running
    ```
 
-3. **Install the runner scale set** with the controller's chart version (0.15.1):
+   The `oc adm policy` line lets the runner run as uid 1001, as inference-sim does for its own sets. The set should now appear under the repository's Settings > Actions > Runners, with no runner until a job asks for one.
 
-   ```sh
-   helm install blis-dashboard-nightly \
-     oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set --version 0.15.1 \
-     -n blis -f deploy/cluster/runner-values.yaml
-   oc adm policy add-scc-to-user nonroot-v2 -z blis-dashboard-nightly-gha-rs-no-permission -n blis
-   oc get autoscalingrunnerset blis-dashboard-nightly    # PHASE Running
-   ```
+5. **Check a runner pod once** before moving the night: dispatch any workflow job with `runs-on: blis-dashboard-nightly` from a scratch branch, or watch the first night (step 6). The `zstd` init container prints `zstd --version`; `oc logs -n blis-accuracy <pod> -c zstd` shows it. A failure there (no route to `archive.ubuntu.com`, or a hash mismatch) stops the pod before the job starts.
 
-   The `oc adm policy` line lets the runner run as uid 1001, as inference-sim does for its own sets.
-
-   The set should now appear under the repository's Settings > Actions > Runners, with no runner until a job asks for one.
-
-4. **Check a runner pod once** before moving the night: dispatch any workflow job with `runs-on: blis-dashboard-nightly` from a scratch branch, or watch the first night (step 5). The `zstd` init container prints `zstd --version`; `oc logs <pod> -c zstd` shows it. A failure there (no route to `archive.ubuntu.com`, or a hash mismatch) stops the pod before the job starts.
-
-5. **Move `run-night`.** In the repository's Settings > Secrets and variables > Actions > Variables, set:
+6. **Move `run-night`.** In the repository's Settings > Secrets and variables > Actions > Variables, set:
 
    | Variable | Value | Unset |
    |---|---|---|
@@ -59,18 +75,18 @@ Nothing here holds a credential. The one secret is created by hand (step 2).
    Then dispatch `api-nightly.yml` with `dry_run: true`. The first night with a store is cold and fills it. The second should log far fewer downloads (`pull: freezing N points` finishes much faster) and run-night's store should hold `artifacts/`, `listings/`, `runs/`, `joblogs/` and `server-logs/`:
 
    ```sh
-   oc rsh <runner pod> find /store -maxdepth 1 -mindepth 1 -exec du -sh {} +
+   oc rsh -n blis-accuracy <runner pod> find /store -maxdepth 1 -mindepth 1 -exec du -sh {} +
    ```
 
    Once a dry run is good, drop `dry_run` and let the schedule run.
 
 ## Upgrading
 
-Edit `runner-values.yaml` and run `helm upgrade blis-dashboard-nightly <same chart and version> -n blis -f deploy/cluster/runner-values.yaml`. A runner already running a job finishes it on the old template. When `harness/harness.pin` moves `GO_VERSION`, move the `go-toolchain` image to the matching `golang:<version>-bookworm` digest; `orchestrator/test_cluster_deploy.py` fails until they match. `setup-python` is not seeded: it downloads Python 3.13 on every night, which inference-sim's cluster runners found slow on the cluster's egress (inference-sim#2752), so check that step's time on the first night.
+Edit `runner-values.yaml` and run `helm upgrade blis-dashboard-nightly <same chart and version> -n blis-accuracy -f deploy/cluster/runner-values.yaml`; the controller likewise, with `controller-values.yaml` and `--skip-crds`. A runner already running a job finishes it on the old template. When `harness/harness.pin` moves `GO_VERSION`, move the `go-toolchain` image to the matching `golang:<version>-bookworm` digest; `orchestrator/test_cluster_deploy.py` fails until they match. `setup-python` is not seeded: it downloads Python 3.13 on every night, which inference-sim's cluster runners found slow on the cluster's egress (inference-sim#2752), so check that step's time on the first night.
 
 ## Rolling back to GitHub-hosted runners
 
-Delete the `NIGHTLY_*` repository variables. The next night runs on `ubuntu-latest` with the `actions/cache` artifact cache, exactly as before this change; nothing in git depends on the store. The PVC can stay (it keeps the data for a later return) or be removed with `helm uninstall blis-dashboard-nightly -n blis` and `oc delete pvc ix-store`, which deletes the kept data for good.
+Delete the `NIGHTLY_*` repository variables. The next night runs on `ubuntu-latest` with the `actions/cache` artifact cache, exactly as before this change; nothing in git depends on the store. The PVC can stay (it keeps the data for a later return) or be removed with `helm uninstall blis-dashboard-nightly -n blis-accuracy` and `oc delete pvc -n blis-accuracy ix-store`, which deletes the kept data for good (reclaim policy `Delete`). The controller can be removed with `helm uninstall arc-blis-accuracy -n blis-accuracy` once no runner set is left.
 
 ## What the store does not cover yet
 

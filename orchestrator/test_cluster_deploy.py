@@ -52,3 +52,49 @@ def test_zstd_is_checked_against_a_pinned_hash():
     runner = next(c for c in _values()["template"]["spec"]["containers"] if c["name"] == "runner")
     path = next(e["value"] for e in runner["env"] if e["name"] == "PATH")
     assert path.startswith("/home/runner/_work/_tool/zstd/usr/bin:")
+
+
+NAMESPACE = "blis-accuracy"
+
+
+def _docs(name: str) -> list[dict]:
+    return [d for d in yaml.safe_load_all((DEPLOY / name).read_text()) if d]
+
+
+def test_every_manifest_is_in_the_nightly_namespace():
+    for name in ("namespace.yaml", "network.yaml", "store-pvc.yaml"):
+        for d in _docs(name):
+            assert d["metadata"]["namespace"] == NAMESPACE, f"{name}: {d['kind']} {d['metadata']['name']}"
+    assert yaml.safe_load((DEPLOY / "controller-values.yaml").read_text())["flags"]["watchSingleNamespace"] == NAMESPACE
+
+
+def test_the_runner_set_is_managed_by_this_namespaces_controller():
+    # The chart names the controller's service account <release>-gha-rs-controller; the README installs release
+    # arc-blis-accuracy. A set naming another namespace's controller (arc-blis, in blis) is never picked up here.
+    sa = _values()["controllerServiceAccount"]
+    assert sa == {"name": "arc-blis-accuracy-gha-rs-controller", "namespace": NAMESPACE}
+    assert "helm install arc-blis-accuracy -n blis-accuracy" in (DEPLOY / "README.md").read_text()
+
+
+def _qty(v) -> float:
+    v = str(v)
+    for unit, mult in (("Gi", 2 ** 30), ("Mi", 2 ** 20), ("m", 1e-3)):
+        if v.endswith(unit):
+            return float(v[:-len(unit)]) * mult
+    return float(v)
+
+
+def test_the_quota_holds_the_runner_controller_and_listener():
+    quota = next(d for d in _docs("namespace.yaml") if d["kind"] == "ResourceQuota")["spec"]["hard"]
+    defaults = next(d for d in _docs("namespace.yaml") if d["kind"] == "LimitRange")["spec"]["limits"][0]
+    spec = _values()["template"]["spec"]
+    for kind, default in (("requests", defaults["defaultRequest"]), ("limits", defaults["default"])):
+        for res in ("cpu", "memory"):
+            # A pod counts the larger of its biggest init container and the sum of its containers; the controller and
+            # listener take the LimitRange's defaults.
+            init = max(_qty(c["resources"][kind][res]) for c in spec["initContainers"])
+            runner = max(init, sum(_qty(c["resources"][kind][res]) for c in spec["containers"]))
+            need = runner + 2 * _qty(default[res])
+            assert need <= _qty(quota[f"{kind}.{res}"]), f"{kind}.{res}: need {need}, quota {quota[f'{kind}.{res}']}"
+    assert int(quota["persistentvolumeclaims"]) >= len(_docs("store-pvc.yaml"))
+    assert int(quota["pods"]) >= 3
