@@ -564,7 +564,7 @@ def _published_v2_docs(data: Path | None = None) -> list[dict]:
 
 def test_every_published_v2_snapshot_still_validates():
     for doc in _published_v2_docs():
-        assert vs2.problems(doc) == []
+        assert vs2.problems(doc) == [], doc.get("snapshot_id")
 
 
 def test_the_frozen_v2_fixture_stands_in_once_every_real_v2_snapshot_is_pruned():
