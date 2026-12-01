@@ -532,7 +532,7 @@ class _Resp:
 def _fake_urlopen(handler):
     def urlopen(req, timeout=None):
         url = req.full_url
-        auth = req.headers.get("Authorization", "")
+        auth = req.get_header("Authorization", "")
         status, body = handler(url, auth)
         if status != 200:
             raise urllib.error.HTTPError(url, status, "x", {}, None)
@@ -563,6 +563,61 @@ def test_registry_refreshes_an_expired_token_and_retries_a_401_once():
         now[0] = 10_000                                       # far past expiry
         reg.revision_label("vllm/vllm-openai", "t")
         assert calls["token"] == 3
+    finally:
+        clients.urllib.request.urlopen = orig
+
+
+def test_registry_token_is_not_sent_on_to_a_redirect_target():
+    # Run 46545564877: a config blob redirects to signed S3 storage, which answered 400 to the forwarded registry
+    # token on 185 of 1109 points. A real redirect through urllib, on a local server: only the registry sees it.
+    import http.server
+    import threading
+    seen = {}
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen[self.path] = self.headers.get("Authorization")
+            if self.path == "/blob":
+                self.send_response(307)
+                self.send_header("Location", "/signed")
+                self.end_headers()
+                return
+            body = b'{"ok": true}'
+            self.send_response(400 if self.headers.get("Authorization") else 200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{srv.server_port}/blob"
+        got = clients._get_json(url, {"Accept": "x"}, unredirected={"Authorization": "Bearer t"}, sleep=lambda s: None)
+        assert got == {"ok": True}
+        assert seen == {"/blob": "Bearer t", "/signed": None}
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+    def handler(url, auth):        # and the registry client sends its token that way
+        if url.startswith("https://auth.docker.io/"):
+            return 200, {"token": "t", "expires_in": 300}
+        assert auth == "Bearer t", url
+        if "/manifests/" in url:
+            return 200, {"config": {"digest": "sha256:" + "c" * 64}}
+        return 200, {"config": {"Labels": {"org.opencontainers.image.revision": ON_MAIN}}}
+
+    def unredirected_only(req, timeout=None):
+        assert "Authorization" not in req.headers, req.full_url
+        return inner(req, timeout)
+    inner = _fake_urlopen(handler)
+    orig = clients.urllib.request.urlopen
+    clients.urllib.request.urlopen = unredirected_only
+    try:
+        assert clients.DockerHubRegistry().revision_label("vllm/vllm-openai", "t") == ON_MAIN
     finally:
         clients.urllib.request.urlopen = orig
 

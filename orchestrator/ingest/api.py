@@ -18,9 +18,15 @@ from __future__ import annotations
 import gzip
 import json
 import re
+import sys
 import urllib.parse
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import atomic_write  # noqa: E402
+import artifacts  # noqa: E402
 
 BASE = "https://inferencex.semianalysis.com"
 API = BASE + "/api/v1"
@@ -187,6 +193,32 @@ def server_log(fetch, row_id) -> str | None:
     doc = decode(fetch(f"{API}/server-log?id={row_id}"))
     text = doc.get("serverLog") if isinstance(doc, dict) else None
     return text or None
+
+
+class KeptServerLogs:
+    """A `fetch` that keeps every /server-log the API serves (store/server-logs/<row id>.json.gz) and answers from the
+    kept copy after, so a log the API later drops (404, 413) is still read (discussion #207).
+    A row's log is a fact about its measurement and does not change. Only a response carrying a log is kept; an empty
+    one is asked again next night. Every other URL goes to `fetch` untouched."""
+
+    def __init__(self, fetch, store_dir):
+        self.fetch, self.dir = fetch, Path(store_dir)
+
+    def __call__(self, url: str, *a, **k) -> bytes:
+        prefix = f"{API}/server-log?id="
+        if not url.startswith(prefix):
+            return self.fetch(url, *a, **k)
+        row_id = url[len(prefix):]
+        if not row_id.isdigit():
+            return self.fetch(url, *a, **k)
+        path = self.dir / f"{row_id}.json.gz"
+        if path.is_file():
+            return gzip.decompress(path.read_bytes())
+        body = gunzip(self.fetch(url, *a, **k))
+        doc = json.loads(body)
+        if isinstance(doc, dict) and doc.get("serverLog"):
+            atomic_write.write_bytes(path, artifacts.stable_gzip(body))
+        return body
 
 
 _RUN = re.compile(r"/actions/runs/(\d+)(?:/attempts/(\d+))?")

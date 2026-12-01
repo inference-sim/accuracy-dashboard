@@ -7,6 +7,7 @@
     ".github/workflows/whole-run-gate.yml",
     "harness/",
     "orchestrator/_argv.py",
+    "orchestrator/atomic_write.py",
     "orchestrator/baseline/",
     "orchestrator/build_summary.py",
     "orchestrator/build_summary_v2.py",

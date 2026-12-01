@@ -418,15 +418,22 @@ def _summary_validator(version: int):
     return vs.validator(version)
 
 
+FROZEN_V2 = REPO / "web" / "testdata" / "render-fixture.v2.summary.json"
+
+
 def _published_v2(data: Path | None = None) -> dict:
     """The newest published v2 snapshot. `latest` is whatever the last night published, and since the M3.0 scorer that is
-    a v3 snapshot; these tests are about the frozen v2 form, so they read the newest snapshot that is one."""
+    a v3 snapshot; these tests are about the frozen v2 form, so they read the newest snapshot that is one.
+
+    The nightly keeps only the newest API snapshots (KEEP_API), so the last v2 one is pruned once enough v3 nights follow
+    it (the v0.20.0 night dropped 2026-10-31). Then the v2 render fixture stands in: a v2 summary whose bytes
+    test_build_summary_v2.py pins, so it is as frozen as a published one."""
     root = data or REPO / "data"
     for f in sorted(root.glob("snapshots/*/summary.json"), key=lambda f: f.parent.name, reverse=True):
         doc = json.loads(f.read_text())
         if doc.get("schema_version") == 2:
             return doc
-    raise AssertionError("no published v2 snapshot under " + str(root))
+    return json.loads(FROZEN_V2.read_text())
 
 
 def test_the_published_v2_snapshot_is_the_newest_v2_one_when_latest_is_v3():
@@ -437,6 +444,10 @@ def test_the_published_v2_snapshot_is_the_newest_v2_one_when_latest_is_v3():
             d.mkdir(parents=True)
             (d / "summary.json").write_text(json.dumps({"schema_version": version, "snapshot_id": sid}))
         assert _published_v2(Path(tmp))["snapshot_id"] == "2026-11-09_b"
+        for sid in ("2026-10-31_a", "2026-11-09_b"):     # every v2 snapshot pruned: the frozen fixture stands in
+            (Path(tmp) / "snapshots" / sid / "summary.json").unlink()
+        assert _published_v2(Path(tmp)) == json.loads(FROZEN_V2.read_text())
+        assert _published_v2(Path(tmp))["schema_version"] == 2
 
 
 def _v3() -> dict:

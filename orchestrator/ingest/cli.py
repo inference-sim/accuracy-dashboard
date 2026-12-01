@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """InferenceX API ingest -> BLIS scoring -> contract directory (Discussion #28, issue #29).
 
-  cli.py pull  [--window-days N] --out PULL [--today YYYY-MM-DD] [--cache DIR]
+  cli.py pull  [--window-days N] --out PULL [--today YYYY-MM-DD] [--cache DIR] [--store DIR]
       Pull the API, resolve builds, join and freeze artifacts. Network: InferenceX API,
       GitHub (artifacts + vllm-project/vllm), Docker Hub, HuggingFace (base_model only).
 
@@ -145,7 +145,14 @@ def cmd_pull(a) -> int:
     vllm_ref = os.environ.get("VLLM_REF") or build.VLLM_REF
     resolver = build.Resolver(registry=clients.DockerHubRegistry(), github=clients.GitHubREST(token),
                               ref=vllm_ref)
-    gh = art.GitHubArtifacts(pl.IX_REPO, token, Path(a.cache or out / "_artifacts"))
+    # A persistent store keeps what upstream expires (artifact listings, job logs, API server logs) and serves it back,
+    # so a night downloads only what it has never seen and freezes each point from the same bytes every night
+    # (discussion #207). The point is frozen again every night from those bytes, by this code and
+    # this night's vLLM ref, so nothing derived is reused stale.
+    store = Path(a.store) if getattr(a, "store", None) else None
+    cache_dir = Path(a.cache) if a.cache else (store / "artifacts" if store else out / "_artifacts")
+    gh = art.GitHubArtifacts(pl.IX_REPO, token, cache_dir, store=store)
+    fetch = api.KeptServerLogs(api.http_fetch, store / "server-logs") if store else api.http_fetch
     ix_git = getattr(a, "inferencex_git", None)
     recipes = (rcp.GitRecipes(clients.GitHubREST(token)._get, pl.IX_REPO, ix_git) if ix_git
                else rcp.GitHubRecipes(clients.GitHubREST(token)._get, pl.IX_REPO))
@@ -170,7 +177,7 @@ def cmd_pull(a) -> int:
 
     def _freeze(pt):
         try:
-            return pt, pl.freeze_point(pt, resolver=resolver, gh=gh, fetch=api.http_fetch, out=out,
+            return pt, pl.freeze_point(pt, resolver=resolver, gh=gh, fetch=fetch, out=out,
                                        recipes=recipes, scoring=scoring), None
         except (clients.RateLimited, clients.FetchFailed):
             raise   # the whole pull is invalid, not this point
@@ -702,7 +709,7 @@ def cmd_nightly(a) -> int:
              f"{sum(v == pl.NOT_IN_FEED for v in missing.values())} no longer in the API feed, "
              f"{sum(v == pl.ROW_DIFFERS for v in missing.values())} whose row differs from the ledger")
         rc = cmd_pull(types.SimpleNamespace(out=str(work), today=today_.isoformat(),
-                                            window_days=a.window_days, cache=a.cache, prior=None,
+                                            window_days=a.window_days, cache=a.cache, store=getattr(a, "store", None), prior=None,
                                             only=sorted(to_fetch & listed), download_workers=a.download_workers,
                                             ledger=a.ledger))
         if rc != 0:
@@ -796,6 +803,10 @@ def cmd_nightly(a) -> int:
     return 0
 
 
+STORE_HELP = ("a persistent directory that keeps what upstream expires (artifact zips, listings, job logs, API server "
+              "logs) and serves it back; --cache defaults to DIR/artifacts. Omit for today's behavior")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -804,6 +815,7 @@ def main(argv=None) -> int:
     p.add_argument("--out", required=True)
     p.add_argument("--today")
     p.add_argument("--cache")
+    p.add_argument("--store", help=STORE_HELP)
     p.add_argument("--prior", help="a prior frozen pull to extend: reuse its frozen points, freeze "
                                    "only new rows, drop aged-out ones. Omit for a cold pull.")
     p.add_argument("--only", nargs="*", help="freeze only these point_ids of the window (the nightly's delta fetch)")
@@ -914,6 +926,7 @@ def main(argv=None) -> int:
     n.add_argument("--keep-api", type=int, default=5)
     n.add_argument("--today")
     n.add_argument("--cache")
+    n.add_argument("--store", help=STORE_HELP)
     n.add_argument("--work", help="the contract directory the scored window is written to")
     n.add_argument("--score-work")
     n.add_argument("--evaluator-commit")

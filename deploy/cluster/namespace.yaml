@@ -1,0 +1,42 @@
+# The quota and container defaults for the blis-accuracy namespace (README.md), which holds only the nightly: the
+# blis-dashboard-nightly runner (runner-values.yaml), the ARC controller that watches this namespace alone
+# (controller-values.yaml) and the one listener it starts, and the store PVC (store-pvc.yaml).
+#
+# Requests: the runner's 16 CPU / 32 GiB, plus the controller and listener at the LimitRange's defaults below (100m /
+# 128 MiB each), so 16.2 CPU and 32.25 GiB. Limits: the runner's 16 CPU / 48 GiB plus 500m / 512 MiB each, 17 CPU and
+# 49 GiB. A controller rollout surges one more pod at the defaults, so both quotas leave room for it: 18 CPU and 50 GiB
+# of limits. The init containers (1 CPU / 1 GiB each) run one at a time, before the runner, and are under both.
+# Pods: the runner, the controller and the listener, plus one for a controller rollout, 4.
+# Secrets: the two Helm releases keep up to 10 revisions each (Helm's default history), 20; the GitHub credential, the
+# listener's config and the runner's registration, 3. That is 23. The namespace's 6 service accounts have no
+# -dockercfg- pull secrets today (oc get secrets showed 6 secrets, none of them), but OpenShift adds one per service
+# account when the image registry is enabled, which would make 29; the quota allows 32.
+# Services: none (neither chart creates one). PVCs: the store, 1.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: blis-accuracy
+  namespace: blis-accuracy
+spec:
+  hard:
+    requests.cpu: "17"
+    requests.memory: 33Gi
+    limits.cpu: "18"
+    limits.memory: 50Gi
+    pods: "4"
+    secrets: "32"
+    services: "0"
+    persistentvolumeclaims: "1"
+---
+# Requests and limits for a container that sets none: the ARC controller and its listener (the charts give them none).
+# The runner pod sets its own (runner-values.yaml).
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: blis-accuracy-defaults
+  namespace: blis-accuracy
+spec:
+  limits:
+    - type: Container
+      defaultRequest: {cpu: 100m, memory: 128Mi}
+      default: {cpu: 500m, memory: 512Mi}
