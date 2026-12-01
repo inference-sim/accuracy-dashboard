@@ -141,3 +141,43 @@ def test_an_exclusion_sglang_no_longer_has_fails_the_check():
     removed = cvr.removed_choices(CHOICES)
     del removed[("tool_call_parser", "qwen25")]
     assert any("qwen25" in p for p in cvr.problems(removed))
+
+
+# --- version precedence: a pre-release of the removing release is earlier than it, a post-release is not ------------
+
+import pytest  # noqa: E402
+import settings as st  # noqa: E402
+
+
+def _translated(run_release, modelled_release=CURRENT):
+    got = st.translate_renamed_values({"attention_backend": st.Setting(path="attention_backend", value="nsa", requested=True)},
+                                      ss.VALUE_RENAMES, run_release, modelled_release)
+    return got["attention_backend"].value
+
+
+@pytest.mark.parametrize("run", ["0.5.23", "0.5.23.post1", "1.0.0.dev0", "1.0.0.dev7", "1.0.0a1", "1.0.0b2", "1.0.0rc1",
+                                 "1.0.0-rc2", "v1.0.0rc1", None])
+def test_a_run_that_precedes_1_0_0_is_an_earlier_release_and_gets_the_rename(run):
+    assert _translated(run) == "dsa"
+
+
+@pytest.mark.parametrize("run", ["1.0.0", "v1.0.0", "1.0.0+c4af57ff93f3", "1.0.0.post1", "1.0.1.dev0", "1.0.1rc1", "1.1.0"])
+def test_a_run_of_1_0_0_or_later_is_not_translated(run):
+    assert _translated(run) == "nsa"
+
+
+def test_the_modelled_release_must_have_removed_the_value_itself_not_only_a_pre_release_of_the_removing_release():
+    assert _translated("0.5.12", "1.0.0rc1") == "nsa"
+    assert _translated("0.5.12", "1.0.0.dev3") == "nsa"
+    assert _translated("0.5.12", "1.0.0") == "dsa"
+    assert _translated("0.5.12", "1.0.0.post1") == "dsa"
+
+
+def test_release_numbers_follow_pep_440_precedence():
+    order = ["0.5.23", "1.0.0.dev0", "1.0.0.dev3", "1.0.0a1", "1.0.0b2", "1.0.0rc1", "1.0.0rc2", "1.0.0", "1.0.0.post1",
+             "1.0.1.dev0", "1.0.1"]
+    keys = [st._release_numbers(v) for v in order]
+    assert keys == sorted(keys) and len(set(keys)) == len(keys)
+    assert st._release_numbers("1.0.0") == st._release_numbers("v1.0.0+c4af57ff93f3") == st._release_numbers("1.0")
+    assert st._release_numbers("nightly-dev-20260605") is None
+
