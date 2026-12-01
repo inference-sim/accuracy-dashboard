@@ -474,45 +474,12 @@ jobs:
           if [ ! -f newdata/index.json ]; then
             echo "no data produced (a no-op night) — nothing to validate or publish"; exit 0
           fi
-          # Structural validation before the swap: the two files the dashboard loads must be present
-          # and well-formed JSON (catches a truncated upload), and every db-dump snapshot currently
-          # on main must survive byte-for-byte in the incoming tree (this pipeline never touches a
-          # dump snapshot; its absence or mutation means a bad artifact, so refuse the swap).
-          python3 -c "import json,sys; json.load(open('newdata/index.json')); json.load(open('newdata/latest/summary.json'))"
-          # COV-7: coverage and the blocker backlog are published every night beside accuracy. A
-          # summary without its coverage, or a live view without backlog.json, is refused.
+          # Structural validation before the swap (orchestrator/nightly/validate_view.py, the checks `promote` also runs): the
+          # two files the dashboard loads are well-formed JSON (a truncated upload), the summary validates, it publishes its
+          # coverage and backlog (COV-7) and is not experimental, and every db-dump snapshot on main survives byte-for-byte in
+          # the incoming tree (this pipeline never touches one; its absence or change means a bad artifact).
           pip install --quiet --require-hashes -r requirements-ci.txt
-          python3 orchestrator/validate_summary_v2.py newdata/latest/summary.json
-          python3 - <<'PY'
-          import json, sys
-          s = json.load(open("newdata/latest/summary.json"))
-          try:
-              b = json.load(open("newdata/latest/backlog.json"))
-          except (OSError, ValueError) as e:
-              sys.exit(f"FATAL: data/latest/backlog.json is missing or unreadable ({e}); refusing to publish (COV-7)")
-          cov = s.get("coverage") or {}
-          missing = [k for k in ("points", "graded", "by_engine", "by_engine_release", "by_chip", "by_grade") if k not in cov]
-          if s.get("schema_version") != 3 or missing:
-              sys.exit(f"FATAL: the summary publishes no coverage {missing or ''} (schema_version {s.get('schema_version')}); "
-                       "refusing to publish (COV-7)")
-          if b.get("kind") != "Backlog" or b.get("snapshot_id") != s.get("snapshot_id") or not isinstance(b.get("engines"), dict):
-              sys.exit("FATAL: data/latest/backlog.json is not the backlog of the published summary; refusing to publish (COV-7)")
-          if s["provenance"].get("experimental") is not False:
-              sys.exit("FATAL: the summary is experimental (it used an overlay or an experiment flag, or a "
-                       "build or data that is not exactly pinned); it is never published as BLIS's accuracy (design §11.7, X8)")
-          PY
-          if [ -d data/snapshots ]; then
-            for d in data/snapshots/*/; do
-              name="$(basename "$d")"
-              case "$name" in
-                *_ix-api-*) continue ;;  # an API snapshot: this run may legitimately add/prune it
-              esac
-              if ! diff -rq "$d" "newdata/snapshots/$name" >/dev/null 2>&1; then
-                echo "FATAL: dump snapshot $name is missing or changed in the incoming data — refusing to publish"
-                exit 1
-              fi
-            done
-          fi
+          python3 orchestrator/nightly/validate_view.py newdata --dumps-from data
 
       # KNOWN CEILING (accepted, documented): committing data/ to main grows main's GIT HISTORY,
       # which the last-5 retention does not bound -- those cap the summary's

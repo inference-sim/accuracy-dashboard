@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+"""The published site in the cluster store: seed a night's staging view, promote it, and find a promote left unfinished.
+
+    store_site.py seed --store /store --run-id ID [--from DATA_DIR]
+    store_site.py promote --store /store --run-id ID
+    store_site.py mark-uploaded --store /store --run-id ID
+    store_site.py pending --store /store
+
+Discussion #207, 4.1 to 4.3. The layout under STORE/site/:
+
+    archive/snapshots/<id>/   every snapshot ever promoted; write-once, never pruned
+    views/<run_id>/           a complete published view: index.json, latest/, supplemental/, snapshots/
+    current -> views/<id>     the only thing readers resolve; flipped by one rename(2)
+    staging/<run_id>/         the view a night is building
+    uploaded/<run_id>         this view's site-view artifact was uploaded
+    hold                      present while a rollback is in effect: promote does nothing, pending finds nothing
+
+seed     deletes every other staging directory (there is one writer, so none is in progress), then builds staging/<run_id>
+         from the current view, or with --from from a data directory (the first view, built from git's data/; its
+         snapshots were copied into archive/ by hand once, issue #214). index.json, latest/ and supplemental/ are real copies, since a night rewrites them;
+         every snapshot is a hardlink to archive/, and a snapshot the archive does not hold byte for byte is refused.
+promote  checks staging with the publish job's validations (validate_view.py, dump snapshots against the current view),
+         links each new snapshot into archive/ (an archived id with other bytes is refused), renames staging into views/,
+         flips current, and keeps the newest 7 views. Run again on a promoted run id, it finishes the flip and does nothing
+         else. It prints the view's path, for the workflow to upload as the site-view artifact.
+mark-uploaded  writes uploaded/<run_id> once that upload succeeded.
+pending  prints the newest view's run id when current does not point at it or it was never uploaded (a promote killed
+         before the flip or the upload), so the next night finishes it first; prints nothing otherwise.
+
+Every command but pending holds an exclusive flock on STORE/.lock. Nothing writes inside views/ or archive/ after promote.
+"""
+from __future__ import annotations
+
+import argparse
+import contextlib
+import fcntl
+import os
+import shutil
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent))
+import atomic_write  # noqa: E402
+import validate_view  # noqa: E402
+
+KEEP_VIEWS = 7
+COPIED = ("index.json", "latest", "supplemental")  # rewritten by a night: never shared with another tree
+ARCHIVE = Path("site/archive/snapshots")
+
+
+def tree(root: Path) -> dict[str, Path]:
+    """Every regular file under ROOT by its relative path. A symlink or other special file is refused."""
+    files = {}
+    for p in sorted(root.rglob("*")):
+        if p.is_symlink() or not (p.is_file() or p.is_dir()):
+            raise SystemExit(f"site: {p} is not a regular file or directory")
+        if p.is_file():
+            files[p.relative_to(root).as_posix()] = p
+    return files
+
+
+def differences(src: Path, dst: Path) -> list[str]:
+    """What keeps DST from being a byte-identical copy of SRC; empty when it is one."""
+    a, b = tree(src), tree(dst)
+    out = [f"missing {k}" for k in sorted(a.keys() - b.keys())]
+    out += [f"extra {k}" for k in sorted(b.keys() - a.keys())]
+    out += [f"differs {k}" for k in sorted(a.keys() & b.keys()) if not validate_view.same_file(a[k], b[k])]
+    return out
+
+
+class Site:
+    def __init__(self, store: Path):
+        if not Path(store).is_dir():
+            raise SystemExit(f"site: the store {store} is not mounted")
+        self.store = Path(store)
+        self.root = self.store / "site"
+        self.archive = self.store / ARCHIVE
+        self.views, self.staging, self.uploaded = self.root / "views", self.root / "staging", self.root / "uploaded"
+        self.current, self.hold = self.root / "current", self.root / "hold"
+
+    @contextlib.contextmanager
+    def lock(self):
+        with open(self.store / ".lock", "a") as fh:
+            fcntl.flock(fh, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(fh, fcntl.LOCK_UN)
+
+    def current_view(self) -> Path | None:
+        return self.root / os.readlink(self.current) if self.current.is_symlink() else None
+
+    def view_ids(self) -> list[str]:
+        """Run ids of the views, oldest first (GitHub run ids grow)."""
+        ids = [p.name for p in self.views.iterdir() if p.is_dir()] if self.views.is_dir() else []
+        return sorted(ids, key=lambda i: (len(i), i))
+
+    # ---------------------------------------------------------------- seed
+    def seed(self, run_id: str, source: Path | None = None) -> Path:
+        with self.lock():
+            src = source or self.current_view()
+            if src is None:
+                raise SystemExit("site: there is no current view to seed from; build the first one with --from")
+            if self.staging.is_dir():
+                for old in self.staging.iterdir():
+                    shutil.rmtree(old)
+            stage = self.staging / run_id
+            stage.mkdir(parents=True)
+            for name in COPIED:
+                if (src / name).is_dir():
+                    shutil.copytree(src / name, stage / name, symlinks=False)
+                elif (src / name).is_file():
+                    shutil.copyfile(src / name, stage / name)
+            snaps = sorted(p.name for p in (src / "snapshots").iterdir() if p.is_dir()) if (src / "snapshots").is_dir() else []
+            for sid in snaps:
+                archived = self.archive / sid
+                if not archived.is_dir() or differences(src / "snapshots" / sid, archived):
+                    shutil.rmtree(stage)
+                    raise SystemExit(f"site: snapshot {sid} is not in {self.archive} byte for byte; seed the archive first")
+                self._link_tree(archived, stage / "snapshots" / sid)
+            print(f"seeded {stage} from {src}: {len(snaps)} snapshots linked from the archive")
+            return stage
+
+    @staticmethod
+    def _link_tree(src: Path, dst: Path) -> None:
+        for rel, f in tree(src).items():
+            (dst / rel).parent.mkdir(parents=True, exist_ok=True)
+            os.link(f, dst / rel)
+        dst.mkdir(parents=True, exist_ok=True)
+
+    # ---------------------------------------------------------------- promote
+    def promote(self, run_id: str, check=validate_view.problems) -> Path | None:
+        with self.lock():
+            if self.hold.exists():
+                print(f"site: {self.hold} is present (a rollback is in effect); promote does nothing")
+                return None
+            stage, view = self.staging / run_id, self.views / run_id
+            if stage.is_dir():
+                if view.exists():
+                    raise SystemExit(f"site: both {stage} and {view} exist; refusing to guess which is the night's")
+                if found := check(stage, self.current_view()):
+                    raise SystemExit("site: staging fails validation; nothing was promoted:\n  " + "\n  ".join(found))
+                snaps = stage / "snapshots"
+                for d in sorted(snaps.iterdir()) if snaps.is_dir() else []:
+                    self._archive(d)
+                self.views.mkdir(parents=True, exist_ok=True)
+                os.rename(stage, view)
+            elif not view.is_dir():
+                raise SystemExit(f"site: neither {stage} nor {view} exists")
+            self._flip(run_id)
+            self._prune()
+            print(view)
+            return view
+
+    def _archive(self, snap: Path) -> None:
+        dst = self.archive / snap.name
+        if dst.is_dir():
+            if diff := differences(snap, dst):
+                raise SystemExit(f"site: snapshot {snap.name} is archived with other bytes ({', '.join(diff)}); "
+                                 "archived snapshots are write-once")
+            return
+        tmp = dst.with_name(f".{dst.name}.{os.getpid()}.tmp")
+        shutil.rmtree(tmp, ignore_errors=True)
+        self._link_tree(snap, tmp)
+        os.rename(tmp, dst)
+
+    def _flip(self, run_id: str) -> None:
+        target = f"views/{run_id}"
+        if self.current.is_symlink() and os.readlink(self.current) == target:
+            return
+        tmp = self.root / f".current.{os.getpid()}.tmp"
+        tmp.unlink(missing_ok=True)
+        os.symlink(target, tmp)
+        os.replace(tmp, self.current)
+
+    def _prune(self) -> None:
+        cur = self.current_view()
+        ids = self.view_ids()
+        for old in ids[:-KEEP_VIEWS]:
+            if cur is not None and cur.name == old:
+                continue
+            shutil.rmtree(self.views / old)
+            (self.uploaded / old).unlink(missing_ok=True)
+
+    # ---------------------------------------------------------------- after the upload
+    def mark_uploaded(self, run_id: str) -> None:
+        with self.lock():
+            if not (self.views / run_id).is_dir():
+                raise SystemExit(f"site: there is no view {run_id} to mark uploaded")
+            atomic_write.write_text(self.uploaded / run_id, "")
+
+    def pending(self) -> str | None:
+        if self.hold.exists() or not (ids := self.view_ids()):
+            return None
+        newest, cur = ids[-1], self.current_view()
+        done = cur is not None and cur.name == newest and (self.uploaded / newest).exists()
+        return None if done else newest
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for name in ("seed", "promote", "mark-uploaded", "pending"):
+        p = sub.add_parser(name)
+        p.add_argument("--store", type=Path, required=True)
+        if name != "pending":
+            p.add_argument("--run-id", required=True)
+        if name == "seed":
+            p.add_argument("--from", dest="source", type=Path, help="a data directory to build the view from instead of current")
+    args = ap.parse_args(argv)
+    site = Site(args.store)
+    if args.cmd == "seed":
+        site.seed(args.run_id, args.source)
+    elif args.cmd == "promote":
+        site.promote(args.run_id)
+    elif args.cmd == "mark-uploaded":
+        site.mark_uploaded(args.run_id)
+    elif run_id := site.pending():
+        print(run_id)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
