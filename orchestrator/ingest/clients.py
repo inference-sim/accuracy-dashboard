@@ -40,7 +40,7 @@ BAD_REQUEST_RETRIES = 2
 
 
 def _get_bytes(url: str, headers: dict, timeout: int = 60, *, retries: int = 4, sleep=None, opener=None,
-               max_total_wait: int = 900) -> bytes:
+               max_total_wait: int = 900, unredirected: dict | None = None) -> bytes:
     """GET a body, retrying 5xx, connection errors, truncated reads and rate limits (429, or 403
     with no quota left) with backoff, honouring Retry-After / x-ratelimit-reset. Other HTTP errors
     (4xx other than a 400, which is read again twice first, and a redirect the opener refuses to follow) raise at once as HTTPError; retries that run
@@ -54,12 +54,17 @@ def _get_bytes(url: str, headers: dict, timeout: int = 60, *, retries: int = 4, 
     Back-off across all retries of one request is bounded by max_total_wait: a primary rate limit's
     reset can be most of an hour away, but the whole run shares that hourly quota, so waiting it out
     inside one request only idles the runner before the same failure (GitHub #15 idled ~47 min on a
-    single request). If the next back-off would exceed the budget, give up now and fail loudly."""
+    single request). If the next back-off would exceed the budget, give up now and fail loudly.
+
+    `unredirected` headers go to `url` only, not to a redirect target (urllib copies `headers` to it). A token
+    belongs there: a signed storage URL refuses a request that also carries one."""
     sleep = sleep or time.sleep
     open_ = opener.open if opener else urllib.request.urlopen
     spent, bad_requests = 0, 0
     for attempt in range(retries + 1):
         req = urllib.request.Request(url, headers=headers)
+        for k, v in (unredirected or {}).items():
+            req.add_unredirected_header(k, v)
         try:
             with open_(req, timeout=timeout) as resp:  # noqa: S310 (fixed hosts)
                 return resp.read()
@@ -104,9 +109,9 @@ def _get_bytes(url: str, headers: dict, timeout: int = 60, *, retries: int = 4, 
     raise AssertionError("unreachable")
 
 
-def _get_json(url: str, headers: dict, timeout: int = 60, *, retries: int = 4, sleep=None):
+def _get_json(url: str, headers: dict, timeout: int = 60, *, retries: int = 4, sleep=None, unredirected=None):
     """GET JSON through _get_bytes's retries."""
-    return json.loads(_get_bytes(url, headers, timeout, retries=retries, sleep=sleep))
+    return json.loads(_get_bytes(url, headers, timeout, retries=retries, sleep=sleep, unredirected=unredirected))
 
 
 class DockerHubRegistry:
@@ -135,10 +140,12 @@ class DockerHubRegistry:
 
     def _get(self, repository: str, path: str):
         for attempt in (0, 1):
-            headers = {"Authorization": f"Bearer {self._token(repository, refresh=attempt == 1)}",
-                       "Accept": _MANIFEST_TYPES}
+            # A blob read redirects to signed S3 storage, which answers 400 to a request still carrying the registry
+            # token (run 46545564877: 185 of 1109 points), so the token is not sent on.
+            auth = {"Authorization": f"Bearer {self._token(repository, refresh=attempt == 1)}"}
             try:
-                return _get_json(f"https://registry-1.docker.io/v2/{repository}/{path}", headers)
+                return _get_json(f"https://registry-1.docker.io/v2/{repository}/{path}", {"Accept": _MANIFEST_TYPES},
+                                 unredirected=auth)
             except urllib.error.HTTPError as e:
                 if e.code == 401 and attempt == 0:
                     continue
