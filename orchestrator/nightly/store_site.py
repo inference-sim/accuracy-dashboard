@@ -9,7 +9,7 @@
 Discussion #207, 4.1 to 4.3. The layout under STORE/site/:
 
     archive/snapshots/<id>/   every snapshot ever promoted; write-once, never pruned
-    views/<run_id>/           a complete published view: index.json, latest/, supplemental/, snapshots/
+    views/<run_id>/           a complete published view: index.json, latest/, supplemental/, legacy/, snapshots/
     current -> views/<id>     the only thing readers resolve; flipped by one rename(2)
     staging/<run_id>/         the view a night is building
     uploaded/<run_id>         this view's site-view artifact was uploaded
@@ -17,7 +17,7 @@ Discussion #207, 4.1 to 4.3. The layout under STORE/site/:
 
 seed     deletes every other staging directory (there is one writer, so none is in progress), then builds staging/<run_id>
          from the current view, or with --from from a data directory (the first view, built from git's data/; its
-         snapshots were copied into archive/ by hand once, issue #214). index.json, latest/ and supplemental/ are real copies, since a night rewrites them;
+         snapshots were copied into archive/ by hand once, issue #214). index.json, latest/, supplemental/ and legacy/ are real copies, since a night rewrites them;
          every snapshot is a hardlink to archive/, and a snapshot the archive does not hold byte for byte is refused.
 promote  checks staging with the publish job's validations (validate_view.py, dump snapshots against the current view),
          links each new snapshot into archive/ (an archived id with other bytes is refused), renames staging into views/,
@@ -46,7 +46,7 @@ import atomic_write  # noqa: E402
 import validate_view  # noqa: E402
 
 KEEP_VIEWS = 7
-COPIED = ("index.json", "latest", "supplemental")  # rewritten by a night: never shared with another tree
+COPIED = ("index.json", "latest", "supplemental", "legacy")  # rewritten by a night: never shared with another tree
 ARCHIVE = Path("site/archive/snapshots")
 
 
@@ -103,6 +103,8 @@ class Site:
             src = source or self.current_view()
             if src is None:
                 raise SystemExit("site: there is no current view to seed from; build the first one with --from")
+            if (self.views / run_id).exists():
+                raise SystemExit(f"site: view {run_id} is already promoted; run promote to finish it instead of a new night")
             if self.staging.is_dir():
                 for old in self.staging.iterdir():
                     shutil.rmtree(old)

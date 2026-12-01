@@ -47,7 +47,7 @@ def same_file(a: Path, b: Path) -> bool:
 def same_tree(a: Path, b: Path) -> bool:
     if not b.is_dir():
         return False
-    c = filecmp.dircmp(a, b)
+    c = filecmp.dircmp(a, b, ignore=[])
     if c.left_only or c.right_only or c.funny_files or c.common_funny:
         return False
     if filecmp.cmpfiles(a, b, c.common_files, shallow=False)[1:] != ([], []):

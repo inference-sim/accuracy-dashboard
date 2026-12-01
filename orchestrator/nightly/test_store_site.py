@@ -34,6 +34,7 @@ def write_view(root: Path, latest: str = API, snaps=(API, DUMP)) -> Path:
     w("latest/summary.json", summary(latest))
     w("latest/backlog.json", {"kind": "Backlog", "snapshot_id": latest, "engines": {}})
     w("supplemental/classes/configiq.json", {"c": 1})
+    w("legacy/point-ids.json", {"p": 1})
     for sid in snaps:
         w(f"snapshots/{sid}/summary.json", summary(sid, provenance={"ingest": "api" if "_ix-api-" in sid else None}))
     return root
@@ -57,7 +58,7 @@ def site(tmp_path):
     return s
 
 
-def night(s: Site, run_id: str, new_snapshot: str | None = None) -> Path:
+def night(s: ss.Site, run_id: str, new_snapshot: str | None = None) -> Path:
     """What run-night does: seed staging, rewrite latest/ atomically, maybe add a snapshot, rebuild the index."""
     stage = s.seed(run_id)
     sid = new_snapshot or API
@@ -106,6 +107,19 @@ def test_a_night_publishes_its_new_snapshot_through_promote(site):
     assert site.pending() == "200"  # promoted, not yet uploaded
     site.mark_uploaded("200")
     assert site.pending() is None
+
+
+def test_a_rerun_of_a_promoted_night_is_refused_before_it_seeds(site):
+    with pytest.raises(SystemExit, match="already promoted"):
+        site.seed("100")
+
+
+def test_a_dump_snapshot_differing_only_by_a_name_filecmp_ignores_by_default_is_refused(tmp_path):
+    write_view(tmp_path / "a")
+    shutil.copytree(tmp_path / "a", tmp_path / "b")
+    assert vv.dump_problems(tmp_path / "b", tmp_path / "a") == []
+    (tmp_path / "b" / "snapshots" / DUMP / "tags").write_text("x")
+    assert vv.dump_problems(tmp_path / "b", tmp_path / "a") == [f"dump snapshot {DUMP} is missing or changed"]
 
 
 def test_a_difference_is_a_missing_an_extra_or_a_changed_file(tmp_path):
