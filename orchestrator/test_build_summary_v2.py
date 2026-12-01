@@ -18,6 +18,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import build_summary_v2 as b2  # noqa: E402
 import validate_summary_v2 as vs2  # noqa: E402
+import interned  # noqa: E402
 
 FIXTURE = HERE / "ingest" / "testdata" / "contract"
 STAMP = "2026-10-23T00:00:00Z"
@@ -140,7 +141,7 @@ def test_the_backlog_top_ranks_the_reasons_points_are_not_g1():
 def test_the_built_summary_is_schema_valid_and_byte_identical_on_rebuild():
     a, b = b2.dumps(_build()), b2.dumps(_build())
     assert a == b
-    assert vs2.problems(json.loads(a)) == []
+    assert vs2.problems(interned.loads(a)) == []   # the published text holds its repeated blocks once (interned.py)
 
 
 def test_provenance_names_the_api_ingest_and_the_frozen_pull():

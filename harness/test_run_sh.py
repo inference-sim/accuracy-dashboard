@@ -472,3 +472,38 @@ def test_the_worker_count_is_a_positive_integer_and_reaches_the_scorer_only_when
     p, _, log, *_ = run_real(mk(tmp_path, "default"), lambda c: "v0.16.0")
     assert p.returncode == 0, p.stderr
     assert "--workers" not in log.read_text().splitlines()
+
+
+def test_the_sglang_field_list_reaches_the_scorer_only_when_given(tmp_path):
+    # Lane 22: the night scores SGLang points only when it holds the engine's field list, so run.sh must carry it
+    # to `cli.py score` when given and carry nothing when not.
+    assert check("--sim", "v0.16.0", *GOOD, "--sglang-fields", "f.json", "--sglang-declarations", "d.json").returncode == 0
+    assert check("--sim", "v0.16.0", *GOOD, "--sglang-fields").returncode == 2
+    fl, decl = tmp_path / "sg-fields.json", tmp_path / "sg-decl.json"
+    fl.write_text("{}")
+    decl.write_text("{}")
+    p, _, log, *_ = run_real(mk(tmp_path, "given"), lambda c: "v0.16.0",
+                             extra=("--sglang-fields", str(fl), "--sglang-declarations", str(decl)))
+    # the stand-in simulator's stack.json lists no SGLang engine, so the scorer refuses the list by name (LIF-6):
+    # it was handed the list, which is what is under test
+    assert p.returncode == 2 and "lists no 'sglang' engine" in p.stderr, p.stderr
+    argv = log.read_text().splitlines()
+    assert argv[argv.index("--sglang-fields") + 1] == str(fl)
+    assert argv[argv.index("--sglang-declarations") + 1] == str(decl)
+    p, _, log, *_ = run_real(mk(tmp_path, "absent"), lambda c: "v0.16.0")
+    assert p.returncode == 0, p.stderr
+    assert "--sglang-fields" not in log.read_text().splitlines()
+    # a declarations table with no field list to read it, or a list that is not a file, is refused before anything is built
+    p, *_ = run_real(mk(tmp_path, "orphan"), lambda c: "v0.16.0", extra=("--sglang-declarations", str(decl)))
+    assert p.returncode == 2 and "needs --sglang-fields" in p.stderr
+    p, *_ = run_real(mk(tmp_path, "missing"), lambda c: "v0.16.0", extra=("--sglang-fields", str(tmp_path / "nope.json")))
+    assert p.returncode == 2 and "is not a file" in p.stderr
+
+
+def test_resolve_builds_is_a_flag_and_reaches_the_scorer_only_when_given(tmp_path):
+    assert check("--sim", "v0.16.0", *GOOD, "--resolve-builds").returncode == 0
+    p, _, log, *_ = run_real(mk(tmp_path, "given"), lambda c: "v0.16.0", extra=("--resolve-builds",))
+    assert "--resolve-builds" in log.read_text().splitlines()
+    p, _, log, *_ = run_real(mk(tmp_path, "absent"), lambda c: "v0.16.0")
+    assert p.returncode == 0, p.stderr
+    assert "--resolve-builds" not in log.read_text().splitlines()

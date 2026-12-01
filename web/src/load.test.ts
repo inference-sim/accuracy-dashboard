@@ -174,3 +174,41 @@ describe('RunLoader caches so a revisited run keeps one object identity (flicker
     expect(real.keyFor('2026-10-23_blis-v0.12.0_ix-api')).toBe('latest')
   })
 })
+
+describe('a summary whose repeated fidelity blocks are stored once', () => {
+  const v3 = () => JSON.parse(readFileSync(fileURLToPath(new URL('../testdata/render-fixture.v3.summary.json', import.meta.url)), 'utf8'))
+  const points = (doc: any): any[] => {
+    const out: any[] = []
+    const walk = (n: any) => {
+      if (Array.isArray(n)) n.forEach(walk)
+      else if (n && typeof n === 'object') {
+        if ('point_id' in n && n.fidelity) out.push(n)
+        Object.values(n).forEach(walk)
+      }
+    }
+    walk(doc.matrix)
+    return out
+  }
+
+  it('is read back as the full record, shared blocks included', () => {
+    const full = v3()
+    const want = JSON.parse(JSON.stringify(full))
+    const table: Record<string, unknown> = {}
+    points(full).forEach((p, i) => {
+      table[`k${i}`] = p.fidelity.args
+      p.fidelity.args = { $interned: `k${i}` }
+    })
+    full.interned = table
+    const got = validateSummary(full) as unknown as Record<string, unknown>
+    expect('interned' in got).toBe(false)
+    expect(points(got).map((p) => p.fidelity.args)).toEqual(points(want).map((p) => p.fidelity.args))
+    expect(points(got).length).toBeGreaterThan(0)
+  })
+
+  it('refuses a reference the table does not hold', () => {
+    const full = v3()
+    points(full)[0].fidelity.args = { $interned: 'missing' }
+    full.interned = {}
+    expect(() => validateSummary(full)).toThrow(SummaryLoadError)
+  })
+})

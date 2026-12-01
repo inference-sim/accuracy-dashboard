@@ -22,7 +22,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import inferencex_runners as ir
@@ -648,6 +648,9 @@ class Names:
     frontend_env: str | None
     location: object
     translations: dict | None = None        # removed name -> successor (RELEASE_TRANSLATIONS where None)
+    value_renames: tuple = ()               # a value an earlier release spelled differently (translate_renamed_values)
+    run_release: str | None = None          # the release the run measured, None when its build names none (nightly, custom)
+    modelled_release: str | None = None     # the release the scoring simulator models
 
 
 @dataclass
@@ -710,6 +713,13 @@ RELEASE_TRANSLATIONS = {
         "2 ranks 64 MB, 4 ranks 32, 8 ranks 1; the run's thresholds were 32, 32 and 8 MB). The engine's field list classes the "
         "successor as inert (leave_unset), so the scenario states neither the variable nor the field"),
     "disable_log_requests": (None, None, lambda v: True, _LOG_FLAG),
+    "cuda_graph_sizes": (
+        "max_cudagraph_capture_size", SAME_VALUE, lambda v: _is_size(v),
+        "--cuda-graph-sizes (SchedulerConfig.cuda_graph_sizes, vllm/config/scheduler.py:72-76 at v0.11.0) was removed by v0.11.1 (the "
+        "file has no such field at v0.11.1, v0.11.2 or v0.12.0); a single value N meant the capture sizes [1, 2, 4] + range(8, N + 1, 8). "
+        "Its successor is the largest capture size, max_cudagraph_capture_size (vllm/config/compilation.py:591-602 at v0.12.0), whose "
+        "sizes are the same up to 256 and step by 16 above it, so a value above 256 gives fewer, coarser capture sizes than the run's. "
+        "A list of several sizes has no single successor value and is not translated"),
     "attention_config.use_trtllm_ragged_deepseek_prefill": (
         "attention_config.mla_prefill_backend", "TRTLLM_RAGGED", lambda v: _is_true(v),
         "vLLM #42555 (9898f94abe00, 2026-05-14) removed the flag; before it AttentionConfig.__post_init__ migrated a stated "
@@ -721,6 +731,11 @@ RELEASE_TRANSLATIONS = {
         "SM100 (fused_moe/oracle/nvfp4.py:90-102 and quantization/utils/flashinfer_utils.py:233-252 at 42135d689^); "
         "VLLM_FLASHINFER_MOE_BACKEND is not stated by these recipes"),
 }
+
+
+def _is_size(v) -> bool:
+    """A single graph size: an integer, or the digits of one (a list of several sizes is not one)."""
+    return (isinstance(v, int) and not isinstance(v, bool)) or (isinstance(v, str) and v.strip().isdigit())
 
 
 def translate_removed(settings: dict, field_list, table: dict | None = None) -> tuple:
@@ -752,6 +767,72 @@ def translate_removed(settings: dict, field_list, table: dict | None = None) -> 
                      "detail": f"the run's engine release has {path}={st.value!r}; the modelled release removed it and states "
                                f"{new}={value} for it: {why}"})
     return out, subs
+
+
+_VERSION = re.compile(
+    r"v?(?P<nums>\d+(?:\.\d+)*)"
+    r"(?:[._-]?(?P<pre>a|alpha|b|beta|rc|c|pre|preview)[._-]?(?P<pren>\d*))?"
+    r"(?:(?:[._-]?(?P<postl>post|rev|r)[._-]?(?P<postn>\d*))|-(?P<postd>\d+))?"
+    r"(?:[._-]?(?P<dev>dev)[._-]?(?P<devn>\d*))?"
+    r"(?:\+.*)?$", re.I)
+_PRE_RANK = {"a": 0, "alpha": 0, "b": 1, "beta": 1, "rc": 2, "c": 2, "pre": 2, "preview": 2}
+
+
+def _release_numbers(v) -> tuple | None:
+    """A sort key for a release string such as "0.5.23", "v1.0.0", "1.0.0rc1", "1.0.0.dev0", "1.0.0.post1" or
+    "1.0.0+c4af57ff93f3", in PEP 440 precedence: 1.0.0.dev0 < 1.0.0a1 < 1.0.0b1 < 1.0.0rc1 < 1.0.0 < 1.0.0.post1 < 1.0.1.dev0.
+    A local label (+...) does not order. None when the string is not a version.
+
+    The rule translate_renamed_values reads from it: a value removed in release R is still accepted by every build that sorts
+    before R, so a `.devN` or `rcN` of R (which sorts before R) is an earlier build and gets the rename, and R itself, its
+    post-releases and later releases do not. This is SGLang's own order: it publishes no tag between v0.5.23 and v1.0.0, a
+    build of main between tags reads as the next version after the highest tag (scripts/release/get_version_tag.py, PEP 440
+    ordering of rc and post), and its removal message names the release, not a build ("nsa was removed in SGLang 1.0",
+    arg_groups/choices.py removed_choice_message). It is also the only reading the record supports: a run that states the old
+    value and served ran on code that accepted it, since code that had removed it refuses it at startup."""
+    m = _VERSION.match((v or "").strip())
+    if not m:
+        return None
+    nums = [int(x) for x in m["nums"].split(".")]
+    while len(nums) < 3:
+        nums.append(0)
+    while len(nums) > 3 and nums[-1] == 0:
+        nums.pop()
+    pre = m["pre"].lower() if m["pre"] else None
+    post = m["postl"] is not None or m["postd"] is not None
+    inf, ninf = float("inf"), float("-inf")
+    if pre is None and not post and m["dev"]:
+        pre_key = (ninf, 0)             # PEP 440: a dev build of a release with no pre or post part precedes its pre-releases
+    elif pre is None:
+        pre_key = (inf, 0)
+    else:
+        pre_key = (_PRE_RANK[pre], int(m["pren"] or 0))
+    post_key = int(m["postn"] or m["postd"] or 0) if post else ninf
+    dev_key = int(m["devn"] or 0) if m["dev"] else inf
+    return (tuple(nums), pre_key, post_key, dev_key)
+
+
+def translate_renamed_values(settings: dict, renames, run_release: str | None, modelled_release: str | None) -> dict:
+    """The settings with each value the modelled release removed (the same implementation under a new name) replaced by its
+    successor, the run's setting carrying the sentence that says so (Setting.translated, which decide() names on the point as
+    resolved_differs). A rename row applies only where the modelled release has removed the old value, and not to a run whose own
+    release is that release or later: such a run states a value its release would have refused, so it is passed on unchanged and
+    the simulator refuses it. A run whose build names no release (a nightly or custom image) did serve with the old value, and a
+    release that removed it could not have, so it is an earlier one."""
+    out = dict(settings)
+    modelled, run = _release_numbers(modelled_release), _release_numbers(run_release)
+    for r in renames:
+        removed = _release_numbers(r["removed_in"])
+        if modelled is None or modelled < removed or (run is not None and run >= removed):
+            continue
+        for path in r["fields"]:
+            st = settings.get(path)
+            if st is None or st.conflict is not None or st.value != r["from"]:
+                continue
+            out[path] = replace(st, value=r["to"], translated=(
+                f"{path} {r['from']} -> {r['to']} (renamed in SGLang {r['renamed_in']}, removed in {r['removed_in']}; "
+                f"the same backend): {r['why']}"))
+    return out
 
 
 _TOKEN = re.compile(r"[A-Za-z0-9_.+:/\-]+")
@@ -786,6 +867,8 @@ def decide(settings: dict[str, Setting], field_list, part: str | None = None, fa
     nm = names or VLLM_NAMES
     ROLES, POOL_ROLE, DERIVED, FRONTEND_ENV, location = nm.roles, nm.pool_role, nm.derived, nm.frontend_env, nm.location
     settings, translated = translate_removed(settings, field_list, nm.translations)
+    if nm.value_renames:
+        settings = translate_renamed_values(settings, nm.value_renames, nm.run_release, nm.modelled_release)
     d = Decided(settings=settings)
     d.substitutions.extend(translated)
     for path, st in sorted(settings.items()):

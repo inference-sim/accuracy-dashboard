@@ -59,8 +59,10 @@ python3 orchestrator/test_build_summary_v2.py
 t="$(mktemp -d)"
 python3 orchestrator/build_summary_v2.py --contract orchestrator/ingest/testdata/contract/run-a --out "$t/v3a.json"
 python3 orchestrator/build_summary_v2.py --contract orchestrator/ingest/testdata/contract/run-b --out "$t/v3b.json" --generated-at 2026-10-22T00:00:00Z
-cmp "$t/v3a.json" web/testdata/render-fixture.v3.summary.json
-cmp "$t/v3b.json" web/testdata/render-fixture.v3b.summary.json
+python3 orchestrator/ingest/interned.py expand "$t/v3a.json" "$t/v3a.full.json"
+python3 orchestrator/ingest/interned.py expand "$t/v3b.json" "$t/v3b.full.json"
+cmp "$t/v3a.full.json" web/testdata/render-fixture.v3.summary.json
+cmp "$t/v3b.full.json" web/testdata/render-fixture.v3b.summary.json
 python3 orchestrator/validate_summary_v2.py web/testdata/render-fixture.v3.summary.json web/testdata/render-fixture.v3b.summary.json
 python3 orchestrator/validate_summary_v2.py web/testdata/render-fixture.v2.summary.json web/testdata/render-fixture.v2b.summary.json
 """),
@@ -105,13 +107,13 @@ python3 orchestrator/ingest/contract.py orchestrator/ingest/testdata/contract/ru
                "orchestrator/ingest/test_result.py", "orchestrator/ingest/test_grade.py",
                "orchestrator/ingest/test_assess.py", "orchestrator/ingest/test_engines.py",
                "orchestrator/ingest/test_fields.py", "orchestrator/ingest/test_headline.py",
-               "orchestrator/ingest/test_backlog.py", "orchestrator/ingest/test_coverage.py",
+               "orchestrator/ingest/test_backlog.py", "orchestrator/ingest/test_coverage.py", "orchestrator/ingest/test_display_names.py",
                "orchestrator/ingest/test_stack.py", "orchestrator/ingest/test_server_log.py",
                "orchestrator/ingest/test_gen_grade_doc.py", "orchestrator/ingest/test_drafter.py",
                "orchestrator/ingest/test_recipe_checkpoints.py", "orchestrator/ingest/test_locations.py",
                "orchestrator/ingest/test_value_refusal.py", "orchestrator/ingest/test_named_scenario_refusals.py", "orchestrator/ingest/test_g1.py",
                "orchestrator/ingest/test_pd.py", "orchestrator/ingest/test_thinking_rule.py",
-               "orchestrator/ingest/test_sglang_scoring.py", "orchestrator/ingest/test_approximates.py", "orchestrator/ingest/test_release_translation.py", "orchestrator/ingest/test_supplemental.py", "orchestrator/ingest/test_supplemental_tools.py",
+               "orchestrator/ingest/test_sglang_scoring.py", "orchestrator/ingest/test_sglang_value_renames.py", "orchestrator/ingest/test_approximates.py", "orchestrator/ingest/test_release_translation.py", "orchestrator/ingest/test_supplemental.py", "orchestrator/ingest/test_supplemental_tools.py", "orchestrator/supplemental/test_reconstruct_dump.py",
                "orchestrator/baseline/test_compare.py", "orchestrator/baseline/test_split.py",
                "orchestrator/baseline/test_residuals.py", "orchestrator/baseline/test_docs.py",
                "orchestrator/baseline/test_contracts_current.py", "orchestrator/baseline/test_contract_currency.py",
@@ -142,7 +144,8 @@ python3 orchestrator/ingest/contract.py orchestrator/ingest/testdata/contract/ru
         pytest("BLIS is read only through the inference-sim commands: the lint's own tests", "orchestrator/test_lint_blis_boundary.py"),
         pytest("An edit of a pull request's title or body starts no CI run", "orchestrator/test_ci_edit.py"),
         pytest("A night with more than 5 percent faulted points is not published", "orchestrator/nightly/test_night_health.py"),
-        pytest("No committed file is near GitHub's 100 MB limit; the summary is written compact", "orchestrator/nightly/test_file_size.py"),
+        pytest("No committed file is near GitHub's 100 MB limit; the summary is written compact", "orchestrator/nightly/test_file_size.py",
+               "orchestrator/ingest/test_interned.py"),
         pytest("A night's notes are warnings and never stop a publish", "orchestrator/nightly/test_night_notes.py"),
         pytest("A night publishes the Sources tab data (funnel-2) when its contract is the whole summary, and none otherwise", "orchestrator/nightly/test_funnel_night.py"),
         pytest("The night scores every configiq anchor unit with no split withheld", "orchestrator/nightly/test_configiq_night.py"),

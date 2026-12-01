@@ -20,6 +20,7 @@ from build_summary import EXPECTED_HEADER  # noqa: E402
 INGEST_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(INGEST_DIR))
 import grade as gr  # noqa: E402
+import interned  # noqa: E402
 
 # The dashboard defines no schema for a point's fidelity record: the per-point record is the substrate's PointRecord (SUB-19), which
 # the harness writes as pointrecords.jsonl and `blis schema validate point-record` validates (point_record_problems). What the
@@ -74,7 +75,11 @@ def canonical_dumps(value) -> str:
 def published_dumps(value) -> str:
     """The one JSON text every published summary file is written as (build_summary_v2.dumps and the night's _write_summary):
     compact, key order kept, UTF-8 kept, one trailing newline. Each scored point carries its whole fidelity record (about 33 KB),
-    so indented, a night of 1011 scored points was 105 MB and GitHub refuses a file over 100 MB; compact it is 51 MB."""
+    so indented, a night of 1011 scored points was 105 MB and GitHub refuses a file over 100 MB; compact it is 51 MB. A summary
+    (a document with a `matrix`) is written with its repeated fidelity blocks interned (interned.py): the same night of 4,799 scored
+    points is 47 MB, not 143. Read a published summary back with interned.load / interned.loads."""
+    if isinstance(value, dict) and "matrix" in value:
+        value = interned.intern(value)
     return json.dumps(value, separators=(",", ":"), sort_keys=False, ensure_ascii=False) + "\n"
 
 

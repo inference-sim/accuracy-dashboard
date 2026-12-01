@@ -45,6 +45,7 @@ import dump_lane as dl  # noqa: E402
 import supplemental as sup  # noqa: E402
 import engines  # noqa: E402
 import fields as fl  # noqa: E402
+import interned  # noqa: E402
 import ledger as ldg  # noqa: E402
 import pull as pl  # noqa: E402
 import resolve_agentic_corpus as rac  # noqa: E402
@@ -450,6 +451,11 @@ def cmd_score(a) -> int:
     manifest = json.loads(manifest_text)
     # The database-dump extract is cut against one vLLM release and resolves no build; the night names its own.
     dx.anchor_to_ref(manifest, sk.vllm_ref(stack))
+    if getattr(a, "resolve_builds", False):
+        # Network and a GitHub token: the night resolves each dump point's build from the run's own records (dx.resolve_builds).
+        resolver = build.Resolver(registry=clients.DockerHubRegistry(), github=clients.GitHubREST(clients.require_github_token()),
+                                  ref=sk.vllm_ref(stack))
+        _log(f"score: {dx.resolve_builds(manifest, pull_dir, resolver)} dump builds resolved to a commit")
     supplemental_class = None
     if getattr(a, "supplemental", None):
         # A run of the reconstructed class alone, beside the regular run and never inside it: the points are the supplemental
@@ -611,7 +617,8 @@ def run_harness(cmd: list[str]) -> int:
 
 def harness_command(*, sim: str, units, pull, out, catalog, registry, corpus_dir, fields,
                     catalog_release: str, registry_release: str, max_rss_mb: int = 0, workers: int = 0,
-                    engine_reports=(), engine_checkout=None) -> list[str]:
+                    engine_reports=(), engine_checkout=None, sglang_fields=None, sglang_declarations=None,
+                    resolve_builds=False) -> list[str]:
     """The harness/run.sh command that scores a night (design §11.7). The harness is the script in
     this checkout, so the commit every figure records is this checkout's HEAD, which run.sh reads."""
     cmd = ["bash", str(HARNESS_RUN), "--sim", sim, "--units", str(Path(units).resolve()),
@@ -627,6 +634,14 @@ def harness_command(*, sim: str, units, pull, out, catalog, registry, corpus_dir
         cmd += ["--engine-report", str(Path(r).resolve())]
     if engine_checkout:
         cmd += ["--engine-checkout", str(Path(engine_checkout).resolve())]
+    # SGLang's field list is passed on only when the night has one (score --sglang-fields): without it SGLang points
+    # stay G5 field_unclassified, so a night is never scored by a list it was not given.
+    if sglang_fields:
+        cmd += ["--sglang-fields", str(Path(sglang_fields).resolve())]
+        if sglang_declarations:
+            cmd += ["--sglang-declarations", str(Path(sglang_declarations).resolve())]
+    if resolve_builds:
+        cmd += ["--resolve-builds"]
     return cmd
 
 
@@ -699,7 +714,7 @@ def cmd_nightly(a) -> int:
         missing.clear()
         missing.update({u: pl.ROW_DIFFERS if u in changed else pl.NOT_IN_FEED for u in anchors - listed})
         window_ids = set(anchors)
-        prior = json.loads(latest_path.read_text()) if latest_path.is_file() else None
+        prior = interned.load(latest_path) if latest_path.is_file() else None
         whole = (blis_changed or not last_ids or not mergeable(prior, bsv2.SCHEMA_VERSION)
                  or not same_harness(prior, harness_now))
         to_fetch = window_ids if whole else (window_ids - set(last_ids))
@@ -711,7 +726,9 @@ def cmd_nightly(a) -> int:
         rc = cmd_pull(types.SimpleNamespace(out=str(work), today=today_.isoformat(),
                                             window_days=a.window_days, cache=a.cache, store=getattr(a, "store", None), prior=None,
                                             only=sorted(to_fetch & listed), download_workers=a.download_workers,
-                                            ledger=a.ledger))
+                                            ledger=a.ledger,
+                                            # SGLang's artifacts are fetched when the score step has its field list
+                                            score_sglang=bool(getattr(a, "sglang_fields", None))))
         if rc != 0:
             raise RuntimeError(f"pull failed (rc={rc}); the run stops rather than publish a partial pull")
         pl.add_unpulled(work, {u: r for u, r in missing.items() if u in to_fetch}, lg)
@@ -738,7 +755,8 @@ def cmd_nightly(a) -> int:
                 sim=a.blis_tag, units=units_file, pull=a.dump_extract, out=out, catalog=a.catalog, registry=a.registry,
                 corpus_dir=a.corpus_dir, fields=a.fields, catalog_release=release, registry_release=release,
                 max_rss_mb=a.max_rss_mb, workers=a.dump_workers, engine_reports=getattr(a, "engine_report", None),
-                engine_checkout=getattr(a, "engine_checkout", None)))
+                engine_checkout=getattr(a, "engine_checkout", None), sglang_fields=getattr(a, "sglang_fields", None),
+                sglang_declarations=getattr(a, "sglang_declarations", None), resolve_builds=True))
         try:
             lane_dir, lane, lane_scored, dump_units = dl.night_lane(
                 extract=Path(a.dump_extract), state=Path(a.dump_state), anchors=anchors, force=a.dump_force,
@@ -765,12 +783,13 @@ def cmd_nightly(a) -> int:
             catalog=a.catalog, registry=a.registry, corpus_dir=a.corpus_dir, fields=a.fields,
             catalog_release=release, registry_release=release,
             max_rss_mb=a.max_rss_mb, engine_reports=getattr(a, "engine_report", None),
-            engine_checkout=getattr(a, "engine_checkout", None)))
+            engine_checkout=getattr(a, "engine_checkout", None), sglang_fields=getattr(a, "sglang_fields", None),
+            sglang_declarations=getattr(a, "sglang_declarations", None)))
         if rc != 0:
             raise RuntimeError(f"score failed (rc={rc})")
         prov = json.loads((contract_dir / contract.PROVENANCE_JSON).read_text())
         gen_at = prov["pulled_at"]
-        prior = json.loads(latest_path.read_text()) if latest_path.is_file() else None
+        prior = interned.load(latest_path) if latest_path.is_file() else None
         # IX-only night: merge the delta contract into last night's published summary (summary.json
         # IS the store). A BLIS release (or the seed) rebuilds the whole window from the contract.
         # A prior that is not mergeable was never merged into: pull_fn fetched the whole window.
@@ -797,6 +816,9 @@ def cmd_nightly(a) -> int:
     except dl.LaneError as e:
         _log(f"FATAL: {e}; nothing is published and the headline stays at the last good night")
         return 2
+    finally:
+        if getattr(a, "dump_state", None):
+            dl.pack(Path(a.dump_state))      # the result's two large files are kept gzipped (dump_lane.PACKED)
     _log(f"nightly: {res.action} -- {res.decision.reason}")
     if res.snapshot_id:
         _log(f"nightly: froze snapshot {res.snapshot_id}")
@@ -870,6 +892,8 @@ def main(argv=None) -> int:
     s.add_argument("--engine-report", action="append", metavar="FILE",
                    help="an upgrade report (JSON) for a pair of engine commits: the ported changes that grade a run on one of them "
                         "against the simulator's commit (G3 or G4). Repeatable; a pair no report names is G4")
+    s.add_argument("--resolve-builds", action="store_true", help="resolve the database-dump points' builds to upstream commits from "
+                   "their own records (network and a GitHub token); without it they stay commit_unresolvable")
     s.add_argument("--engine-checkout", metavar="DIR",
                    help="a git checkout of the engine's source holding the commits: each point's commit distance is recorded from it")
     s.add_argument("--router-table", help="a directory of router table entries to read in place of <catalog>/routers: for an "
@@ -950,6 +974,9 @@ def main(argv=None) -> int:
     n.add_argument("--agentic-workers", type=int, default=0, help="agentic scoring parallelism (default 1, corpus-heavy)")
     n.add_argument("--download-workers", type=int, default=0, help="parallel artifact-download workers (default: min(2*cores, 8))")
     n.add_argument("--max-rss-mb", type=int, default=0, help="per-replay RSS ceiling MB (0=none); over-limit agentic -> not_scored:insufficient_memory")
+    n.add_argument("--sglang-fields", help="the SGLang engine's fields.json (see score --sglang-fields): the night then fetches and "
+                   "scores SGLang points; without it they stay G5 field_unclassified")
+    n.add_argument("--sglang-declarations", help="see score --sglang-declarations")
     n.add_argument("--dump-extract", metavar="DIR", help="the anchor extract of the database dump (dump_extract.py): its units are "
                    "scored in the dump lane and left out of the API lane; omitted, there is no dump lane")
     n.add_argument("--dump-state", metavar="DIR", help="where the last dump result is kept (required with --dump-extract)")

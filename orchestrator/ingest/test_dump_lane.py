@@ -295,3 +295,40 @@ def test_the_harness_command_carries_a_worker_count_only_when_one_is_given():
     assert "--workers" not in cli.harness_command(**base)
     cmd = cli.harness_command(**base, workers=2)
     assert cmd[cmd.index("--workers") + 1] == "2"
+
+
+def test_the_harness_command_carries_the_sglang_field_list_only_when_the_night_has_one():
+    import cli
+    base = dict(sim="v0.16.0", units="u", pull="p", out="o", catalog="c", registry="r", corpus_dir="k", fields="f",
+                catalog_release="v0.3.0", registry_release="v0.2.0")
+    assert "--sglang-fields" not in cli.harness_command(**base)
+    cmd = cli.harness_command(**base, sglang_fields="sg.json", sglang_declarations="decl.json")
+    assert cmd[cmd.index("--sglang-fields") + 1] == str(Path("sg.json").resolve())
+    assert cmd[cmd.index("--sglang-declarations") + 1] == str(Path("decl.json").resolve())
+    assert "--sglang-declarations" not in cli.harness_command(**base, sglang_fields="sg.json")
+
+
+def test_only_the_dump_lane_resolves_builds_from_the_runs_own_records():
+    import cli
+    base = dict(sim="v0.16.0", units="u", pull="p", out="o", catalog="c", registry="r", corpus_dir="k", fields="f",
+                catalog_release="v0.3.0", registry_release="v0.2.0")
+    assert "--resolve-builds" not in cli.harness_command(**base)
+    assert "--resolve-builds" in cli.harness_command(**base, resolve_builds=True)
+
+
+def test_the_two_large_files_of_a_kept_result_are_stored_gzipped_and_read_back_plain(tmp_path):
+    for name in dl.PACKED:
+        (tmp_path / name).write_text('{"point_id":"a"}\n' * 1000)
+    (tmp_path / "facets.json").write_text("{}\n")
+    dl.pack(tmp_path)
+    assert not any((tmp_path / n).exists() for n in dl.PACKED)
+    assert all((tmp_path / (n + ".gz")).stat().st_size < 1000 for n in dl.PACKED)       # 17 KB of lines
+    assert (tmp_path / "facets.json").is_file()                                          # the other files stay as they are
+    first = {n: (tmp_path / (n + ".gz")).read_bytes() for n in dl.PACKED}
+    dl.unpack(tmp_path)
+    assert all((tmp_path / n).read_text() == '{"point_id":"a"}\n' * 1000 for n in dl.PACKED)
+    dl.pack(tmp_path)                                                                     # an unchanged result is the same bytes
+    assert {n: (tmp_path / (n + ".gz")).read_bytes() for n in dl.PACKED} == first
+    dl.unpack(tmp_path)
+    dl.unpack(tmp_path)                                                                   # unpacking twice changes nothing
+    assert all((tmp_path / n).is_file() for n in dl.PACKED)

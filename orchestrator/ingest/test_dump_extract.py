@@ -8,6 +8,7 @@ import json
 import shutil
 import subprocess
 import sys
+import types
 import threading
 from pathlib import Path
 
@@ -394,3 +395,242 @@ def test_a_night_names_its_own_engine_ref_on_the_extracts_unresolved_builds():
     api_manifest = {"vllm_ref": "v0.32.0", "source": "SemiAnalysis InferenceX API", "points": []}
     dx.anchor_to_ref(api_manifest, ref)
     assert api_manifest["vllm_ref"] == "v0.32.0"
+
+
+# ---------------------------------------------------------------- the probe (plan row 12): units placed by the dump's own records
+class FakeUnit:
+    def __init__(self, *records):
+        self._r = list(records)
+
+    def records(self):
+        return self._r
+
+
+class FakeLedger:
+    revision = "test"
+
+    def __init__(self, units):
+        self.units = units
+
+
+BR_COLS = ["id", "workflow_run_id", "date", "server_log_id", "metrics", "config_id", "benchmark_type", "isl", "osl", "conc", "image",
+           "offload_mode", "recipe_fingerprint"]
+CFG_COLS = ["id", "framework", "hardware", "model", "precision", "spec_method", "disagg", "decode_tp", "decode_ep",
+            "decode_dp_attention", "num_decode_gpu", "is_multinode"]
+
+
+def probe_archive(*, bulk=0):
+    br = ["1\t10\t2026-01-01\t7\t{}\tc1\tsingle_turn\t1024\t1024\t4\timg\toff\t\\N",        # vLLM, log kept
+          "2\t10\t2026-01-02\t\\N\t{}\tc1\tsingle_turn\t1024\t1024\t4\timg\toff\t\\N",      # vLLM, the dump holds no log
+          "3\t10\t2026-01-03\t8\t{}\tc2\tsingle_turn\t1024\t1024\t4\timg\toff\t\\N",        # SGLang on AMD
+          "4\t10\t2026-01-04\t9\t{}\tc3\tsingle_turn\t1024\t1024\t4\timg\toff\t\\N",        # TensorRT-LLM
+          "5\t10\t2026-01-05\t6\t{}\tc1\tagentic_traces\t1024\t1024\t4\timg\toff\t\\N",     # an agentic export
+          "6\t10\t2026-01-06\t5\t{}\tc4\tsingle_turn\t1024\t1024\t4\timg\toff\t\\N"]        # a Dynamo-fronted vLLM: an engine BLIS runs, outside the lane
+    cfg = ["c1\tvllm\th200\tm\tfp8\tnone\tf\t4\t1\tf\t4\tf", "c2\tsglang\tmi355x\tm\tfp8\tnone\tf\t4\t1\tf\t4\tf", "c3\ttrt\th200\tm\tfp8\tnone\tf\t4\t1\tf\t4\tf", "c4\tdynamo-vllm\th200\tm\tfp8\tnone\tf\t4\t1\tf\t4\tf"]
+    tables = [("benchmark_results", BR_COLS, br), ("configs", CFG_COLS, cfg)]
+    tables.append(("server_logs", ["id", "server_log"], ["7\tlog"] + [f"{100 + i}\t{'x' * 60}" for i in range(bulk)]))
+    return archive(tables)
+
+
+def test_the_probe_places_each_unit_by_whether_the_dump_holds_its_log_and_never_reads_past_configs():
+    units = {f"u{i}": FakeUnit(str(i)) for i in range(1, 7)}
+    units["api"] = FakeUnit("999")                              # a record above the dump's cutoff: the API's unit
+    sl = dx.Slice(FakeLedger(units), set(units))
+    sl.probe_only = True
+    sl.stream(dx.Archive(io.BytesIO(probe_archive())), Path("unused"))
+    got = {u: (s, d) for u, (s, d, _) in sl.unit_status.items()}
+    assert got == {"u1": ("recoverable", "dump_server_log"),
+                   "u2": ("not_recovered", "dump_server_log_absent"),
+                   "u3": ("excluded", "amd_or_tpu"),
+                   "u4": ("excluded", "engine_unsupported:trt"),
+                   "u5": ("not_recovered", "no_probe:agentic_traces"),
+                   "u6": ("not_recovered", "no_probe:framework_outside_lane:dynamo-vllm"),
+                   "api": ("not_probed", "not_in_dump")}
+    assert sl.logs == {} and sl.bytes_logs == 0                  # the server_logs table was not touched
+    doc = dx.probe_doc(sl.unit_status, ledger_revision="r", anchor_sha256="a" * 64, pin={"ref": "db-dump/x"}, checked_on="2026-11-29")
+    facts = sl.unit_status["u2"][2]
+    assert facts["workflow_run_id"] == "10" and facts["model"] == "m" and facts["precision"] == "fp8"   # what a script lookup needs
+    assert doc["anchor_units"] == 6 and doc["recoverable"] == {"dump_server_log": 1} and doc["not_probed"] == {"not_in_dump": 1}
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "baseline"))
+    import recoverable as rcv
+    assert rcv.check(doc) is doc                                 # one document format for both probes
+
+
+@pytest.mark.skipif(not HAVE_ZSTD, reason="zstd not installed")
+def test_a_probe_over_the_parts_stops_when_it_has_what_it_needs_and_holds_no_unread_part_against_it(tmp_path):
+    payload = probe_archive(bulk=4000)
+    parts = parts_of(payload, 4)
+    for n, b in parts:
+        (tmp_path / n).write_bytes(b)
+    # the last part is damaged: a full extraction would refuse the dump, a probe that stopped before it has no quarrel with it
+    last = tmp_path / parts[-1][0]
+    blob = bytearray(last.read_bytes())
+    blob[-1] ^= 1
+    last.write_bytes(bytes(blob))
+    units = {"u1": FakeUnit("1"), "u2": FakeUnit("2")}
+    sl = dx.Slice(FakeLedger(units), set(units))
+    sl.probe_only = True
+    ps = dx.PartStream(pin_of(parts), tmp_path)
+    try:
+        sl.stream(dx.Archive(ps.out), tmp_path / "logs")
+    finally:
+        ps.abort()
+    assert {u: v[1] for u, v in sl.unit_status.items()} == {"u1": "dump_server_log", "u2": "dump_server_log_absent"}
+
+
+def test_a_probe_is_placed_again_only_when_the_dump_the_ledger_or_the_anchor_list_changed(tmp_path):
+    pin = {"ref": "db-dump/x"}
+    d = tmp_path / "p"
+    d.mkdir()
+    assert not dx.probe_is_current(d, pin, "r1", "a" * 64)                      # nothing yet
+    doc = dx.probe_doc({"u": ("recoverable", "dump_server_log", {})}, ledger_revision="r1", anchor_sha256="a" * 64, pin=pin,
+                       checked_on="2026-11-29")
+    (d / dx.PROBE_JSON).write_text(json.dumps(doc))
+    assert not dx.probe_is_current(d, pin, "r1", "a" * 64)                      # the per-unit file is missing
+    (d / dx.PROBE_UNITS).write_text("{}\n")
+    assert dx.probe_is_current(d, pin, "r1", "a" * 64)
+    assert not dx.probe_is_current(d, pin, "r2", "a" * 64)
+    assert not dx.probe_is_current(d, pin, "r1", "b" * 64)
+    assert not dx.probe_is_current(d, {"ref": "db-dump/y"}, "r1", "a" * 64)
+
+
+# ---------------------------------------------------------------- resolving the extract's builds from the run's own records
+class StubResolver:
+    """Answers as build.Resolver does: a commit for an image whose records name one, commit_unresolvable for one that does not."""
+    def __init__(self):
+        self.seen = []
+
+    def resolve(self, image, server_log=None):
+        self.seen.append((image, server_log))
+        b = dx.build.Build(image=image, ref="r")
+        if "v0.21.0" in image or "BANNER" in (server_log or ""):
+            b.commit, b.source, b.distance = "c" * 40, "release_tag" if "v0.21.0" in image else "server_log_banner", -5
+        else:
+            b.why = dx.build.COMMIT_UNRESOLVABLE
+        return b
+
+
+def _dump_point(tmp_path, pid, image, framework="vllm", log=None, source=None, why="commit_unresolvable"):
+    import gzip
+    d = tmp_path / "points" / pid
+    d.mkdir(parents=True)
+    files = {}
+    if log is not None:
+        (d / "server_log.gz").write_bytes(gzip.compress(log.encode(), mtime=0))
+        files["server_log"] = {"path": "server_log.gz", "sha256": "0" * 64}
+    return {"point_id": pid, "source": source or dx.SOURCE_LABEL, "row": {"framework": framework}, "files": files,
+            "build": {"image": image, "commit": None, "source": None, "ref": "r", "distance": None, "match": "estimated", "why": why}}
+
+
+def test_the_dumps_builds_are_resolved_from_their_own_records_and_the_rest_stay_unresolved(tmp_path):
+    pts = [_dump_point(tmp_path, "a", "vllm/vllm-openai:v0.21.0"),                         # a release tag
+           _dump_point(tmp_path, "b", "vllm/vllm-openai:nightly-x", log="the BANNER names it"),   # the log's banner
+           _dump_point(tmp_path, "c", "vllm/vllm-openai:minimax-m3"),                      # no record names a commit
+           _dump_point(tmp_path, "d", "lmsysorg/sglang:v0.5.12", framework="sglang"),      # not vLLM's resolver
+           _dump_point(tmp_path, "e", "vllm/vllm-openai:v0.21.0", source="api")]           # the API lane resolved its own
+    manifest = {"points": pts}
+    r = StubResolver()
+    assert dx.resolve_builds(manifest, tmp_path, r) == 2
+    got = {p["point_id"]: p["build"] for p in pts}
+    assert got["a"]["commit"] == "c" * 40 and got["a"]["match"] == "exact"
+    assert got["b"]["source"] == "server_log_banner" and "BANNER" in r.seen[1][1]
+    assert got["c"]["why"] == "commit_unresolvable" and got["c"]["commit"] is None
+    assert got["d"]["why"] == "commit_unresolvable" and got["e"]["why"] == "commit_unresolvable"
+    assert [s[0] for s in r.seen] == ["vllm/vllm-openai:v0.21.0", "vllm/vllm-openai:nightly-x", "vllm/vllm-openai:minimax-m3"]
+
+
+# ---------------------------------------------------------------- units whose server log the dump lacks: a reconstructed launch
+def recon_archive():
+    br = ["1\t10\t2026-01-01\t7\t{}\tc1\tsingle_turn\t1024\t1024\t4\timg\toff\t\\N",       # gpt-oss, log kept
+          "2\t10\t2025-11-02\t\\N\t{}\tc1\tsingle_turn\t1024\t1024\t4\timg\toff\t\\N",     # gpt-oss, no log: reconstructible
+          "3\t10\t2025-11-03\t\\N\t{}\tc2\tsingle_turn\t1024\t1024\t4\timg\toff\t\\N",     # a model no script is read for
+          "4\t10\t2025-11-04\t\\N\t{}\tc3\tsingle_turn\t1024\t1024\t4\timg\toff\t\\N",     # speculative decoding
+          "5\t10\t2025-11-05\t\\N\t{}\tc4\tsingle_turn\t1024\t1024\t4\timg\toff\t\\N"]     # an AMD chip
+    cfg = ["c1\tvllm\th200\tgptoss120b\tfp4\tnone\tf\t4\t1\tf\t4\tf", "c2\tvllm\th200\tkimik3\tfp4\tnone\tf\t4\t1\tf\t4\tf",
+           "c3\tvllm\th200\tgptoss120b\tfp4\tmtp\tf\t4\t1\tf\t4\tf", "c4\tvllm\tmi355x\tgptoss120b\tfp4\tnone\tf\t4\t1\tf\t4\tf"]
+    return archive([("benchmark_results", BR_COLS, br), ("configs", CFG_COLS, cfg),
+                    ("server_logs", ["id", "server_log"], ["7\tlog"])])
+
+
+def test_with_reconstruction_on_only_the_single_node_vllm_units_of_a_scripted_model_without_a_log_are_taken():
+    units = {f"u{i}": FakeUnit(str(i)) for i in range(1, 6)}
+    for reconstruct, want in ((False, {}), (True, {"u2": "2"})):
+        sl = dx.Slice(FakeLedger(units), set(units))
+        sl.probe_only, sl.reconstruct = True, reconstruct
+        sl.stream(dx.Archive(io.BytesIO(recon_archive())), Path("unused"))
+        assert sl.recon == want and set(sl.selected) == {"u1"}
+        assert sl.unit_status["u2"][1] == "dump_server_log_absent"      # the probe's account of the unit is not changed by taking it
+
+
+def test_a_reconstructed_unit_is_a_point_with_the_launch_of_its_scripts_commit_and_a_failed_one_is_a_point_without_a_log(
+        tmp_path, monkeypatch):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "supplemental"))
+    import reconstruct_dump as rd
+    sha = "a" * 40
+    kept = {"config_id": "c1", "workflow_run_id": "10"}
+    sl = types.SimpleNamespace(full={"2": kept}, configs={"c1": {"framework": "vllm", "model": "gptoss120b", "hardware": "h200", "precision": "fp4",
+                                                                   "decode_tp": "4"}},
+                               runs={"10": {"head_sha": sha}})
+    pt = types.SimpleNamespace(point_id="u2", row={"date": "2025-11-02", "isl": 1024, "osl": 1024, "conc": 4}, records=["2"],
+                               measurements=[{"record": "2"}], unit=types.SimpleNamespace(identity={"model": "gptoss120b"}))
+    git = types.SimpleNamespace(ensure=lambda s: s == sha)
+    seen = []
+
+    def fake(unit, commit=None):
+        seen.append(commit)
+        base = {"unit_id": "u2", "commit": commit or "b" * 40, "commit_source": "run_head_sha" if commit else "measured_day",
+                "model": "gptoss120b", "hardware": "h200", "precision": "fp4", "image": "vllm/vllm-openai:v0.11.0"}
+        if unit["unit_id"] == "bad":
+            return {**base, "status": "vllm_never_started"}
+        return {**base, "status": "ok", "script": "benchmarks/gptoss_fp4_h200_slurm.sh", "env": {"PYTHONNOUSERSITE": "1"},
+                "args": {"model": "openai/gpt-oss-120b", "tensor_parallel_size": 4, "max_model_len": 2248}}
+    monkeypatch.setattr(rd, "reconstruct_unit", fake)
+    e = dx.reconstructed_point(pt, sl, git, tmp_path)
+    assert seen == [sha] and e["client_commit"] == sha and e["reasons"] == [] and e["files"] == {}
+    supp = e["supplemental_recipe"]
+    assert supp["release"] == "0.11.0" and supp["commit"] == sha[:0] + "a" * 40 and "benchmarks/gptoss_fp4_h200_slurm.sh" in supp["text"]
+    assert supp["launch"]["roles"]["aggregated"]["args"]["tensor-parallel-size"] == 4
+    assert "not validated" not in supp["text"] and "validated against" in supp["text"]
+    pt.point_id = "bad"
+    pt.unit.identity = {"model": "gptoss120b"}
+    sl.runs = {}                                                       # no recorded commit: the unit's day stands in, and a failure is a plain point
+    e = dx.reconstructed_point(pt, sl, git, tmp_path)
+    assert e["reasons"] == ["server_log_missing"] and "supplemental_recipe" not in e and seen[-1] is None
+
+
+def test_an_sglang_unit_without_a_log_is_taken_and_its_script_command_is_frozen_as_the_launch_command(tmp_path, monkeypatch):
+    import gzip
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "supplemental"))
+    import reconstruct_dump as rd
+    cfg_sg = {"framework": "sglang", "model": "dsr1", "hardware": "b200", "disagg": "f", "is_multinode": "f", "spec_method": "none"}
+    kept = {"benchmark_type": "single_turn"}
+    assert dx.reconstructible(cfg_sg, kept) and not dx.reconstructible({**cfg_sg, "model": "glm5"}, kept)
+    assert not dx.reconstructible({**cfg_sg, "hardware": "mi355x"}, kept) and not dx.reconstructible({**cfg_sg, "spec_method": "mtp"}, kept)
+    seen = {}
+
+    def fake(unit, commit=None):
+        seen.update(unit=unit, commit=commit)
+        return {"status": "ok", "commit": "c" * 40, "commit_source": "run_head_sha", "script": "benchmarks/dsr1_fp8_b200_docker.sh",
+                "image": "lmsysorg/sglang:v0.5.5-cu129-amd64", "env": {"MAX_MODEL_LEN": 2248}, "command": "python3 -m sglang.launch_server --tp 8"}
+    monkeypatch.setattr(rd, "reconstruct_sglang_unit", fake)
+    pt = types.SimpleNamespace(point_id="u9", row={}, records=["9"], measurements=[], unit=types.SimpleNamespace(identity={}))
+    unit = {"unit_id": "u9", "model": "dsr1", "hardware": "b200", "precision": "fp8", "measured_date": "2025-11-02", "isl": 1024, "osl": 1024,
+            "conc": 4, "decode_tp": "8"}
+    e = dx.reconstructed_sglang_point(pt, {**cfg_sg, "decode_ep": "1", "decode_dp_attention": "f"}, unit, "c" * 40, tmp_path)
+    assert seen["unit"]["decode_ep"] == "1" and e["reasons"] == [] and e["launch_command"]["from"] == "reconstructed"
+    f = e["files"]["launch_command"]
+    assert gzip.decompress((tmp_path / "points" / "u9" / f["path"]).read_bytes()) == b"python3 -m sglang.launch_server --tp 8"
+    assert "not validated" in e["launch_command"]["text"] and "run_head_sha" in e["launch_command"]["text"]
+    monkeypatch.setattr(rd, "reconstruct_sglang_unit", lambda u, c=None: {"status": "sglang_never_started"})
+    e = dx.reconstructed_sglang_point(pt, {**cfg_sg, "decode_ep": "1", "decode_dp_attention": "f"}, unit, None, tmp_path)
+    assert e["reasons"] == ["server_log_missing"] and e["files"] == {}
+
+
+def test_a_log_that_prints_the_launchers_staging_directory_of_the_repository_the_script_names_is_the_same_value():
+    # b200 runners pass /lustre/fsw/models/dsr1-0528-nvfp4-v2 where the script says nvidia/DeepSeek-R1-0528-FP4-V2 (launch_b200-dgxc.sh)
+    assert dx.same_value("model_path", "nvidia/DeepSeek-R1-0528-FP4-V2", "/lustre/fsw/models/dsr1-0528-nvfp4-v2")
+    assert dx.same_value("model_path", "deepseek-ai/DeepSeek-R1-0528", "/lustre/fsw/models/dsr1-0528-fp8/")
+    # another quantisation, another model, a directory the launcher does not name, or another flag is a difference
+    assert not dx.same_value("model_path", "deepseek-ai/DeepSeek-R1-0528", "/lustre/fsw/models/dsr1-0528-nvfp4-v2")
+    assert not dx.same_value("model_path", "nvidia/DeepSeek-R1-0528-FP4-V2", "/lustre/fsw/models/some-other-dir")
+    assert not dx.same_value("tp_size", 8, 4) and dx.same_value("tp_size", 8, 8)

@@ -4,12 +4,25 @@ The dashboard counts four classes of points apart. No class is added into anothe
 
 | Class | What it is | Grades | Where its numbers come from |
 |---|---|---|---|
-| InferenceX, regular recipes | Every InferenceX point whose launch the run recorded, vLLM and SGLang. | G1 to G4, or G5 with a named reason | `data/latest/summary.json`, the nightly's own run. The headline is this class. |
+| InferenceX, regular recipes | Every InferenceX point whose launch the run recorded, vLLM and SGLang, and the dump lane's units whose launch was rebuilt from the benchmark script (see [Two kinds of reconstruction](#two-kinds-of-reconstruction)). | G1 to G4, or G5 with a named reason | `data/latest/summary.json`, the nightly's own run. The headline is this class. |
 | InferenceX, SGLang (final census) | The SGLang points the final census scored (train and validation only), until the nightly's own summary scores SGLang points. | G1 to G4, or G5 with a named reason | `data/supplemental/classes/sglang.json` |
-| InferenceX, reconstructed recipe | Llama-3.3-70B InferenceX points whose launch the run did not record; the recipe was reconstructed from the model's published configuration. | G4 at best, with the substitutions that say so | `data/supplemental/classes/inferencex-reconstructed.json` |
+| InferenceX, reconstructed recipe | Llama-3.3-70B InferenceX points whose launch the run did not record; the recipe was reconstructed and the points are scored as a run of their own, never into the headline. | G4 at best, with the substitutions that say so | `data/supplemental/classes/inferencex-reconstructed.json` |
 | Red Hat configiq | The configiq dataset, scored by simulation (see [configiq scored by simulation](../configiq/README.md)). | Provisional, capped at G3 | `data/supplemental/classes/configiq.json` |
 
 The summary builder refuses a contract that carries the reconstructed-recipe marker, so that class cannot reach the headline.
+
+## Two kinds of reconstruction
+
+A launch the run did not record can be rebuilt from the InferenceX benchmark script of its day. Two paths do this, and only one of them is a separate class.
+
+| | Reconstructed-recipe class | Database-dump reconstruction |
+|---|---|---|
+| Units | Matched Llama-3.3-70B units whose own workflow run and server log answer HTTP 404, rebuilt by `orchestrator/supplemental/reconstruct.py` and kept in `data/supplemental/matched-llama70b-2025-10-recipes.json`. | Single-node vLLM (gpt-oss-120b, Llama-3.3-70B) and SGLang (DeepSeek-R1) anchor units whose server log the dump lacks, rebuilt by `orchestrator/supplemental/reconstruct_dump.py` at the run's own `head_sha`; the dump extract takes them with `dump_extract.py --reconstruct`. |
+| Scored by | `cli.py score --supplemental ...`, a run of its own: `manifest["points"]` is replaced by those units and the contract's provenance gets `recipe_class`. | The night's dump lane, in the same run as every other point: `dump_extract.reconstructed_point` writes the unit into the pull manifest beside the units whose log the dump holds. |
+| Goes to | `data/supplemental/classes/inferencex-reconstructed.json`. `build_summary_v2.refuse_recipe_class` raises on the contract, so it cannot reach `summary.json`. | `summary.json`, the headline class. No `recipe_class` is set. |
+| Marked | The class's own card, tagged "reconstructed recipe, G4". | On each point, as a named substitution: the launch is read from the script and not the run's record (`reconstruct_dump.SUBSTITUTION` for vLLM, `SGLANG_SUBSTITUTION` for SGLang, which adds that the values SGLang resolved for fields the script leaves unset are not recorded). A unit whose launch cannot be rebuilt is a G5 `server_log_missing`. |
+
+The code that tells them apart: `cli.py` sets `supplemental_class` and `prov["recipe_class"]` only under `--supplemental` ("A run of the reconstructed class alone, beside the regular run and never inside it"), and `dump_extract.reconstructed_point` returns an ordinary manifest entry ("the manifest entry of a unit whose server log the dump lacks"). The dump path's reconstruction is checked against the units whose log the dump does hold: `dump_extract.py` runs `validate_reconstruction` and records, per model, how many were equal and which arguments differed.
 
 ## Where `classes.json` comes from
 

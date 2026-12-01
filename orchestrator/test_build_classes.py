@@ -150,6 +150,18 @@ def test_the_regular_card_says_its_sglang_points_are_not_the_sglang_cards(tmp_pa
     assert after["classes"][0]["counts"] == before["classes"][0]["counts"]  # the SGLang class changes none of the regular counts
 
 
+
+def test_the_regular_cards_sglang_note_says_scored_when_this_run_grades_sglang_points(tmp_path):
+    summary = _summary()
+    summary["coverage"]["by_engine"]["sglang"] = {"points": 40, "graded": 25, "grades": {"G4": 25, "G5": 15}}
+    (tmp_path / "summary.json").write_text(json.dumps(summary))
+    (tmp_path / "supp").mkdir()
+    (tmp_path / "supp" / "sglang.json").write_text(json.dumps({**derive(contract(tmp_path, [1.0] * 12)), "id": "sglang", "kind": "regular"}))
+    doc = bc.build(tmp_path / "summary.json", tmp_path / "supp", "t")
+    sglang = next(e for e in doc["classes"][0]["engines"] if e["engine"] == "sglang")
+    assert sglang["graded"] == 25
+    assert not sglang["note"].startswith("Not scored") and "counted apart" in sglang["note"]
+
 def _regular(points=100, graded=40):
     grades = {"G1": 0, "G2": 0, "G3": 0, "G4": graded, "G5": points - graded}
     return {"id": "inferencex", "label": "R", "kind": "regular", "interim": False, "note": "n",

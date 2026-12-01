@@ -873,7 +873,11 @@ def score_point(entry: dict, pull_dir: Path, work: Path, env: Env, *, simulate: 
     # from the benchmark scripts of its day (supplemental.py): that launch is read as the launch config, named on
     # the point as the substitution it is, and the point is graded as a run of another release (G4).
     supp = entry.get("supplemental_recipe") if log_b is None and agg is None and not sglang else None
-    if log_b is None and agg is None and supp is None:
+    # An SGLang unit whose server log the dump lacks, with the launch its benchmark script gives at the run's commit frozen as its
+    # launch command (dump_extract.reconstructed_sglang_point): scored from the command alone, named as the substitution it is.
+    sg_recon = (sglang and log_b is None and (entry.get("launch_command") or {}).get("from") == "reconstructed"
+                and "launch_command" in (entry.get("files") or {}))
+    if log_b is None and agg is None and supp is None and not sg_recon:
         # The pull may already have said why (the API answered 413 or 404): that reason stands alone.
         bare = [] if any(r.startswith("server_log_missing:api_") for r in o.reasons) else ["server_log_missing"]
         o.reasons = sorted(set(o.reasons + bare + asx.router_reason(row, fw.router)))
@@ -923,6 +927,21 @@ def score_point(entry: dict, pull_dir: Path, work: Path, env: Env, *, simulate: 
     if rm.get("router_name") and "frontend.router" not in readings["launch_config"].values:
         readings["api_row"] = st.Reading()
         readings["api_row"].add("frontend.router", f"{rm['router_name']}/{rm.get('router_version') or ''}".rstrip("/"))
+    if sg_recon:
+        # no printout to read: the resolved values of fields the script leaves unset are not recorded, and the point says so
+        problems = [p for p in problems if "server log has no" not in p]
+        # SGLang's printout states the three parallel sizes on every run; with none, a size the script does not pass is the
+        # field's declared default, which the point names with the recipe.
+        stood_in = []
+        for fname in ("tp_size", "pp_size", "dp_size"):
+            have = [v for rd_ in readings.values() for v in rd_.values.get(fname, [])]
+            default = kit.declarations["fields"].get(fname, {}).get("default")
+            if not have and default is not None:
+                readings["resolved_config"].add(fname, default)
+                stood_in.append(f"{fname}={default}")
+        text = entry["launch_command"]["text"] + (f"; parallel sizes the script does not pass are SGLang's declared defaults "
+                                                  f"({', '.join(stood_in)})" if stood_in else "")
+        recovery = [{"kind": "estimated", "subject": "engine.recipe", "detail": text}]
     if problems:
         o.reasons.append("conflict:server_log_unreadable")
     # The catalog part the row's hardware label names (support.catalog_part); the label itself
@@ -931,7 +950,7 @@ def score_point(entry: dict, pull_dir: Path, work: Path, env: Env, *, simulate: 
         or row["hardware"]
     if sglang:
         c = st.decide(st.merge(readings, {}, ss.make_requested(kit.declarations)), kit.field_list, part_name,
-                      _facts_of(env, part_name, st.recorded_node_size(launch)), names=ss.make_names(kit.declarations))
+                      _facts_of(env, part_name, st.recorded_node_size(launch)), names=_sglang_names(o, kit))
     else:
         defaults = st.defaults_for(o.banner, env.vllm_defaults, env.vllm_defaults_release)
         c = st.decide(st.merge(readings, defaults), env.field_list, part_name, _facts_of(env, part_name, st.recorded_node_size(launch)))
@@ -1221,7 +1240,13 @@ def client_reasons(entry: dict, pdir: Path, client: dict) -> list[str]:
     client["flags_assumed"] = log_b is None
     client["release_unrecorded"] = not entry.get("client_commit")
     pop_reasons, recorded = measured_population(entry, pdir, int(row["conc"]))
-    client["population_unrecorded"] = not recorded
+    # The client's completed and num_prompts counts are in no pulled file, but a vLLM server log that holds exactly the client's
+    # requests, every one answered 200, records the population itself (contamination.population_confirmed). SGLang logs carry
+    # their launcher's probes, so an exact count says nothing there.
+    server_log = _read(pdir, entry["files"], "server_log")
+    from_log = (server_log is not None and entry.get("framework", row.get("framework")) not in ("sglang", "dynamo-sglang", "mori-sglang")
+                and contamination.population_confirmed(server_log.decode("utf-8", "replace"), row))
+    client["population_unrecorded"] = not (recorded or from_log)
     if log_b is None:
         return pop_reasons
     flags = sx.client_flag_differences(log_b.decode("utf-8", "replace"), int(row["isl"]), int(row["osl"]),
@@ -1459,6 +1484,13 @@ def _router_config_refusal(o: Outcome, router_name: str | None, e: "pdm.PolicyCo
     return o
 
 
+def _sglang_names(o, kit: "EngineKit"):
+    """sglang_settings.make_names for one point: the release its build is (None for a nightly or custom image) and the release
+    the scoring simulator models, which a value rename (settings.translate_renamed_values) is read against."""
+    run = gr.run_release(o.build or {"image": o.row.get("image")}, o.banner)
+    return ss.make_names(kit.declarations, run_release=run.version, modelled_release=kit.release)
+
+
 def _facts_of(env: Env, part_name: str, launch_size):
     """The facts a stand-in's validity is judged on for this part: its GPUs per node (the catalog's packaging, else the launch
     configuration's) and its compute capability (the catalog's hardware entry)."""
@@ -1558,7 +1590,7 @@ def score_pd(o: Outcome, entry: dict, pdir: Path, env: Env, work: Path, fw, *, s
             if taken[role].get("disaggregation_mode") not in (None, role):
                 o.reasons.append("conflict:disaggregation_mode")
             c = st.decide(st.merge({"launch_config": rd}, {}, ss.make_requested(kit.declarations)), field_list, part_name,
-                          _facts_of(env, part_name, recipe.gpus_per_node), names=ss.make_names(kit.declarations))
+                          _facts_of(env, part_name, recipe.gpus_per_node), names=_sglang_names(o, kit))
         else:
             rd, taken[role] = pdm.read_pool(launches[role])
             c = st.decide(st.merge({"launch_config": rd}, {}), field_list, part_name, _facts_of(env, part_name, recipe.gpus_per_node))

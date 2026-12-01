@@ -257,6 +257,18 @@ jobs:
               curl -fsSL --retry 3 -o "$FIELDS" \
                 "https://raw.githubusercontent.com/inference-sim/blis-vllm/${vllm_module_ref}/fields.json"
             fi
+            # SGLang's field list is the release's own: engines/sglang/fields.json of the checkout, and its flag table
+            # (declarations.json beside it) is turned into the scorer's declarations at the same commit, so neither can be
+            # older than the build (LIF-6; the scorer refuses a list for another SGLang release). A release that ships no
+            # list leaves SGLang points G5 field_unclassified, as before.
+            SGLANG_ARGS=()
+            if [ "${substrate_embedded:-}" = true ] && [ -f "$SIM/engines/sglang/fields.json" ]; then
+              SG_VERSION="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["engine"]["version"])' "$SIM/engines/sglang/fields.json")"
+              python3 -I orchestrator/ingest/gen_sglang_declarations.py "$SIM/engines/sglang/fields/declarations.json" \
+                --engine-version "$SG_VERSION" --source "inference-sim $(git -C "$SIM" rev-parse --short=8 HEAD) engines/sglang/fields/declarations.json" \
+                --out "$RUNNER_TEMP/sglang-declarations.json"
+              SGLANG_ARGS=(--sglang-fields "$SIM/engines/sglang/fields.json" --sglang-declarations "$RUNNER_TEMP/sglang-declarations.json")
+            fi
             CATALOG="$SUBSTRATE_DIR/catalog"
             REGISTRY="$SUBSTRATE_DIR/registry"
             # The ledger at the same commit: every row of the window is placed in one of its
@@ -309,7 +321,7 @@ jobs:
               --blis "$SIM/blis" --catalog "$CATALOG" --registry "$REGISTRY" \
               --substrate-dir "$SUBSTRATE_DIR" \
               --substrate-version "$substrate_version" --substrate-commit "$substrate_commit" \
-              --corpus-dir "$CORPORA" --fields "$FIELDS" \
+              --corpus-dir "$CORPORA" --fields "$FIELDS" ${SGLANG_ARGS[@]+"${SGLANG_ARGS[@]}"} \
               --dump-extract "$DUMP_EXTRACT" --dump-state state/dump --dump-workers "$DUMP_WORKERS" $DUMP_FORCE
             echo "::endgroup::"
           done
@@ -396,6 +408,19 @@ jobs:
           if [ -f data/latest/summary.json ]; then
             python3 orchestrator/build_classes.py build --summary data/latest/summary.json --supplemental data/supplemental/classes --out data/latest/classes.json
           fi
+      # Row 12 of the funnel (the units whose inputs are recoverable) is the dump's own records: whether each anchor unit's kept record
+      # holds a server log. It reads the first two tables of the dump (a few minutes), once per dump, ledger and anchor list, and
+      # keeps its result in state/dump beside the lane's. A failure leaves the stage unpublished and never fails the night.
+      - name: Place the anchor units by the dump's own records (funnel row 12)
+        continue-on-error: true
+        timeout-minutes: 60
+        run: |
+          set -euo pipefail
+          command -v zstd >/dev/null || sudo apt-get install -y --no-install-recommends zstd
+          python3 orchestrator/ingest/dump_extract.py probe \
+            --ledger "$RUNNER_TEMP/dump-substrate/catalog/ledger" \
+            --anchor "$RUNNER_TEMP/dump-substrate/catalog/ledger/published/anchor.yaml" \
+            --out state/dump/recoverable --checked-on "$(date -u +%F)" --download --tmp "$RUNNER_TEMP/probe.tmp"
       - name: Build the Sources tab data (funnel.json) from the night's contract and the ledger
         run: |
           set -euo pipefail
@@ -412,6 +437,7 @@ jobs:
               --ledger "$RUNNER_TEMP/dump-substrate/catalog/ledger" \
               --anchor "$RUNNER_TEMP/dump-substrate/catalog/ledger/published/anchor.yaml" \
               --contract "$CONTRACT" --summary data/latest/summary.json --out data/latest/funnel.json \
+              --recoverable state/dump/recoverable \
               --configiq "$CIQ" --configiq-class "$CIQ_CLASS" \
               --configiq-sources "$RUNNER_TEMP/dump-substrate/catalog/ledger/sources.yaml" \
               || echo "::warning title=funnel.json not written::funnel_night.py exited $?"

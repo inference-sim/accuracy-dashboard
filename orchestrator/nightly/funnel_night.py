@@ -35,6 +35,7 @@ sys.path.insert(0, str(HERE.parent / "ingest"))
 
 import configiq_night as cn  # noqa: E402
 import funnel as fn  # noqa: E402
+import interned  # noqa: E402
 import ledger as ldg  # noqa: E402
 import public_text as pt  # noqa: E402
 
@@ -70,7 +71,27 @@ def class_file_stale(path: Path | None, dataset: str) -> str | None:
                                        f"{dataset}: {REFRESH}")
 
 
-def build(lg, anchor_ids: set, contract: Path, summary: dict, configiq: dict | None = None) -> dict:
+def read_recoverable(directory: Path | None, anchor_path: Path) -> list[dict] | None:
+    """The per-unit lines of the dump probe (dump_extract.py probe) in `directory`, when they are for this anchor list; None, with a
+    warning, when there is no probe or it is for another list (the recoverable stage is then left unpublished, as before)."""
+    if directory is None:
+        return None
+    import hashlib
+    try:
+        doc = json.loads((Path(directory) / "recoverable.json").read_text())
+        have = (doc.get("source") or {}).get("anchor_list_sha256")
+        want = hashlib.sha256(Path(anchor_path).read_bytes()).hexdigest()
+        if have != want:
+            print(f"::warning title=recoverable stage not published::{directory} places another anchor list's units")
+            return None
+        return [json.loads(x) for x in (Path(directory) / "recoverable.jsonl").read_text().splitlines() if x.strip()]
+    except (OSError, ValueError) as e:
+        print(f"::warning title=recoverable stage not published::{directory}: {type(e).__name__}: {e}")
+        return None
+
+
+def build(lg, anchor_ids: set, contract: Path, summary: dict, configiq: dict | None = None,
+          recoverable: list[dict] | None = None) -> dict:
     """The funnel document of the night: the InferenceX funnel placed by `contract`, with the committed configiq funnel when given,
     stamped with the summary's snapshot."""
     outcomes = fn.contract_outcomes(contract)
@@ -78,7 +99,7 @@ def build(lg, anchor_ids: set, contract: Path, summary: dict, configiq: dict | N
     if not outcomes or len(outcomes) != points:
         raise Skip(f"the contract holds {len(outcomes)} points and the summary {points}: it is not the whole of this snapshot "
                    "(a night that merged a delta holds the delta alone)")
-    doc = fn.combine([fn.inferencex(lg, anchor_ids, None, outcomes), *([configiq] if configiq else [])], complete=True)
+    doc = fn.combine([fn.inferencex(lg, anchor_ids, recoverable, outcomes), *([configiq] if configiq else [])], complete=True)
     if doc["problems"]:
         raise Skip("the funnel does not add up: " + "; ".join(doc["problems"][:3]))
     doc["snapshot_id"] = summary["snapshot_id"]
@@ -90,7 +111,7 @@ def write(out: Path, summary_path: Path, make) -> str | None:
     another snapshot and return the reason. None when written."""
     out = Path(out)
     try:
-        summary = json.loads(Path(summary_path).read_text())
+        summary = interned.load(summary_path)
         doc = make(summary)
         out.write_text(json.dumps(pt.scrub(doc), indent=1, sort_keys=True) + "\n")
         return None
@@ -100,7 +121,7 @@ def write(out: Path, summary_path: Path, make) -> str | None:
         reason = f"{type(e).__name__}: {e}"
     if out.is_file():
         try:
-            current = json.loads(Path(summary_path).read_text()).get("snapshot_id")
+            current = interned.load(summary_path).get("snapshot_id")
             kept = current is not None and json.loads(out.read_text()).get("snapshot_id") == current
         except (OSError, ValueError):
             kept = False
@@ -116,6 +137,8 @@ def main(argv=None) -> int:
     ap.add_argument("--contract", required=True, type=Path, help="the contract directory the whole night was scored into")
     ap.add_argument("--summary", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)
+    ap.add_argument("--recoverable", type=Path, help="state/dump: the dump probe (dump_extract.py probe) that places the anchor "
+                    "units by the dump's own records; without it the funnel's recoverable stage is null")
     ap.add_argument("--configiq", type=Path, help="the committed funnel of a score-configiq run; no row when the file is absent")
     ap.add_argument("--configiq-sources", type=Path, help="the ledger's sources.yaml, which pins the configiq dataset revision the "
                     "committed configiq files are checked against (required with --configiq)")
@@ -133,7 +156,8 @@ def main(argv=None) -> int:
         configiq = None
         print(f"::warning title=configiq funnel left out::{a.configiq}: {type(e).__name__}: {e}")
     reason = write(a.out, a.summary,
-                   lambda s: build(ldg.load(a.ledger), ldg.read_unit_set(a.anchor, role="anchor"), a.contract, s, configiq))
+                   lambda s: build(ldg.load(a.ledger), ldg.read_unit_set(a.anchor, role="anchor"), a.contract, s, configiq,
+                                   read_recoverable(a.recoverable, a.anchor)))
     if reason:
         print(f"::warning title=funnel.json not written::{reason}")
         print(f"funnel_night: not written ({reason})", file=sys.stderr)

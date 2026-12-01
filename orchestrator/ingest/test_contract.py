@@ -450,6 +450,17 @@ def test_the_published_v2_snapshot_is_the_newest_v2_one_when_latest_is_v3():
         assert _published_v2(Path(tmp))["schema_version"] == 2
 
 
+def test_the_frozen_v2_form_is_still_checked_after_retention_prunes_every_v2_snapshot():
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp) / "snapshots" / "2026-11-30_d"
+        d.mkdir(parents=True)
+        (d / "summary.json").write_text(json.dumps({"schema_version": 3, "snapshot_id": "2026-11-30_d"}))
+        doc = _published_v2(Path(tmp))
+    assert doc["schema_version"] == 2
+    assert list(_summary_validator(2).iter_errors(doc)) == []
+
+
 def _v3() -> dict:
     sys.path.insert(0, str(REPO / "orchestrator"))
     import build_summary_v2 as b2

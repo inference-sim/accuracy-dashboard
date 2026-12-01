@@ -38,6 +38,8 @@ API = BASE + "/api/v1"
 _REGISTRY_ENTRY = re.compile(r'"([A-Za-z][^"]*)":\{')
 _DB_KEYS = re.compile(r'"?dbKeys"?\s*:\s*\[([^\]]*)\]')
 _QUOTED = re.compile(r'"([^"]*)"')
+# The older shape of the site's map: a flat object literal of slug -> display name, `{dsr1:"DeepSeek-R1-0528",…}`.
+_MAP_ENTRY = re.compile(r'(?:"([a-z0-9][a-z0-9.\-]*)"|([a-z][a-z0-9]*))\s*:\s*"([^"]+)"')
 _SCRIPT = re.compile(r'(/_next/static/[^"\'\s]+\.js)')
 # An entry past this many characters is implausible (the old flat regex capped at the same
 # figure); a scan that reaches it is either not a registry entry or malformed JS elsewhere (a
@@ -93,7 +95,8 @@ def decode(body: bytes):
 def parse_display_map(js: str, slugs: set[str]) -> dict[str, str]:
     """The slug -> display map from a site script: every MODEL_REGISTRY entry whose dbKeys name
     one of `slugs`, mapped to that entry's display name. Entries for slugs we don't know, and
-    any dbKeys-less match of the `"…":{` pattern, are ignored."""
+    any dbKeys-less match of the `"…":{` pattern, are ignored. A script with no such entry is read as the flat
+    slug -> name object literal the site used before."""
     found: dict[str, str] = {}
     for m in _REGISTRY_ENTRY.finditer(js):
         name, open_brace = m.group(1), m.end() - 1
@@ -103,6 +106,17 @@ def parse_display_map(js: str, slugs: set[str]) -> dict[str, str]:
         for slug in _QUOTED.findall(db_keys.group(1)):
             if slug in slugs:
                 found[slug] = name
+    if found:
+        return found
+    # No registry entry names a slug: the flat shape the site had before, the object literal that names the most of them.
+    for obj in re.finditer(r"\{[^{}]{0,20000}\}", js):
+        flat = {}
+        for m in _MAP_ENTRY.finditer(obj.group(0)):
+            slug = m.group(1) or m.group(2)
+            if slug in slugs:
+                flat[slug] = m.group(3)
+        if len(flat) > len(found):
+            found = flat
     return found
 
 

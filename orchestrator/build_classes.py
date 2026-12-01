@@ -32,6 +32,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "ingest"))
 import headline as hl  # noqa: E402
+import interned  # noqa: E402
 
 FORMAT = "classes-1"
 SCHEMA = HERE.parent / "docs" / "m3" / "classes" / "classes.v1.schema.json"
@@ -232,7 +233,7 @@ def regular_class(summary: dict) -> dict:
 
 
 def build(summary_path: Path, supplemental: Path, generated_at: str) -> dict:
-    summary = json.loads(Path(summary_path).read_text())
+    summary = interned.load(summary_path)
     classes = [regular_class(summary)]
     files = {p.stem: p for p in sorted(Path(supplemental).glob("*.json"))}
     unknown = sorted(set(files) - set(SUPPLEMENTAL_ORDER))
@@ -242,11 +243,15 @@ def build(summary_path: Path, supplemental: Path, generated_at: str) -> dict:
         if cid in files:
             classes.append(json.loads(files[cid].read_text()))
     if any(c["id"] == "sglang" for c in classes):
-        # The final census scored SGLang points in its own run; the summary does not score them yet. The two are different runs over
-        # partly the same points, so the SGLang card is never added to this card's counts.
+        # The final census scored SGLang points in its own run. The two are different runs over partly the same points, so the
+        # SGLang card is never added to this card's counts; the note says whether this run scored SGLang points itself.
         for e in classes[0].get("engines", []):
             if e["engine"] == "sglang":
-                e["note"] = "Not scored in this run. The final census scored SGLang points in its own run, shown in the SGLang card and not added here."
+                if e["graded"]:
+                    e["note"] = ("Scored in this run. The final census also scored SGLang points in its own run, shown in the SGLang card; "
+                                 "the two runs are counted apart and not added together.")
+                else:
+                    e["note"] = "Not scored in this run. The final census scored SGLang points in its own run, shown in the SGLang card and not added here."
     doc = {"format": FORMAT, "generated_at": generated_at, "snapshot_id": summary.get("snapshot_id"), "classes": classes}
     problems = check(doc)
     if problems:
@@ -344,7 +349,7 @@ def main(argv=None) -> int:
                                   model_gaps=dict(x.split("=", 1) for x in a.model_gap))
             Path(a.out).write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
         elif a.cmd == "build":
-            summary = json.loads(Path(a.summary).read_text())
+            summary = interned.load(a.summary)
             doc = build(Path(a.summary), Path(a.supplemental), a.generated_at or summary["generated_at"])
             Path(a.out).write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
         else:
