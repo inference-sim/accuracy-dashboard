@@ -25,6 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import atomic_write  # noqa: E402
+import artifacts  # noqa: E402
 
 BASE = "https://inferencex.semianalysis.com"
 API = BASE + "/api/v1"
@@ -178,7 +179,7 @@ class KeptServerLogs:
         body = gunzip(self.fetch(url, *a, **k))
         doc = json.loads(body)
         if isinstance(doc, dict) and doc.get("serverLog"):
-            atomic_write.write_bytes(path, gzip.compress(body, mtime=0))
+            atomic_write.write_bytes(path, artifacts.stable_gzip(body))
         return body
 
 
