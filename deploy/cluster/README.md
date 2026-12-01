@@ -61,7 +61,7 @@ Nothing here holds a credential. The one secret is created by hand (step 3).
 
    The `oc adm policy` line lets the runner run as uid 1001, as inference-sim does for its own sets. The set should now appear under the repository's Settings > Actions > Runners, with no runner until a job asks for one.
 
-5. **Check a runner pod once** before moving the night: dispatch any workflow job with `runs-on: blis-dashboard-nightly` from a scratch branch, or watch the first night (step 6). The `zstd` init container prints `zstd --version`; `oc logs -n blis-accuracy <pod> -c zstd` shows it. A failure there (no route to `archive.ubuntu.com`, or a hash mismatch) stops the pod before the job starts.
+5. **Check a runner pod once** before moving the night: dispatch any workflow job with `runs-on: blis-dashboard-nightly` from a scratch branch, or watch the first night (step 6). The `zstd` init container prints `zstd --version`; `oc logs -n blis-accuracy <pod> -c zstd` shows it. It downloads from Launchpad, because the cluster's egress does not reach `archive.ubuntu.com`. A failure there (Launchpad unreachable, or a hash mismatch) stops the pod before the job starts.
 
 6. **Move `run-night`.** In the repository's Settings > Secrets and variables > Actions > Variables, set:
 

@@ -56,8 +56,10 @@ template:
         securityContext: *restricted
         volumeMounts:
           - {name: work, mountPath: /runner-work}
-      # zstd from Ubuntu noble's release pocket, checked against the archive's sha256 and unpacked without root. The binary
-      # links only libraries the noble runner image already has.
+      # zstd from Ubuntu noble's release pocket, checked against the archive's sha256 and unpacked without root. It comes
+      # from Launchpad's copy of the archive (the same file): the cluster's egress does not reach archive.ubuntu.com's
+      # mirrors. The timeouts make a blocked host fail the pod within minutes instead of hanging it. The binary links only
+      # libraries the noble runner image already has.
       - name: zstd
         image: docker.io/library/buildpack-deps:noble@sha256:924bf5a2e44d8ad64669df739cc3a7d331dfb0a5b41815f0ca71a4819a503e8a
         command:
@@ -65,8 +67,8 @@ template:
           - -c
           - >-
             set -euo pipefail;
-            curl -fsSL --retry 3 -o /tmp/zstd.deb
-            http://archive.ubuntu.com/ubuntu/pool/main/libz/libzstd/zstd_1.5.5+dfsg2-2build1_amd64.deb;
+            curl -fsSL --retry 3 --connect-timeout 10 --max-time 120 -o /tmp/zstd.deb
+            https://launchpad.net/ubuntu/+archive/primary/+files/zstd_1.5.5+dfsg2-2build1_amd64.deb;
             echo "bb14385ff3d6df723a686778dc5f87849f720a0add261b5de9bcd4915a490b2a  /tmp/zstd.deb" | sha256sum -c -;
             dpkg-deb -x /tmp/zstd.deb /runner-work/_tool/zstd;
             /runner-work/_tool/zstd/usr/bin/zstd --version

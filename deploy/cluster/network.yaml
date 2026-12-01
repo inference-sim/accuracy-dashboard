@@ -1,10 +1,10 @@
 # The blis-accuracy pods' network (README.md), the same shape as inference-sim's k8s/ci/network.yaml for blis. Ingress
 # is denied whole: the runner only dials out. Egress is denied except DNS and HTTPS/HTTP to public addresses, which is
 # what the nightly reads: GitHub (its API, archives, the Actions service and its Azure blob storage), the InferenceX API,
-# Docker Hub's registry and its S3/CloudFront storage, Python and Go downloads, and archive.ubuntu.com over HTTP (the
-# zstd init container). Nothing in the cluster's own networks is reachable from the runner: not the API server, not other
-# namespaces, not the node or cloud metadata addresses, not the hosting organization's intranet (9.0.0.0/8, public
-# addresses). allow-arc-api-server adds the API server for the ARC controller and its listener only.
+# Docker Hub's registry and its S3/CloudFront storage, Python and Go downloads, and Launchpad (the zstd init container).
+# Nothing in the cluster's own networks is reachable from the runner: not the API server, not other namespaces, not the
+# node or cloud metadata addresses, not the hosting organization's intranet (9.0.0.0/8, public addresses).
+# allow-arc-api-server adds the API server for the ARC controller and its listener only.
 #
 # There is no EgressFirewall (a host allow list): this cluster rejects its wildcard dnsName rules (inference-sim's
 # k8s/ci/README.md, Egress), and the artifact and Docker storage hosts cannot be listed without them.
