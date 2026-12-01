@@ -97,8 +97,7 @@ def cmd_pull(a) -> int:
         # yet (api.pull already excludes its rows here, never guessing one): there is nothing of
         # its to lose, so it is only deferred, not fatal, however many days the site takes to name
         # it. A slug that DOES have prior points is a different fact -- display_names read a
-        # partial map (the site's shape changed, or its slug -> name map is split across bundles
-        # or objects and parse_display_map/display_names keep only the single best one) -- and
+        # partial map (the site's shape changed, dropping or restructuring its entry) -- and
         # deferring it the same way would prune those already-published points
         # (plan_incremental: dropped = prior - want). Quietly deleting published data is worse
         # than failing the pull, so that case stays fatal.

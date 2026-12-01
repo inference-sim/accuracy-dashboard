@@ -468,10 +468,9 @@ def test_a_pull_with_an_unnamed_slug_that_has_no_prior_points_defers_it_instead_
 
 
 def test_a_pull_still_fails_when_an_unnamed_slug_already_has_published_points(tmp_path, monkeypatch):
-    # dsr1 (DeepSeek-R1-0528) is long-established -- it's the example in _MAP_ENTRY's own
-    # docstring. If the site stops naming it, that's display_names reading a partial map (the
-    # site's shape changed, or its slug -> name map is split across bundles/objects and only the
-    # single best one is kept), not "a new model, not named yet". Deferring it the same way would
+    # dsr1 (DeepSeek-R1-0528) is long-established. If the site stops naming it, that's
+    # display_names reading a partial map (the site's own MODEL_REGISTRY changed shape or
+    # dropped the entry), not "a new model, not named yet". Deferring it the same way would
     # prune its already-published points (plan_incremental: dropped = prior - want) -- that must
     # still fail loudly, not quietly delete published data.
     monkeypatch.setenv("GH_TOKEN", "fake-token")
