@@ -84,17 +84,17 @@ def _qty(v) -> float:
     return float(v)
 
 
-def test_the_quota_holds_the_runner_controller_and_listener():
+def test_the_quota_holds_the_runner_controller_listener_and_a_rollout():
     quota = next(d for d in _docs("namespace.yaml") if d["kind"] == "ResourceQuota")["spec"]["hard"]
     defaults = next(d for d in _docs("namespace.yaml") if d["kind"] == "LimitRange")["spec"]["limits"][0]
     spec = _values()["template"]["spec"]
     for kind, default in (("requests", defaults["defaultRequest"]), ("limits", defaults["default"])):
         for res in ("cpu", "memory"):
-            # A pod counts the larger of its biggest init container and the sum of its containers; the controller and
-            # listener take the LimitRange's defaults.
+            # A pod counts the larger of its biggest init container and the sum of its containers; the controller,
+            # listener and a controller rollout's surge pod take the LimitRange's defaults.
             init = max(_qty(c["resources"][kind][res]) for c in spec["initContainers"])
             runner = max(init, sum(_qty(c["resources"][kind][res]) for c in spec["containers"]))
-            need = runner + 2 * _qty(default[res])
+            need = runner + 3 * _qty(default[res])
             assert need <= _qty(quota[f"{kind}.{res}"]), f"{kind}.{res}: need {need}, quota {quota[f'{kind}.{res}']}"
     assert int(quota["persistentvolumeclaims"]) >= len(_docs("store-pvc.yaml"))
-    assert int(quota["pods"]) >= 3
+    assert int(quota["pods"]) >= 4
