@@ -12,6 +12,7 @@ Nothing here holds a credential. The one secret is created by hand (step 2).
 ## Before you start
 
 - `oc` logged in to the cluster, project `blis`, and `helm` 3.
+- The ARC controller running in `blis`. inference-sim's CI already installs it (release `arc-blis`, chart `gha-runner-scale-set-controller`, watching only `blis`); see step 3 of [inference-sim's `k8s/ci/README.md`](https://github.com/inference-sim/inference-sim/blob/main/k8s/ci/README.md#setup). `runner-values.yaml` points at its service account, `arc-blis-gha-rs-controller`. Check with `helm status arc-blis -n blis` (STATUS deployed).
 - The namespace quota must allow a PVC. Today `persistentvolumeclaims` is `0`; ask the cluster admin to raise it to at least 1. Check with `oc get resourcequota blis-ci -o jsonpath='{.spec.hard.persistentvolumeclaims}'`.
 - Admin on `inference-sim/accuracy-dashboard`, to create the registration token and set repository variables.
 
@@ -36,8 +37,11 @@ Nothing here holds a credential. The one secret is created by hand (step 2).
    helm install blis-dashboard-nightly \
      oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set --version 0.15.1 \
      -n blis -f deploy/cluster/runner-values.yaml
+   oc adm policy add-scc-to-user nonroot-v2 -z blis-dashboard-nightly-gha-rs-no-permission -n blis
    oc get autoscalingrunnerset blis-dashboard-nightly    # PHASE Running
    ```
+
+   The `oc adm policy` line lets the runner run as uid 1001, as inference-sim does for its own sets.
 
    The set should now appear under the repository's Settings > Actions > Runners, with no runner until a job asks for one.
 
