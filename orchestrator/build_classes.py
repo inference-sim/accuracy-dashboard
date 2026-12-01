@@ -243,11 +243,15 @@ def build(summary_path: Path, supplemental: Path, generated_at: str) -> dict:
         if cid in files:
             classes.append(json.loads(files[cid].read_text()))
     if any(c["id"] == "sglang" for c in classes):
-        # The final census scored SGLang points in its own run; the summary does not score them yet. The two are different runs over
-        # partly the same points, so the SGLang card is never added to this card's counts.
+        # The final census scored SGLang points in its own run. The two are different runs over partly the same points, so the
+        # SGLang card is never added to this card's counts; the note says whether this run scored SGLang points itself.
         for e in classes[0].get("engines", []):
             if e["engine"] == "sglang":
-                e["note"] = "Not scored in this run. The final census scored SGLang points in its own run, shown in the SGLang card and not added here."
+                if e["graded"]:
+                    e["note"] = ("Scored in this run. The final census also scored SGLang points in its own run, shown in the SGLang card; "
+                                 "the two runs are counted apart and not added together.")
+                else:
+                    e["note"] = "Not scored in this run. The final census scored SGLang points in its own run, shown in the SGLang card and not added here."
     doc = {"format": FORMAT, "generated_at": generated_at, "snapshot_id": summary.get("snapshot_id"), "classes": classes}
     problems = check(doc)
     if problems:
