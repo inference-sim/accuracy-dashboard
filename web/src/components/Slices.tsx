@@ -3,6 +3,7 @@
  * shows its point count, role-key count and coverage beside its accuracy; a slice over fewer
  * than the minimum role keys shows the count in the accuracy's place and still lists its units.
  */
+import { Dropdown, type DropdownOption } from './Dropdown'
 import { formatCount, formatFigure } from '../format'
 import { TOO_FEW } from '../types'
 import { sliceAttr, sliceBy, SLICE_ATTRS, UNRECORDED } from '../slice'
@@ -18,23 +19,27 @@ interface Props {
   onSv: (sv: string | null) => void
 }
 
+/** The "Slice by" options: an empty placeholder (no slice) followed by every sliceable attribute. */
+export const SLICE_OPTIONS: DropdownOption[] = [
+  { value: '', label: 'choose an attribute' },
+  ...SLICE_ATTRS.map((a) => ({ value: a.id, label: a.label })),
+]
+
 export function Slices({ points, by, sv, min, notScored, onBy, onSv }: Props) {
   const rows = by ? sliceBy(points, by, min, notScored) : []
   return (
     <section className="slices" aria-label="Accuracy by slice">
       <h2 className="sectitle">Accuracy by slice</h2>
       <div className="chips">
-        <label className="flt">
+        <span className="flt">
           Slice by{' '}
-          <select value={by ?? ''} onChange={(e) => onBy(e.target.value || null)}>
-            <option value="">choose an attribute</option>
-            {SLICE_ATTRS.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.label}
-              </option>
-            ))}
-          </select>
-        </label>
+          <Dropdown
+            ariaLabel="Slice by"
+            value={by ?? ''}
+            options={SLICE_OPTIONS}
+            onChange={(v) => onBy(v || null)}
+          />
+        </span>
         <span className="disabled-note">
           not recorded on a point yet: {UNRECORDED.map((u) => u.label).join(', ')}
         </span>

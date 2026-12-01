@@ -14,7 +14,7 @@ import { aggregatePair, flattenPoints, roleKeyOf, type FlatPoint } from './aggre
 import { applyFilters } from './filter'
 import { DEFAULT_ROUTE, parseRoute, routeToHash } from './route'
 import { gateHeadline, MIN_ROLE_KEYS, SLICE_ATTRS, sliceBy, UNRECORDED } from './slice'
-import { Slices } from './components/Slices'
+import { SLICE_OPTIONS, Slices } from './components/Slices'
 import { PointsTable } from './components/PointsTable'
 import { buildRows } from './tree'
 import { TOO_FEW, type HeadlineBlock, type Summary, type UnitIdentity } from './types'
@@ -236,7 +236,11 @@ describe('the slice view', () => {
     const html = render(
       <Slices points={points} by="chip" sv={null} min={10} notScored={[]} onBy={() => {}} onSv={() => {}} />,
     ).html
-    for (const a of SLICE_ATTRS) expect(html).toContain(`value="${a.id}"`)
+    // The selector is the styled dropdown (not a native <select>); its trigger shows the current attribute.
+    expect(html).not.toContain('<select')
+    expect(html).toContain('aria-label="Slice by"')
+    expect(html).toContain(`<span class="dd-label">${SLICE_ATTRS.find((a) => a.id === 'chip')!.label}</span>`)
+    for (const a of SLICE_ATTRS) expect(SLICE_OPTIONS).toContainEqual({ value: a.id, label: a.label })
     for (const u of UNRECORDED) expect(html).toContain(u.label)
   })
 })
