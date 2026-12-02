@@ -15,11 +15,11 @@ name: api-nightly
 # serves it back, and replaces the actions/cache artifact cache; the AgentX corpora, the replay parse cache and the dump extract
 # are kept there too. NIGHTLY_DOWNLOAD_WORKERS and NIGHTLY_DUMP_WORKERS raise the pull's and the dump lane's workers on a bigger
 # runner (unset: 4 and 2, sized for ubuntu-latest). Unset them all and the night runs exactly as before.
-# NIGHTLY_SITE=true (needs NIGHTLY_STORE) also builds the night's view in the store's site (discussion #207, 4.2 items 6
-# and 8): run-night writes into staging/<run>-<attempt>, the promote job validates it, flips the store's current view and
-# uploads it as the site-view artifact, and only then does publish push to git as before. pages.yml builds from that
-# artifact when PAGES_DATA=site-view. While git still holds data/snapshots/ (issue #214), staging is seeded from git's
-# data/, so git stays the source of truth and the store cannot drift from it. Previews never touch the store's site.
+# The published site lives in the store (discussion #207, 4.1 to 4.3; issue #214), so a night needs NIGHTLY_STORE: run-night
+# builds the night's view in staging/<run>-<attempt>, seeded from the store's current view, the promote job validates it,
+# flips current and uploads it as the site-view artifact pages.yml builds from, and only then does publish push to git.
+# Git keeps data/ without snapshots/ (index, latest, supplemental, legacy): the snapshots are only in the store's archive.
+# A preview (sim_commit) never touches the store's site; it scores into its branch's data/, which holds no snapshots.
 #
 # Two triggers, detected inside `cli.py nightly` from last night's point-id set in state, never
 # here (#15, "Two triggers, two actions"):
@@ -135,7 +135,7 @@ jobs:
       NIGHTLY_STORE: ${{ vars.NIGHTLY_STORE }}
       DOWNLOAD_WORKERS: ${{ vars.NIGHTLY_DOWNLOAD_WORKERS || '4' }}
       DUMP_WORKERS: ${{ vars.NIGHTLY_DUMP_WORKERS || '2' }}
-      SITE: ${{ vars.NIGHTLY_SITE == 'true' && inputs.sim_commit == '' && 'true' || 'false' }}
+      SITE: ${{ inputs.sim_commit == '' && 'true' || 'false' }}
       SITE_ID: ${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -164,21 +164,23 @@ jobs:
           { echo "ARTIFACTS=$keep/artifacts"; echo "DUMP_EXTRACT=$keep/dump-extract"
             echo "CORPORA=$keep/corpora"; echo "CORPUS_CACHE=$keep/corpus-cache"; } >> "$GITHUB_ENV"
 
-      # NIGHTLY_SITE: the night writes its view into the store's staging, never into a published one (discussion #207,
-      # 4.2 item 6). A promote an earlier night left unfinished is finished first (4.3), then staging/<run>-<attempt> is
-      # seeded from git's data/ (issue #214: git is the source of truth until data/snapshots/ leaves it) and data/ becomes
-      # a link to it, so every step below writes there unchanged, and the package for publish is the same tree.
+      # The night writes its view into the store's staging, never into a published one (discussion #207, 4.2 item 6). A
+      # promote an earlier night left unfinished is finished first (4.3), then staging/<run>-<attempt> is seeded from the
+      # store's current view (its snapshots are hardlinks to the archive) and data/ becomes a link to it, so every step below
+      # writes there unchanged, and the package for publish is the same tree.
       - name: Build the night's view in the store's staging
         if: ${{ env.SITE == 'true' }}
         run: |
           set -euo pipefail
-          if [ -z "${NIGHTLY_STORE:-}" ]; then echo "::error::NIGHTLY_SITE needs NIGHTLY_STORE"; exit 1; fi
+          if [ -z "${NIGHTLY_STORE:-}" ]; then
+            echo "::error::the snapshots live only in the store's site (issue #214); set NIGHTLY_STORE and NIGHTLY_RUNNER"; exit 1
+          fi
           S=orchestrator/nightly/store_site.py
           pending="$(python3 "$S" pending --store "$NIGHTLY_STORE")"
           if [ -n "$pending" ]; then python3 "$S" promote --store "$NIGHTLY_STORE" --run-id "$pending"; fi
-          python3 "$S" seed --store "$NIGHTLY_STORE" --run-id "$SITE_ID" --from data
+          python3 "$S" seed --store "$NIGHTLY_STORE" --run-id "$SITE_ID"
           stage="$NIGHTLY_STORE/site/staging/$SITE_ID"
-          cp data/README.md "$stage/README.md"  # data/ is published back to git whole, so it keeps its README
+          cp data/README.md "$stage/README.md"  # git's data/README.md, which publish commits back with the rest of data/
           rm -rf data
           ln -s "$stage" data
 
@@ -309,9 +311,9 @@ jobs:
             # The vLLM tag of the engine release the simulator runs (stack.json engines), so
             # cmd_pull stamps it into the manifest and anchors the build resolver on it.
             export VLLM_REF="$vllm_ref"
-            # data/ is the checkout's own main tree (with NIGHTLY_SITE, a link to the store's staging seeded
-            # from that tree), so the dump snapshots and any prior API snapshots (incl. the live view the
-            # merge reads) are present; cli.py nightly adds/prunes only API snapshots and never touches a dump one.
+            # data/ is a link to the store's staging, seeded from its current view (a preview: the checkout's own
+            # data/, which holds no snapshots), so the dump snapshots and any prior API snapshots (incl. the live view
+            # the merge reads) are present; cli.py nightly adds/prunes only API snapshots and never touches a dump one.
             mkdir -p data state
             # No age limit (COV-2): the pull holds every row up to the real UTC date.
             TODAY="$(date -u +%F)"
@@ -479,14 +481,14 @@ jobs:
             state/dump
           if-no-files-found: warn
 
-  # ----------------------------------------------------------------- 3. promote (the store's site; NIGHTLY_SITE only)
+  # ----------------------------------------------------------------- 3. promote (the store's site; never for a preview)
   # Validates the night's staging with the publish job's checks (validate_view.py, dump snapshots against the store's current
   # view), archives its new snapshots (write-once), flips current and uploads the view as site-view for pages.yml
   # (discussion #207, 4.2 item 8 and 5.2). It runs before publish, so a view the store refuses is never pushed to git. A night
   # that left no staging (or a rerun) finishes an earlier promote whose upload never happened. A dry run only validates.
   promote:
     needs: [resolve, run-night]
-    if: ${{ needs.run-night.result == 'success' && vars.NIGHTLY_SITE == 'true' && inputs.sim_commit == '' }}
+    if: ${{ needs.run-night.result == 'success' && inputs.sim_commit == '' }}
     runs-on: ${{ vars.NIGHTLY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     env:
@@ -531,7 +533,7 @@ jobs:
   # ----------------------------------------------------------------- 4. publish (hosted-safe)
   publish:
     needs: [resolve, run-night, promote]
-    # promote is skipped unless NIGHTLY_SITE is set; when it runs, a failed promote stops the push.
+    # promote is skipped only for a preview; otherwise a failed promote stops the push.
     if: ${{ !cancelled() && needs.run-night.result == 'success' && (needs.promote.result == 'success' || needs.promote.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
@@ -577,10 +579,11 @@ jobs:
           fi
           # Structural validation before the swap (orchestrator/nightly/validate_view.py, the checks `promote` also runs): the
           # two files the dashboard loads are well-formed JSON (a truncated upload), the summary validates, it publishes its
-          # coverage and backlog (COV-7) and is not experimental, and every db-dump snapshot on main survives byte-for-byte in
-          # the incoming tree (this pipeline never touches one; its absence or change means a bad artifact).
+          # coverage and backlog (COV-7) and is not experimental. Git holds no snapshots, so the db-dump snapshots are checked
+          # by promote, against the store's current view; this artifact still carries them, for checks.sh, and .gitignore
+          # keeps them out of the commit.
           pip install --quiet --require-hashes -r requirements-ci.txt
-          python3 orchestrator/nightly/validate_view.py newdata --dumps-from data
+          python3 orchestrator/nightly/validate_view.py newdata
 
       # KNOWN CEILING (accepted, documented): committing data/ to main grows main's GIT HISTORY,
       # which the last-5 retention does not bound -- those cap the summary's

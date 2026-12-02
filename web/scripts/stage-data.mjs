@@ -1,11 +1,9 @@
 // Stage the data the build/dev server serves into web/public/data.
 //
-// Production builds must serve the REAL committed data (repo-root data/: index + latest + ALL
-// snapshots) so the run-picker and A/B compare work on the live site. A bare local build/dev with
-// no committed data falls back to the single-run test fixture.
-//
-// The Pages workflow stages data/ explicitly before build (source of truth); this hook just makes a
-// plain `npm run build` / `npm run dev` at the repo do the right thing too.
+// Production builds serve the published view: the Pages workflow stages the newest site-view artifact (index + latest +
+// every retained snapshot, from the cluster store) into public/data before the build, and this hook leaves it alone. A
+// plain local `npm run build` / `npm run dev` stages the committed data/ (index + latest; git holds no snapshots since
+// issue #214, so the compare has no history), or the single-run test fixture when there is no committed data.
 import { existsSync, rmSync, mkdirSync, copyFileSync, cpSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'

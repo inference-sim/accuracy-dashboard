@@ -1,13 +1,10 @@
 name: pages
 
-# Build the dashboard SPA with the committed data/ staged in, and deploy it to GitHub Pages via the
+# Build the dashboard SPA with the published view staged in, and deploy it to GitHub Pages via the
 # Actions artifact path (Pages source = "GitHub Actions"; no gh-pages branch, no built assets in
-# git). The nightly `publish` job commits data/ (index + latest + snapshots) to the branch; this
-# workflow bundles THAT real data into dist/ so the live site's run-picker and A/B compare work.
-#
-# With the repository variable PAGES_DATA=site-view, the build stages the newest unexpired site-view artifact instead: the
-# view the nightly's promote job validated and uploaded from the cluster store (discussion #207, 5.2), so a deploy reads no
-# committed data/ and never needs the cluster. Unset, it stages the committed data/ as before.
+# git). The view is the newest unexpired site-view artifact: the one the nightly's promote job validated and uploaded from
+# the cluster store (discussion #207, 5.2), with every retained snapshot, so the run-picker and A/B compare work. A deploy
+# never needs the cluster, and reads nothing from git's data/, which holds no snapshots (issue #214).
 #
 # ONE-TIME repo setting required: Settings → Pages → Build and deployment → Source = "GitHub
 # Actions". Until that is set, the deploy job cannot publish (the build still runs).
@@ -16,7 +13,6 @@ on:
     branches: [main]
     paths: # only rebuild when something that affects the served site changes
       - "web/**"
-      - "data/**"
       - "schemas/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
@@ -36,33 +32,17 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      actions: read # find and download the site-view artifact (PAGES_DATA=site-view)
+      actions: read # find and download the site-view artifact
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
-      - name: Stage the committed data/ (index + latest + ALL snapshots) for the build
-        if: ${{ vars.PAGES_DATA != 'site-view' }}
-        run: |
-          # The live site needs the full retained history, not just data/latest — the run-picker
-          # reads data/index.json and the A/B compare loads data/snapshots/<id>/. Fail loud rather
-          # than deploy a dataless site (which would silently drop the picker + compare).
-          if [ ! -f data/index.json ] || [ ! -f data/latest/summary.json ]; then
-            echo "FATAL: data/index.json or data/latest/summary.json is missing — refusing to deploy a dataless site" >&2
-            exit 1
-          fi
-          rm -rf web/public/data
-          mkdir -p web/public/data
-          cp data/index.json web/public/data/index.json
-          cp -r data/latest web/public/data/latest
-          cp -r data/snapshots web/public/data/snapshots 2>/dev/null || mkdir -p web/public/data/snapshots
-          echo "staged runs: $(python3 -c "import json;print(len(json.load(open('data/index.json'))['runs']))")"
       # The newest unexpired site-view of a run on main (only api-nightly.yml's promote job uploads one; previews never
-      # promote). The guards are the committed path's: refuse a view without its index, its latest summary or a snapshot.
-      # One page of 100 is enough: site-view is kept 14 days and uploaded about once a night; revisit if either grows.
+      # promote). It refuses a view without its index, its latest summary or a snapshot. One page of 100 is enough: site-view
+      # is kept 14 days and uploaded about once a night; revisit if either grows. With none left (no good night in 14 days),
+      # a deploy fails and the live site stays as it was until a night uploads one.
       - name: Stage the newest site-view artifact for the build
-        if: ${{ vars.PAGES_DATA == 'site-view' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

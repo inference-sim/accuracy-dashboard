@@ -79,7 +79,7 @@ by a tag or a full commit: it may be posted on a pull request, never published a
 | `orchestrator/` | The glue: resolve inputs, build from source, run `blis replay` per point (`ingest/score.py`), shape the CSV into `summary.json`, validate. |
 | `web/` | The static Overview SPA (two tables, no plots). |
 | `data/latest/summary.json` | The current snapshot (CI-produced; the site fetches it). |
-| `data/snapshots/<id>/` | Immutable history, one per run. |
+| `/store/site/archive/snapshots/<id>/` | Immutable history, one per run, in the cluster store; not in git (issue #214). |
 | `state/last-run.json` | The `(blis_tag, ix_tag)` diff key. |
 
 ## Local development
@@ -97,13 +97,13 @@ weekly dump into a Postgres service container, restoring only the 3 tables the e
 
 Two separate concerns:
 
-1. **Data** — the nightly `publish` job commits `data/` (the run **index**, `data/latest/`, and
-   every retained `data/snapshots/<id>/`) to the default branch; a failed/partial run publishes
-   nothing and the prior snapshot stands.
-2. **Site** — `.github/workflows/pages.yml` builds the SPA and deploys it to GitHub Pages via the
-   Actions artifact path. The build **stages the full committed `data/`** (index + latest + all
-   snapshots) into the bundle, so the live site's **run-picker and A/B compare** work — not just a
-   single `data/latest`. It runs on push to `main` (paths `web/`, `data/`, `schemas/`) and on
+1. **Data**: the nightly builds its view in the cluster store, and its `promote` job publishes it as the store's current
+   view and uploads it as the `site-view` artifact (discussion #207, 4.1 to 4.3). Every snapshot lives in the store's
+   archive; `publish` then commits the rest of `data/` (the run **index**, `data/latest/`, supplemental and legacy) to the
+   default branch. A failed or partial run publishes nothing and the prior view stands.
+2. **Site**: `.github/workflows/pages.yml` builds the SPA from the newest `site-view` artifact (index, latest and every
+   retained snapshot) and deploys it to GitHub Pages via the Actions artifact path, so the live site's **run-picker and
+   A/B compare** work. It runs on push to `main` (paths `web/`, `schemas/`), after each published night, and on
    demand; `vite`'s `base: './'` makes the bundle work under the project-pages subpath
    (`…/accuracy-dashboard/`). No server, no container, no gh-pages branch, no built assets in git.
 
@@ -151,7 +151,7 @@ the earlier on-target-version rule.
   signedprobe's points ship regardless — exactly why the RFC makes signedprobe the single source of
   truth and metricscore a diagnostic.
 - **Compare any two runs (RFC discussion #2 point 3):** every retained snapshot is kept
-  (`data/snapshots/`); the UI's "Compare against" slot shows the per-metric Δ (B − A) over the
+  (in the cluster store's view, served with the site); the UI's "Compare against" slot shows the per-metric Δ (B − A) over the
   points both runs scored.
 
 ## Metrics & scope (v0.1.0)

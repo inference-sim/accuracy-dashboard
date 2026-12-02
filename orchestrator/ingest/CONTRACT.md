@@ -2,7 +2,7 @@
 
 The scorer (`score.py`) writes one **contract directory** per scored run (one BLIS release over one frozen API pull). The summary builder (`build_summary_v2.py`) reads it and writes `summary.json` v3 (`schemas/summary.v3.json`). Snapshots published as v2 (`schemas/summary.v2.json`, with the frozen record schema `schemas/fidelity.v2.json`) never change (COV-8); the validator and the web still read them.
 
-The v1 db-dump pipeline has been retired (its workflows and dump-ingest scripts removed). `build_summary.py` (shared arithmetic), `schemas/summary.v1.json` and the three committed db-dump snapshots are unchanged and still read by the UI.
+The v1 db-dump pipeline has been retired (its workflows and dump-ingest scripts removed). `build_summary.py` (shared arithmetic), `schemas/summary.v1.json` and the three db-dump snapshots are unchanged and still read by the UI (they live in the cluster store's archive since issue #214, not in git).
 
 `orchestrator/ingest/contract.py` holds the shared code (point identity, canonical JSON, `ratio_str`, row order, file names), `orchestrator/ingest/ledger.py` reads the ledger's unit list, and `python3 orchestrator/ingest/contract.py <dir>` validates a contract directory. The worked example is `testdata/contract/run-a/` and `run-b/`.
 
@@ -189,7 +189,7 @@ Beside `data/latest/summary.json` the nightly publishes the backlog (`build_summ
 
 ## Releases scored
 
-Each simulator release is scored exactly once (COV-9). The nightly scores, in the order they were tagged, every stable inference-sim release from `stack.FIRST_GRADED_RELEASE` on that has no published snapshot (`data/snapshots/*_blis-<tag>_*`), one after another (`resolve_blis.sh`, `stack.unscored_releases`). When none is left, it scores the newest release's IX-only delta. A release's snapshot, once published, never changes (COV-8).
+Each simulator release is scored exactly once (COV-9). The nightly scores, in the order they were tagged, every stable inference-sim release from `stack.FIRST_GRADED_RELEASE` on that `state/scored-releases.json` does not list, one after another (`resolve_blis.sh`, `stack.unscored_releases`). When none is left, it scores the newest release's IX-only delta. A release's snapshot, once published, never changes (COV-8).
 
 A release that can never be scored is scored in no snapshot; the patch release that replaces it is scored in its place. `stack.SUPERSEDED` names each such release, the release that replaces it and, in its comment, why: v0.16.0 and v0.17.0 pin blis-substrate v0.13.0 and v0.14.0, which publish no anchor list, so their anchor units cannot be read (COV-2), and a tag names one commit forever (LIF-1). v0.17.1 repins blis-substrate v0.14.1 and is scored for both. v0.18.1 and v0.18.2 are superseded by v0.19.0 for another reason: their simulator refuses the scenario the current scorer writes (the engine kind alone, SIM-1), so a run on the current harness scores them at zero points and publishes nothing; v0.19.0 scores their code. The night skips a superseded release only once its replacement is tagged, so until then the gap shows as an unscored release, and it never lists a skipped release in `state/scored-releases.json`, which lists only releases that have scores.
 

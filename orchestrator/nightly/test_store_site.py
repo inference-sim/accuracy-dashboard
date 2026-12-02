@@ -216,7 +216,7 @@ def test_only_the_newest_seven_views_are_kept_and_history_is_not(site):
 
 def test_the_committed_data_passes_the_publish_validations(monkeypatch):
     monkeypatch.undo()  # run the real validate_summary_v2.py
-    assert vv.problems(REPO / "data", REPO / "data") == []
+    assert vv.problems(REPO / "data") == []  # git holds no snapshots (issue #214); promote checks the dump ones
 
 
 def test_each_validation_names_its_problem(tmp_path):
