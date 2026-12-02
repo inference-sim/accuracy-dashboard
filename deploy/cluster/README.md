@@ -87,7 +87,7 @@ Nothing here holds a credential. The one secret is created by hand (step 3).
    | `NIGHTLY_SITE` | `true` | the night writes only git's `data/`; no staging, promote or `site-view` |
    | `PAGES_DATA` | `site-view` | `pages.yml` builds from git's `data/` |
 
-   Set `NIGHTLY_SITE` first and dispatch `api-nightly.yml`. The night seeds `staging/<run>-<attempt>` from git's `data/`, the `promote` job makes it the first view (`/store/site/current`) and uploads it as the `site-view` artifact, and `publish` pushes to git as before. Then set `PAGES_DATA` and dispatch `pages.yml`. Git's `data/` is still published every night, so unsetting either variable goes back.
+   Set `NIGHTLY_SITE` first and dispatch `api-nightly.yml`. The night seeds `staging/<run>-<attempt>` from git's `data/`, the `promote` job makes it the first view (`/store/site/current`) and uploads it as the `site-view` artifact, and `publish` pushes to git as before. Then set `PAGES_DATA` and dispatch `pages.yml`. Git's `data/` is still published every night, so unsetting either variable goes back. If a bad `site-view` reaches `pages.yml`, its guards refuse it and the deploy fails, keeping the live site; unset `PAGES_DATA` and dispatch `pages.yml` to deploy from git's `data/`, or wait for the next valid night.
 
 ## Upgrading
 
@@ -101,4 +101,4 @@ Delete the `NIGHTLY_*` repository variables. The next night runs on `ubuntu-late
 
 The store keeps raw upstream responses, not frozen points: every night still freezes the points it scores again (the log still says `pull: reuse 0 frozen`), but from local bytes, so the cost left is CPU rather than downloads. A frozen entry holds fields derived from that night's vLLM ref and code (the build's commit distance, recipe checkpoints, reasons), so reusing entries across a BLIS release would score against stale fields; discussion #207, revision 5.
 
-The rest of discussion #207 comes later: staging views and `promote`, publishing snapshots from the store instead of git, the `nightly-trigger` CronJob and watchdog, rollback, and backup. Until the backup lands, the store is a cache plus the only copy of data upstream has deleted, so losing the PVC loses that data but nothing the site needs.
+The rest of discussion #207 comes later: publishing snapshots from the store instead of git, the `nightly-trigger` CronJob and watchdog, rollback, and backup. Until the backup lands, the store is a cache plus the only copy of data upstream has deleted, so losing the PVC loses that data but nothing the site needs.

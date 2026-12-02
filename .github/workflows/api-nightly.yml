@@ -309,9 +309,9 @@ jobs:
             # The vLLM tag of the engine release the simulator runs (stack.json engines), so
             # cmd_pull stamps it into the manifest and anchors the build resolver on it.
             export VLLM_REF="$vllm_ref"
-            # data/ is the checkout's own main tree, so the dump snapshots and any prior API snapshots
-            # (incl. the live view the merge reads) are present; cli.py nightly adds/prunes only API
-            # snapshots and never touches a dump one.
+            # data/ is the checkout's own main tree (with NIGHTLY_SITE, a link to the store's staging seeded
+            # from that tree), so the dump snapshots and any prior API snapshots (incl. the live view the
+            # merge reads) are present; cli.py nightly adds/prunes only API snapshots and never touches a dump one.
             mkdir -p data state
             # No age limit (COV-2): the pull holds every row up to the real UTC date.
             TODAY="$(date -u +%F)"
@@ -506,9 +506,8 @@ jobs:
           S=orchestrator/nightly/store_site.py
           site="$NIGHTLY_STORE/site"
           if [ "$DRY_RUN" = true ]; then
-            dumps=(); if [ -L "$site/current" ]; then dumps=(--dumps-from "$site/current"); fi
-            python3 orchestrator/nightly/validate_view.py "$site/staging/$SITE_ID" "${dumps[@]}"
-            echo "DRY RUN: staging/$SITE_ID passes promote's validations; the store is unchanged"; exit 0
+            python3 "$S" check --store "$NIGHTLY_STORE" --run-id "$SITE_ID"
+            echo "DRY RUN: the store is unchanged"; exit 0
           fi
           id="$SITE_ID"
           if [ ! -d "$site/staging/$id" ]; then id="$(python3 "$S" pending --store "$NIGHTLY_STORE")"; fi

@@ -60,6 +60,7 @@ jobs:
           echo "staged runs: $(python3 -c "import json;print(len(json.load(open('data/index.json'))['runs']))")"
       # The newest unexpired site-view of a run on main (only api-nightly.yml's promote job uploads one; previews never
       # promote). The guards are the committed path's: refuse a view without its index, its latest summary or a snapshot.
+      # One page of 100 is enough: site-view is kept 14 days and uploaded about once a night; revisit if either grows.
       - name: Stage the newest site-view artifact for the build
         if: ${{ vars.PAGES_DATA == 'site-view' }}
         env:

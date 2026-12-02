@@ -230,3 +230,28 @@ def test_each_validation_names_its_problem(tmp_path):
     assert any("not the backlog" in p for p in vv.problems(v))
     (v / "index.json").write_text("{trunc")
     assert any("index.json" in p for p in vv.problems(v))
+
+
+def test_the_cli_runs_each_subcommand_the_workflow_calls(tmp_path, capsys):
+    """api-nightly.yml shells out to these exact arguments; a renamed flag fails here, not on a night."""
+    data = write_view(tmp_path / "data")
+    shutil.copytree(data / "snapshots", tmp_path / "store" / ss.ARCHIVE)
+    store = ["--store", str(tmp_path / "store")]
+    assert ss.main(["seed", *store, "--run-id", "100", "--from", str(data)]) == 0
+    assert ss.main(["check", *store, "--run-id", "100"]) == 0
+    assert ss.main(["promote", *store, "--run-id", "100"]) == 0
+    capsys.readouterr()
+    assert ss.main(["pending", *store]) == 0 and capsys.readouterr().out == "100\n"
+    assert ss.main(["mark-uploaded", *store, "--run-id", "100"]) == 0
+    assert ss.main(["pending", *store]) == 0 and capsys.readouterr().out == ""
+
+
+def test_check_finds_an_archive_collision_and_changes_nothing(site, capsys):
+    stage = night(site, "200")
+    p = stage / "snapshots" / API / "summary.json"
+    p.unlink()
+    p.write_text(json.dumps(summary(API, generated_at="other")))
+    before = [tree_bytes(d) for d in (site.archive, site.views, stage)]
+    assert ss.main(["check", "--store", str(site.store), "--run-id", "200"]) == 1
+    assert "write-once" in capsys.readouterr().err
+    assert [tree_bytes(d) for d in (site.archive, site.views, stage)] == before and site.current_view().name == "100"
