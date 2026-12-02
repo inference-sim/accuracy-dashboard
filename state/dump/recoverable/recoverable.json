@@ -1,0 +1,35 @@
+{
+ "anchor_units": 20364,
+ "checked_on": "2026-12-02",
+ "excluded": {
+  "amd_or_tpu": 6524,
+  "engine_unsupported:atom": 184,
+  "engine_unsupported:atom-disagg": 6,
+  "engine_unsupported:dynamo-trt": 741,
+  "engine_unsupported:mooncake-atom": 45,
+  "engine_unsupported:trt": 4169
+ },
+ "format": "recoverable-1",
+ "not_probed": {},
+ "not_recovered": {
+  "dump_server_log_absent": 5032,
+  "no_probe:agentic_traces": 552,
+  "no_probe:framework_outside_lane:dynamo-sglang": 882,
+  "no_probe:framework_outside_lane:dynamo-vllm": 198,
+  "no_probe:framework_outside_lane:llmd-vllm": 2,
+  "no_probe:framework_outside_lane:mori-sglang": 221,
+  "no_probe:framework_outside_lane:vllm-disagg": 55
+ },
+ "recoverable": {
+  "dump_server_log": 1753
+ },
+ "source": {
+  "anchor_list_sha256": "e9f9cf73853f77791120ae575dc548aaa966efab4ecb9b469794e9099c21709a",
+  "dump": "db-dump/2026-09-28",
+  "ledger_revision": "db-dump/2026-09-28",
+  "meaning": "A unit is recoverable when the dump's kept record of it is a single-turn vLLM or SGLang run on a modelled chip and the dump holds its server log (the same data the API serves at /server-log, which answers 404 for the rest). A unit the dump does not hold is the API's (not_in_dump) and is not probed here. Recoverable is a floor: a run whose inputs can be recovered another way (a job log, a recipe at the run's commit) is not counted.",
+  "probed": [
+   "db-dump:benchmark_results.server_log_id"
+  ]
+ }
+}

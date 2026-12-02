@@ -110,27 +110,17 @@
     {
      "reason": "value_not_recorded",
      "stage": "g5",
-     "units": 17744
+     "units": 1786
     },
     {
-     "reason": "field_unclassified",
+     "reason": "field_not_modelled",
      "stage": "g5",
-     "units": 667
+     "units": 1402
     },
     {
      "reason": "router_unsupported",
      "stage": "g5",
-     "units": 434
-    },
-    {
-     "reason": "engine_unsupported",
-     "stage": "g5",
-     "units": 275
-    },
-    {
-     "reason": "not_in_catalog",
-     "stage": "g5",
-     "units": 95
+     "units": 276
     },
     {
      "reason": "value_conflict",
@@ -138,9 +128,14 @@
      "units": 69
     },
     {
-     "reason": "field_not_modelled",
+     "reason": "field_not_in_release",
      "stage": "g5",
-     "units": 61
+     "units": 17
+    },
+    {
+     "reason": "engine_unsupported",
+     "stage": "g5",
+     "units": 6
     },
     {
      "reason": "measurement_contaminated",
@@ -153,27 +148,39 @@
      "units": 3
     }
    ],
-   "excluded": {},
+   "excluded": {
+    "amd_or_tpu": 6524,
+    "engine_unsupported:atom": 184,
+    "engine_unsupported:atom-disagg": 6,
+    "engine_unsupported:dynamo-trt": 741,
+    "engine_unsupported:mooncake-atom": 45,
+    "engine_unsupported:trt": 4169
+   },
    "failed": {},
    "g5": {
     "blis_refused": 3,
-    "engine_unsupported": 275,
-    "field_not_modelled": 61,
-    "field_unclassified": 667,
+    "engine_unsupported": 6,
+    "field_not_in_release": 17,
+    "field_not_modelled": 1402,
     "measurement_contaminated": 5,
-    "not_in_catalog": 95,
-    "router_unsupported": 434,
+    "router_unsupported": 276,
     "value_conflict": 69,
-    "value_not_recorded": 17744
+    "value_not_recorded": 1786
    },
    "lanes": {
     "other": {
-     "excluded": {},
+     "excluded": {
+      "engine_unsupported:atom": 184,
+      "engine_unsupported:atom-disagg": 6,
+      "engine_unsupported:dynamo-trt": 741,
+      "engine_unsupported:mooncake-atom": 45,
+      "engine_unsupported:trt": 4169
+     },
      "failed": {},
      "g5": {
-      "engine_unsupported": 275,
-      "router_unsupported": 160,
-      "value_not_recorded": 4762
+      "engine_unsupported": 6,
+      "router_unsupported": 2,
+      "value_not_recorded": 44
      },
      "no_outcome": {},
      "provisional": {
@@ -187,20 +194,23 @@
       "G4": 0
      },
      "stages": {
-      "in_scope": 5197,
-      "recoverable": null,
+      "in_scope": 52,
+      "recoverable": 0,
       "rows_held": 0,
       "scored": 0,
       "units": 5197
      }
     },
     "sglang": {
-     "excluded": {},
+     "excluded": {
+      "amd_or_tpu": 2185
+     },
      "failed": {},
      "g5": {
-      "field_unclassified": 667,
+      "field_not_in_release": 17,
+      "field_not_modelled": 1400,
       "router_unsupported": 154,
-      "value_not_recorded": 4582
+      "value_not_recorded": 1285
      },
      "no_outcome": {},
      "provisional": {
@@ -211,27 +221,28 @@
       "G1": 0,
       "G2": 0,
       "G3": 0,
-      "G4": 0
+      "G4": 362
      },
      "stages": {
-      "in_scope": 5403,
-      "recoverable": null,
+      "in_scope": 3218,
+      "recoverable": 614,
       "rows_held": 0,
-      "scored": 0,
+      "scored": 362,
       "units": 5403
      }
     },
     "vllm": {
-     "excluded": {},
+     "excluded": {
+      "amd_or_tpu": 4339
+     },
      "failed": {},
      "g5": {
       "blis_refused": 3,
-      "field_not_modelled": 61,
+      "field_not_modelled": 2,
       "measurement_contaminated": 5,
-      "not_in_catalog": 95,
       "router_unsupported": 120,
       "value_conflict": 69,
-      "value_not_recorded": 8400
+      "value_not_recorded": 457
      },
      "no_outcome": {},
      "provisional": {
@@ -242,13 +253,13 @@
       "G1": 0,
       "G2": 0,
       "G3": 0,
-      "G4": 1011
+      "G4": 4769
      },
      "stages": {
-      "in_scope": 9764,
-      "recoverable": null,
+      "in_scope": 5425,
+      "recoverable": 1139,
       "rows_held": 0,
-      "scored": 1011,
+      "scored": 4769,
       "units": 9764
      }
     }
@@ -258,7 +269,15 @@
    "not_anchor": {
     "not_in_the_anchor_list": 61983
    },
-   "not_recovered": {},
+   "not_recovered": {
+    "dump_server_log_absent": 5032,
+    "no_probe:agentic_traces": 552,
+    "no_probe:framework_outside_lane:dynamo-sglang": 882,
+    "no_probe:framework_outside_lane:dynamo-vllm": 198,
+    "no_probe:framework_outside_lane:llmd-vllm": 2,
+    "no_probe:framework_outside_lane:mori-sglang": 221,
+    "no_probe:framework_outside_lane:vllm-disagg": 55
+   },
    "provisional": {
     "by_grade": {},
     "units": 0
@@ -268,14 +287,14 @@
     "G1": 0,
     "G2": 0,
     "G3": 0,
-    "G4": 1011
+    "G4": 5131
    },
    "source": "inferencex",
    "stages": {
-    "in_scope": 20364,
-    "recoverable": null,
+    "in_scope": 8695,
+    "recoverable": 1753,
     "rows_held": 85325,
-    "scored": 1011,
+    "scored": 5131,
     "units": 20364
    },
    "unresolved": {
@@ -289,8 +308,8 @@
  "problems": [],
  "scored": {
   "configiq": 0,
-  "inferencex": 1011
+  "inferencex": 5131
  },
- "snapshot_id": "2026-12-01_blis-v0.20.0_ix-api-2026-12-01",
+ "snapshot_id": "2026-12-02_blis-v0.21.0_ix-api-2026-12-02",
  "training": {}
 }

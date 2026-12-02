@@ -38,12 +38,12 @@
   },
   "G4": {
    "itl": {
-    "mape": 25.78217327603712,
+    "mape": 25.7820876364397,
     "n": 267,
     "signed_median": -2.323856957862576
    },
    "tpot": {
-    "mape": 26.28531123302425,
+    "mape": 26.285337751412822,
     "n": 267,
     "signed_median": 1.075196756734844
    }
@@ -54,14 +54,14 @@
   {
    "accuracy": {
     "itl": {
-     "mape": 19.685639850707425,
+     "mape": 19.685473559909795,
      "n": 150,
-     "signed_median": -15.121353290682922
+     "signed_median": -15.120249587274
     },
     "tpot": {
-     "mape": 20.106300535339983,
+     "mape": 20.106294072238047,
      "n": 150,
-     "signed_median": -11.551000726605698
+     "signed_median": -11.550678599091697
     }
    },
    "gap": null,
@@ -71,14 +71,14 @@
   {
    "accuracy": {
     "itl": {
-     "mape": 67.90671996308566,
+     "mape": 67.90690425299431,
      "n": 36,
      "signed_median": 49.1458812304811
     },
     "tpot": {
-     "mape": 68.15182694600541,
+     "mape": 68.15203449561183,
      "n": 36,
-     "signed_median": 48.689677928280304
+     "signed_median": 48.69013775972201
     }
    },
    "gap": null,
@@ -88,12 +88,12 @@
   {
    "accuracy": {
     "itl": {
-     "mape": 14.573841345046532,
+     "mape": 14.573947841300106,
      "n": 35,
      "signed_median": 10.276743494311782
     },
     "tpot": {
-     "mape": 18.024386586772007,
+     "mape": 18.02453904672019,
      "n": 35,
      "signed_median": 11.413892556266457
     }
@@ -105,14 +105,14 @@
   {
    "accuracy": {
     "itl": {
-     "mape": 25.942548065370076,
+     "mape": 25.94232424964481,
      "n": 30,
-     "signed_median": -18.014567164629966
+     "signed_median": -18.01454110364967
     },
     "tpot": {
-     "mape": 25.07628613405131,
+     "mape": 25.076044187553414,
      "n": 30,
-     "signed_median": -17.354480055436927
+     "signed_median": -17.354442958074014
     }
    },
    "gap": null,
@@ -122,14 +122,14 @@
   {
    "accuracy": {
     "itl": {
-     "mape": 12.374467461686386,
+     "mape": 12.374369368767981,
      "n": 16,
-     "signed_median": -11.213859231446321
+     "signed_median": -11.213445505311416
     },
     "tpot": {
-     "mape": 10.351570893857685,
+     "mape": 10.351727167980057,
      "n": 16,
-     "signed_median": 3.511049690581333
+     "signed_median": 3.5113374722939694
     }
    },
    "gap": null,
@@ -165,13 +165,13 @@
   "command": "orchestrator/nightly/configiq_night.py: score_configiq.py over every configiq anchor unit, then build_classes.py derive-configiq",
   "dataset": "21cc6eb06b1934485a83b17a93e634ef38b5799e",
   "heads": {
-   "blis": "3f4234d44395cc0f084a4e7e832047e683d7fbdf",
-   "catalog": "3f4234d44395cc0f084a4e7e832047e683d7fbdf",
+   "blis": "7eee6fd75b21915a7cdd95634f66c175298409d1",
+   "catalog": "7eee6fd75b21915a7cdd95634f66c175298409d1",
    "dataset": "21cc6eb06b1934485a83b17a93e634ef38b5799e",
-   "harness": "fedfc79c27eb8169d6eeff1749cfb8bb8a93d070",
-   "registry": "3f4234d44395cc0f084a4e7e832047e683d7fbdf"
+   "harness": "9ec8e4508801a41510a7785ed7fd406092268fc5",
+   "registry": "7eee6fd75b21915a7cdd95634f66c175298409d1"
   },
-  "pulled_at": "2026-12-01",
+  "pulled_at": "2026-12-02",
   "split": "none (anchor-only, D9)"
  },
  "refusals": [],
