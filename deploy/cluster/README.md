@@ -80,6 +80,15 @@ Nothing here holds a credential. The one secret is created by hand (step 3).
 
    Once a dry run is good, drop `dry_run` and let the schedule run.
 
+7. **Serve the site from the store** (discussion #207, 4.1 to 4.3; issue #214). This needs the archive seeded: `/store/site/archive/snapshots/` must hold every snapshot in git's `data/snapshots/` byte for byte, or the night's seed refuses. Set:
+
+   | Variable | Value | Unset |
+   |---|---|---|
+   | `NIGHTLY_SITE` | `true` | the night writes only git's `data/`; no staging, promote or `site-view` |
+   | `PAGES_DATA` | `site-view` | `pages.yml` builds from git's `data/` |
+
+   Set `NIGHTLY_SITE` first and dispatch `api-nightly.yml`. The night seeds `staging/<run>-<attempt>` from git's `data/`, the `promote` job makes it the first view (`/store/site/current`) and uploads it as the `site-view` artifact, and `publish` pushes to git as before. Then set `PAGES_DATA` and dispatch `pages.yml`. Git's `data/` is still published every night, so unsetting either variable goes back.
+
 ## Upgrading
 
 Edit `runner-values.yaml` and run `helm upgrade blis-dashboard-nightly <same chart and version> -n blis-accuracy -f deploy/cluster/runner-values.yaml`; the controller likewise, with `controller-values.yaml` and `--skip-crds`. A runner already running a job finishes it on the old template. When `harness/harness.pin` moves `GO_VERSION`, move the `go-toolchain` image to the matching `golang:<version>-bookworm` digest; `orchestrator/test_cluster_deploy.py` fails until they match. `setup-python` is not seeded: it downloads Python 3.13 on every night, which inference-sim's cluster runners found slow on the cluster's egress (inference-sim#2752), so check that step's time on the first night.
