@@ -1,6 +1,6 @@
 # Extractor → summary contract (Discussion #28)
 
-The scorer (`score.py`) writes one **contract directory** per scored run (one BLIS release over one frozen API pull). The summary builder (`build_summary_v2.py`) reads it and writes `summary.json` v3 (`schemas/summary.v3.json`). Snapshots published as v2 (`schemas/summary.v2.json`, with the frozen record schema `schemas/fidelity.v2.json`) never change (COV-8); the validator and the web still read them.
+The scorer (`score.py`) writes one **contract directory** per scored run (one BLIS release over one frozen API pull). The summary builder (`build_summary_v2.py`) reads it and writes `summary.json` v5 (`schemas/summary.v5.json`: v3 plus the optional `decisions` block). Snapshots published as v2 (`schemas/summary.v2.json`, with the frozen record schema `schemas/fidelity.v2.json`) or v3 (`schemas/summary.v3.json`) never change (COV-8); the validator and the web still read them. A prior summary of another version is never merged into a v5 one: the night scores the window again. v4 (`schemas/summary.v4.json`, v3 plus `coverage.by_source`, the configiq source) is a schema of its own that no builder writes.
 
 The v1 db-dump pipeline has been retired (its workflows and dump-ingest scripts removed). `build_summary.py` (shared arithmetic), `schemas/summary.v1.json` and the three committed db-dump snapshots are unchanged and still read by the UI.
 
@@ -16,6 +16,7 @@ The v1 db-dump pipeline has been retired (its workflows and dump-ingest scripts 
 | `not_scored.jsonl` | one canonical JSON object per line | G5 point (design §11.4) |
 | `failed.jsonl` | one canonical JSON object per line | point whose scoring failed (below) |
 | `provenance.json` | one canonical JSON object | run |
+| `decision_cases.json` | one canonical JSON object, optional | run (written by `cli.py decide`) |
 
 Every scored `point_id` appears exactly once in each of `points.csv`, `fidelity.jsonl` and `facets.json`. A G5 `point_id` appears only in `not_scored.jsonl`, and a failed one only in `failed.jsonl`. The three counts sum to `provenance.json`'s `points` (COV-1).
 
@@ -123,7 +124,10 @@ Snapshots published before this identity carry `point_id`s of an eight-field ide
                 "model": "<catalog name>", "gpu": "…", "precision": "…", "framework": "vllm",
                 "serving": "aggregated", "spec_method": "…",
                 "parallelism": {"tp": 1, "pp": 1, "dp": 1, "ep": 1},
-                "image": "…", "vllm_version": "…"}}
+                "image": "…", "vllm_version": "…",
+                "decision": {"case": "<model>|<hardware>|<precision>|<isl>x<osl>", "config": "vllm|tp8ep8dpa", "conc": 64,
+                             "measured": {"x": …, "i": …, "t": …}, "predicted": {"x": …, "i": …, "t": …} | null,
+                             "date": "2026-06-01", "row_id": 412217}}}
 ```
 
 - `sweep_id` groups the points of one measured curve for the shape metric. Shape is computed within a sweep only, so two dates never mix into one curve.
@@ -132,6 +136,11 @@ Snapshots published before this identity carry `point_id`s of an eight-field ide
   - The validator refuses a contract that breaks either rule.
 - `model` here is the catalog model BLIS priced, which is what the tables show. `identity.model` stays the InferenceX slug.
 - `vllm_version` is the build's version string from the server-log banner (e.g. `0.30.1rc1.dev493+gac9126e58`), shown as the row's vLLM badge.
+- `decision` (optional, single-turn points) is what the decision grades read of the point ([decision-grades.md](../../docs/decision-grades.md)). Either the record above or `{"excluded": "<reason>"}` for a point whose API row lacks `tput_per_gpu`, `p90_intvty` or `p90_ttft` (`row_lacks_<metric>`, counted, never silent). `case` is the row's model slug, chip, precision and `<isl>x<osl>`; `config` is the InferenceX configuration label without the image and the concurrency (`decision_cases.configuration_key`). `measured` is the mean over the unit's measurements of the row's throughput per GPU (`x`), P90 interactivity (`i`) and P90 TTFT in seconds (`t`). `predicted` is the Result's figures at cluster scope: `total_tokens_per_second_per_gpu`, `interactivity_p90` (not `itl_p90_ms`, which a replay Result holds as the client's chunk gap), and `ttft_p90_ms` over 1000; null when the Result lacks one. `date` and `row_id` (the unit's latest API record id) order repeated measurements. `conc` and `date` must equal the point's identity. An agentic point has none and is counted as `agentic`. The validator (`contract.validate_dir`) refuses a malformed entry.
+
+### `decision_cases.json`
+
+Optional. Written by `cli.py decide` (`score --decisions` runs it) beside the contract's other files; the dump lane keeps and reuses its own with the rest of its result, and `dump_lane.add_lane` merges the two lanes'. `{"schema": 1, "epsilon": 0.05, "artifact": null | {dir, training_data_hash, role_counts, writer_commit, features}, "scored": N, "excluded": {reason: n}, "groups": {"<case key>": {"points": [{"name": <point_id>, <the facets' decision record>}], "stage": null | {"on_front": {front: [names]}, "p": {front: [{a, b, p_a_dominates_b, p_b_dominates_a}]}}}}}`. `groups` holds every case key with a point, whether or not it is a decision case; the case rule (three configurations at three or more concurrencies each, `decision_cases.select`) is applied when the summary is built. `excluded` counts the scored points that have no record, by reason, and the measurements superseded by a later one. `stage` is the `blis front --all-pairs` answer for a decision case, adapted by `decision_grades.stage_from_front_report`. The summary builder turns it into the `decisions` block and publishes nothing of one point or one case. The validator checks its shape.
 
 ### `not_scored.jsonl` and `failed.jsonl`
 
@@ -178,12 +187,13 @@ One line per G5 point, sorted by `point_id` (`schemas/summary.v3.json#/definitio
 
 ## The summary
 
-`summary.json` v3 carries, beside v1's tree of points:
+`summary.json` v5 carries, beside v1's tree of points:
 
 - `headline`: the accuracy over every graded point, G1 to G4, and for each grade its share of the graded points and its own accuracy (`headline.headline`, COV-11). Each figure is `{mape, n}`; one over fewer than `min_points` (10) points is `"too few points"`, never a number.
 - `coverage`: graded points over all points, split by engine, engine release, chip and grade, with the failed points and the records the ledger left out (`headline.coverage`, COV-7). Every anchor unit counts, including repeat runs the tree shows as one point.
 - `backlog.top`: the ten most common reasons a point is not G1 (`backlog.top`).
 - `not_scored` and `failed`: the two lists, as the contract holds them.
+- `decisions` (optional): the decision grades, aggregated over decision cases and model-chip groups, with their counts and the stage artifact. Absent when the contract holds no `decision_cases.json`. [decision-grades.md](../../docs/decision-grades.md).
 
 Beside `data/latest/summary.json` the nightly publishes the backlog (`build_summary_v2.backlog_of`, design §11.6): per engine, every G5 reason and every substitution, ranked by the points fixing it alone would grade (`alone`), then the points it blocks (G5) and demotes (graded below G1). The publish job fails when the summary has no coverage or the backlog is missing (COV-7).
 
@@ -208,6 +218,8 @@ The fabric between a run's engines is a catalog property, not a run value, so no
 ## Tests that need a simulator
 
 `test_inferencex_client_sim.py` holds the two COV-12 warm-up tests that run a real `blis replay`. They need a simulator build whose Result has `request_rows` (trace version 4). No released simulator writes `request_rows` yet, so no workflow runs these tests. Without `BLIS_BIN` both fail, and X16 forbids skipping them. A job that always failed would hide real failures, and a gated job has no build to gate on. They run by hand with `BLIS_BIN` and `BLIS_SCENARIO_DIR` set. This is an open item: the job is added with the first simulator build that writes `request_rows`, and no test watches for that build.
+
+`test_decision_front_sim.py` runs a real `blis front` over a case built from `blis run` Results of the pinned tree's example scenarios: it needs `BLIS_BIN` and `BLIS_SUBSTRATE`, and fails without them.
 
 ## Single-turn data-parallel balancer
 

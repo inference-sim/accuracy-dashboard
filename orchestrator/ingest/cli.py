@@ -16,11 +16,16 @@
       The grade split of a frozen pull, graded from its data by the scorer without a simulator, as
       one JSON document counting rows and units apart (coverage.py).
 
+  cli.py decide --contract CONTRACT --work WORK --blis BLIS [--catalog CAT] [--out FILE]
+      Run the decision stage (`blis front`) over the decision cases of a scored contract and write decision_cases.json
+      beside it (decision_run.py). `score --decisions` does the same after it writes the contract.
+
 Nothing in the nightly pipeline calls this. Run by path, like the other orchestrator scripts.
 """
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import re
 import subprocess
@@ -40,6 +45,8 @@ import clients  # noqa: E402
 import commit_distance as cdist  # noqa: E402
 import contract  # noqa: E402
 import coverage as cv  # noqa: E402
+import decision_cases as dcs  # noqa: E402
+import decision_run as drun  # noqa: E402
 import dump_extract as dx  # noqa: E402
 import dump_lane as dl  # noqa: E402
 import supplemental as sup  # noqa: E402
@@ -556,6 +563,11 @@ def cmd_score(a) -> int:
         # The run is the reconstructed-recipe class, not a regular release: the summary builder refuses it (build_summary_v2).
         prov["recipe_class"] = supplemental_class
     sc.write_contract(Path(a.out), outcomes, prov)
+    if getattr(a, "decisions", False):
+        rc = cmd_decide(argparse.Namespace(contract=a.out, work=str(work), blis=str(blis), catalog=a.catalog, out=None,
+                                           epsilon=dcs.DEFAULT_EPSILON))
+        if rc != 0:
+            return rc
     problems = contract.validate_dir(a.out)
     for p in problems:
         _log(f"INVALID: {p}")
@@ -563,6 +575,30 @@ def cmd_score(a) -> int:
     failed = sum(1 for o in outcomes if o.faults)
     _log(f"score: {scored} scored, {len(outcomes) - scored - failed} not scored, {failed} failed -> {a.out}")
     return 1 if problems else 0
+
+
+def cmd_decide(a) -> int:
+    """decision_cases.json of a scored contract: its decision cases, each with the stage's answer (decision_run.py). The
+    file is written to --out, by default beside the contract's other files."""
+    d = Path(a.contract)
+    facets = json.loads((d / contract.FACETS_JSON).read_text())
+    with open(d / contract.POINTS_CSV, newline="") as fh:
+        grades = {r["point_id"]: r[contract.GRADE_COLUMN] for r in csv.DictReader(fh)}
+    doc = dcs.collect(facets, grades, a.epsilon)
+    cases, counts = dcs.select(doc)
+    _log(f"decide: {counts['scored']} scored points, {counts['points']} in {counts['cases']} decision cases "
+         f"of {counts['groups']} model-chip groups; left out {counts['excluded']}")
+    import tempfile
+    try:
+        with tempfile.TemporaryDirectory(prefix="decide-") as scratch:
+            doc = drun.run(doc, Path(a.work), str(Path(a.blis).resolve()), scratch=Path(scratch),
+                           catalog=Path(a.catalog) if a.catalog else None, log=_log)
+    except (drun.DecisionRunError, OSError, ValueError) as e:
+        _log(f"FATAL: the decision stage: {e}")
+        return 2
+    out = Path(a.out) if a.out else d / dcs.FILE
+    out.write_text(contract.canonical_dumps(doc) + "\n")
+    return 0
 
 
 def cmd_coverage(a) -> int:
@@ -608,6 +644,14 @@ def mergeable(prior: dict | None, schema_version: int) -> bool:
     holds no point tonight's contract can carry over (COV-8 keeps it unchanged), so the night
     fetches and scores the whole window instead."""
     return prior is not None and prior.get("schema_version") == schema_version and not _has_legacy_ids(prior)
+
+
+def carries_api_decisions(prior: dict | None) -> bool:
+    """Whether last night's summary holds decision grades over points of the API lane. A summary keeps no per-point record, so
+    a night that merged a delta into it would lose those points from the cases: the night rescores the window instead. The dump
+    lane's cases are not lost, its result keeping decision_cases.json."""
+    counts = ((prior or {}).get("decisions") or {}).get("counts") or {}
+    return bool(counts.get("points_from_api_lane"))
 
 
 def run_harness(cmd: list[str]) -> int:
@@ -716,7 +760,7 @@ def cmd_nightly(a) -> int:
         window_ids = set(anchors)
         prior = interned.load(latest_path) if latest_path.is_file() else None
         whole = (blis_changed or not last_ids or not mergeable(prior, bsv2.SCHEMA_VERSION)
-                 or not same_harness(prior, harness_now))
+                 or not same_harness(prior, harness_now) or carries_api_decisions(prior))
         to_fetch = window_ids if whole else (window_ids - set(last_ids))
         _log(f"nightly: window {len(listed)} units, {len(window_ids)} of them anchor units; "
              f"fetch {'every one' if whole else f'{len(to_fetch)} new'}")
@@ -761,7 +805,7 @@ def cmd_nightly(a) -> int:
             lane_dir, lane, lane_scored, dump_units = dl.night_lane(
                 extract=Path(a.dump_extract), state=Path(a.dump_state), anchors=anchors, force=a.dump_force,
                 key_args={"blis_release": a.blis_tag, "harness_commit": harness_now, "catalog_release": release,
-                          "registry_release": release}, score=dump_score, log=_log)
+                          "registry_release": release, "decisions": dcs.SCHEMA}, score=dump_score, log=_log)
         except (dl.LaneError, dx.DumpError, OSError, ValueError) as e:
             _log(f"FATAL: the dump lane: {e}")
             return 2
@@ -794,7 +838,7 @@ def cmd_nightly(a) -> int:
         # IS the store). A BLIS release (or the seed) rebuilds the whole window from the contract.
         # A prior that is not mergeable was never merged into: pull_fn fetched the whole window.
         if (mergeable(prior, bsv2.SCHEMA_VERSION) and prior["provenance"]["blis"]["release"] == blis_tag
-                and same_harness(prior, harness_now)):
+                and same_harness(prior, harness_now) and not carries_api_decisions(prior)):
             summary = bsv2.build_merged(prior, contract_dir, window_ids, generated_at=gen_at,
                                         evaluator_commit=a.evaluator_commit or "local",
                                         work=Path(a.score_work or contract_dir.parent) / "merge", lane_dir=lane_dir)
@@ -918,6 +962,18 @@ def main(argv=None) -> int:
     s.add_argument("--max-rss-mb", type=int, default=0,
                    help="per-replay resident-memory ceiling MB (0=none); over-limit agentic replays -> not_scored:insufficient_memory")
 
+    s.add_argument("--decisions", action="store_true",
+                   help="after the contract is written, run the decision stage over its decision cases and write "
+                        "decision_cases.json beside it (the decide command)")
+
+    dp = sub.add_parser("decide", help="the decision stage over the decision cases of a scored contract")
+    dp.add_argument("--contract", required=True, help="the scored contract directory")
+    dp.add_argument("--work", required=True, help="the scorer's work directory, where it kept each point's Result")
+    dp.add_argument("--blis", required=True, help="the blis binary (see score --blis); its `blis front` is run")
+    dp.add_argument("--catalog", help="the catalog the scorer read: chip bandwidth and FP8 rate are given to the stage from it")
+    dp.add_argument("--out", help="the file to write (default: decision_cases.json in the contract directory)")
+    dp.add_argument("--epsilon", type=float, default=dcs.DEFAULT_EPSILON)
+
     c = sub.add_parser("coverage", formatter_class=argparse.RawDescriptionHelpFormatter,
                        help="the grade split of a frozen pull, graded from its data without a simulator",
                        description=cv.__doc__ + "\nThe pull's point ids may be of an older identity: with --rows the window's rows "
@@ -986,7 +1042,8 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     if a.cmd == "nightly" and bool(a.dump_extract) != bool(a.dump_state):
         ap.error("--dump-extract and --dump-state go together")
-    return {"pull": cmd_pull, "score": cmd_score, "coverage": cmd_coverage, "nightly": cmd_nightly}[a.cmd](a)
+    return {"pull": cmd_pull, "score": cmd_score, "coverage": cmd_coverage, "nightly": cmd_nightly,
+            "decide": cmd_decide}[a.cmd](a)
 
 
 if __name__ == "__main__":

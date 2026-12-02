@@ -27,6 +27,7 @@ from pathlib import Path
 
 import inferencex_runners as ir
 import pyrepr
+import stated_rules as sr
 
 VLLM_DEFAULTS_PATH = Path(__file__).resolve().parent.parent / "vllm_defaults.json"
 
@@ -300,6 +301,7 @@ def merge(readings: dict[str, Reading], vllm_defaults: dict, requested=None) -> 
                     break
         out[path] = st
     _translate_releases(out)
+    _translate_kv_offloading(out)
     return out
 
 
@@ -322,6 +324,45 @@ def _translate_releases(settings: dict[str, Setting]) -> None:
         path="attention_config.indexer_kv_dtype", value="mxfp4", source=fp4.source, requested=True,
         translated="the run's use_fp4_indexer_cache=True is indexer_kv_dtype=mxfp4 since vLLM #52550; its "
                    f"indexer_kv_dtype {kv.value if kv is not None else None!r} was its release's unread default")
+
+
+KV_OFFLOAD_CONNECTOR = "kv_transfer_config.kv_connector"
+KV_OFFLOAD_BYTES = "kv_transfer_config.kv_connector_extra_config.cpu_bytes_to_use"
+KV_OFFLOAD_PER_RANK = KV_OFFLOAD_BYTES + "_per_rank"
+
+
+def _translate_kv_offloading(settings: dict[str, Setting]) -> None:
+    """`--kv-offloading-size N` (GiB), as vLLM itself turns it into a KV transfer config, and named on the point.
+
+    VllmConfig._post_init_kv_transfer_config (vllm/config/vllm.py:1262-1291 at vLLM 0fda86a35419) reads CacheConfig.kv_offloading_size
+    and, for the native backend, sets kv_connector to SimpleCPUOffloadConnector when VLLM_USE_SIMPLE_KV_OFFLOAD is set and to
+    OffloadingConnector otherwise, kv_connector_extra_config.cpu_bytes_to_use to N * 2**30 (GiB, not the decimal gigabytes an
+    InferenceX metric reports), and kv_role to kv_both. The size is "the total buffer size summed across all TP ranks"
+    (vllm/config/cache.py:403), which is what cpu_bytes_to_use is (_write_offload divides it by the engine's ranks). The lmcache
+    backend keeps its capacity in a separate server and states no bytes. A run that also states the bytes itself (a recipe's
+    cpu_bytes_to_use, or per rank) is taken at its own figure, and the size is left as the field list classifies it."""
+    size = settings.get("kv_offloading_size")
+    if size is None or size.conflict is not None or not size.requested or isinstance(size.value, bool):
+        return
+    backend = settings.get("kv_offloading_backend")
+    if backend is not None and backend.value not in (None, "native"):
+        return
+    if any(k in settings and settings[k].requested for k in (KV_OFFLOAD_BYTES, KV_OFFLOAD_PER_RANK, KV_OFFLOAD_CONNECTOR)):
+        return
+    try:
+        nbytes = int(float(size.value) * (1 << 30))
+    except (TypeError, ValueError):
+        return
+    simple = settings.get("env.VLLM_USE_SIMPLE_KV_OFFLOAD")
+    connector = "SimpleCPUOffloadConnector" if simple is not None and simple.requested and _is_true(simple.value) else "OffloadingConnector"
+    why = (f"the run set kv_offloading_size={size.value!r} GiB; vLLM turns it at startup into kv_connector {connector}, "
+           f"cpu_bytes_to_use {nbytes} ({size.value!r} x 2**30, GiB) and kv_role kv_both (vllm/config/vllm.py:1262-1291 at 0fda86a35419), "
+           f"and the scenario states that")
+    for path, value in ((KV_OFFLOAD_CONNECTOR, connector), (KV_OFFLOAD_BYTES, nbytes), ("kv_transfer_config.kv_role", "kv_both")):
+        settings[path] = Setting(path=path, value=value, source=size.source, requested=True,
+                                 translated=why if path == KV_OFFLOAD_CONNECTOR else None)
+    del settings["kv_offloading_size"]
+    settings.pop("kv_offloading_backend", None)
 
 
 # The sources that record the values passed, and those that record the values resolved.
@@ -437,7 +478,7 @@ def read_all(server_log: str, launch_config: dict | None) -> tuple[dict[str, Rea
 # copied into the block's env as the launch gave it. The connector's own options go under the
 # Deployment's offload.connector_options, as blis-vllm rules/engineconfig/connector.go names them.
 _SAME_NAME = (
-    "all2all_backend", "async_scheduling", "block_size", "cp_kv_cache_interleave_size", "dcp_comm_backend",
+    "all2all_backend", "async_scheduling", "block_size", "cpu_offload_gb", "cp_kv_cache_interleave_size", "dcp_comm_backend",
     "dcp_q_replicate", "disable_cascade_attn", "disable_custom_all_reduce", "disable_hybrid_kv_cache_manager",
     "enable_chunked_prefill", "enable_prefix_caching", "language_model_only", "gpu_memory_utilization", "kv_cache_memory_bytes", "long_prefill_token_threshold",
     "long_prefill_token_threshold_adaptive", "mamba_cache_dtype", "mamba_cache_mode", "mamba_ssm_cache_dtype",
@@ -490,6 +531,9 @@ def speculative_block(engine: dict) -> tuple[dict | None, str]:
     for key, tokens in (("speculative_config", "num_speculative_tokens"), ("speculative", "num_spec_tokens")):
         if isinstance(engine.get(key), dict):
             return engine[key], tokens
+    if engine.get("speculative_algorithm") is not None:
+        # SGLang states speculation flat, under its own names; the engine reads the draft length as the tokens it verifies (num_draft_tokens).
+        return {k: engine[k] for k in sr.SGLANG_SPECULATION if k in engine}, "speculative_num_draft_tokens"
     return None, "num_spec_tokens"
 
 
@@ -651,6 +695,8 @@ class Names:
     value_renames: tuple = ()               # a value an earlier release spelled differently (translate_renamed_values)
     run_release: str | None = None          # the release the run measured, None when its build names none (nightly, custom)
     modelled_release: str | None = None     # the release the scoring simulator models
+    engine: str = "vllm"                    # the engine kind: which tables of stated_rules.py apply
+    layout: dict | None = None              # path -> f(setting, settings) -> (scenario location, value) | None: a field the pool's shape states
 
 
 @dataclass
@@ -874,7 +920,9 @@ def decide(settings: dict[str, Setting], field_list, part: str | None = None, fa
     for path, st in sorted(settings.items()):
         if path in DERIVED:
             continue
-        if path in ROLES:
+        if path in ROLES and not (nm.engine == "sglang" and ROLES[path] == "drafter" and not st.requested):
+            # SGLang resolves an unset speculative_draft_model_path to the target's own path when the draft is the target's MTP
+            # layer, so the printout names a drafter the run never asked for; only a path the launch command set is the run's.
             d.roles[ROLES[path]] = st.value
         if path in POOL_ROLE:
             if st.value is not None and POOL_ROLE[path].get(st.value) != "colocated":
@@ -893,6 +941,20 @@ def decide(settings: dict[str, Setting], field_list, part: str | None = None, fa
             # A setting the run made under an earlier release's name is the run's own setting in this release's field: a
             # resolved_differs (G2). other_release is the grade's own band for the ENGINE release (grade.grade names it).
             d.substitutions.append({"kind": "resolved_differs", "subject": path, "detail": st.translated})
+        if st.requested and st.value is not None and nm.layout and path in nm.layout:
+            placed = nm.layout[path](st, settings)
+            if placed is not None:
+                # The field is stated by the pool's layout, not as an engine key (SGLang's ep_size is the pool's expert parallelism).
+                d.mapped[placed[0]] = (path, placed[1])
+                d.args.append({**rec, "blis_field": placed[0], "_value": placed[1]})
+                continue
+        if st.requested and st.value is not None:
+            refused = sr.refused_value(nm.engine, path, st.value, settings, field_list)
+            if refused is not None:
+                # The engine's Resolve step refuses this value: carrying it would turn a point it can answer into a refusal.
+                d.substitutions.append({"kind": "estimated", "subject": path, "detail": sr.not_carried_detail(path, st.value, refused)})
+                d.args.append({**rec, "blis": None, "match": "approximated", "note": d.substitutions[-1]["detail"]})
+                continue
         if st.requested:
             dec = fl.decide(field_list, path, set_by_run=True)
             if dec.g5:
@@ -904,27 +966,40 @@ def decide(settings: dict[str, Setting], field_list, part: str | None = None, fa
                     facts = facts_of(st.value, settings) if facts_of else {"value": st.value}
                     appr = fl.approximate(f_.estimation, facts)
                 if appr is None:
-                    d.reasons.append(f"{dec.g5['code']}:{path}")
+                    how = sr.classify(nm.engine, path, st.value, settings) if dec.g5["code"] == "field_not_modelled" else None
+                    if how is None:
+                        d.reasons.append(f"{dec.g5['code']}:{path}")
+                        continue
+                    kind_, rule_ = how
+                    if kind_ == sr.NOT_CARRIED_KIND:
+                        d.substitutions.append({"kind": "estimated", "subject": path,
+                                                "detail": sr.not_carried_detail(path, st.value, rule_.why)})
+                        d.args.append({**rec, "blis": None, "match": "approximated", "note": d.substitutions[-1]["detail"]})
+                        continue
+                    # The engine reads and prices the field when it is stated, whatever its list says (stated_rules.CARRIED):
+                    # the value is written as the run set it, below, and the point names that it was.
+                    d.substitutions.append({"kind": "estimated", "subject": path,
+                                            "detail": f"stated and carried, {st.value!r}: {rule_.why}"})
+                else:
+                    unfit = [f2 for f2, v2 in sorted(appr["mode"].items()) if v2 is not None and not mode_value_fits(field_list, f2, v2)]
+                    if unfit:
+                        # A mode value the field list's own value classes do not accept (or, for a field with none, that is not a value
+                        # at all, such as a sentence) is not written into the engine block.
+                        d.reasons += [f"field_unclassified:{f2}" for f2 in unfit]
+                        continue
+                    mode = json.dumps(appr["mode"], sort_keys=True)
+                    d.substitutions.append({"kind": "execution_mode", "subject": path,
+                                            "detail": f"priced as {mode}: {appr['differs']} ({appr['evidence']})"})
+                    d.args.append({**rec, "blis": None, "match": "approximated", "note": d.substitutions[-1]["detail"]})
+                    for f2, v2 in sorted(appr["mode"].items()):
+                        if v2 is None:
+                            continue    # the mode is the field left unset, as the engine's own choice
+                        sub = location(f2)
+                        if sub is None:
+                            d.reasons.append(f"setting_differs:{f2}")
+                        else:
+                            d.mapped[sub] = (f2, v2)
                     continue
-                unfit = [f2 for f2, v2 in sorted(appr["mode"].items()) if v2 is not None and not mode_value_fits(field_list, f2, v2)]
-                if unfit:
-                    # A mode value the field list's own value classes do not accept (or, for a field with none, that is not a value
-                    # at all, such as a sentence) is not written into the engine block.
-                    d.reasons += [f"field_unclassified:{f2}" for f2 in unfit]
-                    continue
-                mode = json.dumps(appr["mode"], sort_keys=True)
-                d.substitutions.append({"kind": "execution_mode", "subject": path,
-                                        "detail": f"priced as {mode}: {appr['differs']} ({appr['evidence']})"})
-                d.args.append({**rec, "blis": None, "match": "approximated", "note": d.substitutions[-1]["detail"]})
-                for f2, v2 in sorted(appr["mode"].items()):
-                    if v2 is None:
-                        continue    # the mode is the field left unset, as the engine's own choice
-                    sub = location(f2)
-                    if sub is None:
-                        d.reasons.append(f"setting_differs:{f2}")
-                    else:
-                        d.mapped[sub] = (f2, v2)
-                continue
             if dec.substitution and dec.substitution["kind"] == "estimated":
                 est = field_list.lookup(path).estimation
                 if "valid_when" in est:
@@ -1128,6 +1203,7 @@ class Built:
     vllm_names: bool = False                          # the engine block is written in vLLM's own names
     thinking: str | None = None                       # the workload's thinking mode where the run recorded it
     fallback_category: str | None = None              # the acceptance profile's category taken in place of the workload's
+    acceptance_by_flag: bool = False                  # the acceptance length goes to `blis replay` by flag, not as the scenario's pin
     acceptance_from_log: bool = False                 # acceptance_length is the server log's realised mean, not a run setting
 
 
@@ -1389,13 +1465,18 @@ _SPEC_LINE = re.compile(r"SpecDecoding metrics: Mean acceptance length: ([0-9.]+
 
 
 def realised_acceptance(log: str) -> dict | None:
-    """The mean acceptance length the vLLM server logged while it served (its periodic
-    "SpecDecoding metrics: Mean acceptance length: X, ... Drafted: D tokens" lines), or None when
-    the log has none. The figure is the mean of the lines' lengths weighted by the tokens each
-    interval drafted, which is the length over all drafts when the draft length is fixed. The log
-    covers the server's whole life, warm-up and any other client included, so it is the run's
-    realised acceptance only to that extent; `lines` and `drafted_tokens` say how much it rests on.
-    Idle intervals (nothing drafted) are skipped."""
+    """The mean acceptance length the server logged while it served, or None when the log has none.
+
+    vLLM: its periodic "SpecDecoding metrics: Mean acceptance length: X, ... Drafted: D tokens" lines. The figure is the
+    mean of the lines' lengths weighted by the tokens each interval drafted, which is the length over all drafts when the
+    draft length is fixed. Idle intervals (nothing drafted) are skipped.
+
+    SGLang: its "Decode batch, #running-req: N, ..., accept len: X" lines (scheduler_metrics_mixin.py's decode log, one
+    line per decode_log_interval steps), weighted by the requests running in each interval, since X is the mean over
+    those requests; an idle line (no request running) is skipped. `drafted_tokens` is None there: the line does not say.
+
+    The log covers the server's whole life, warm-up and any other client included, so it is the run's realised acceptance
+    only to that extent; `log_lines` says how much it rests on."""
     total = weighted = 0.0
     lines = 0
     for m in _SPEC_LINE.finditer(log):
@@ -1405,11 +1486,21 @@ def realised_acceptance(log: str) -> dict | None:
         lines += 1
         total += drafted
         weighted += float(m.group(1)) * drafted
+    if lines:
+        return {"mean_acceptance_length": round(weighted / total, 3), "log_lines": lines, "drafted_tokens": int(total)}
+    for m in _SGLANG_ACCEPT_LINE.finditer(log):
+        running, length = int(m.group(1)), float(m.group(2))
+        if running <= 0 or length <= 0:
+            continue
+        lines += 1
+        total += running
+        weighted += length * running
     if not lines:
         return None
-    return {"mean_acceptance_length": round(weighted / total, 3), "log_lines": lines, "drafted_tokens": int(total)}
+    return {"mean_acceptance_length": round(weighted / total, 3), "log_lines": lines, "drafted_tokens": None}
 
 
+_SGLANG_ACCEPT_LINE = re.compile(r"Decode batch, #running-req: (\d+),[^\n]*?accept len: ([0-9.]+)")
 ACCEPTANCE_FIELD = "speculative_config.synthetic_acceptance_length"
 _THINKING_PATHS = ("default_chat_template_kwargs.thinking_mode", "default_chat_template_kwargs.enable_thinking",
                    "default_chat_template_kwargs.thinking")
@@ -1422,6 +1513,8 @@ def engine_takes_acceptance(field_list) -> bool:
     log's realised mean may be pinned in its place (dashboard #59). A list that does not model it
     leaves the acceptance to the registry's profile, and the log's figure is only recorded."""
     import fields as fl
+    if field_list.engine.get("kind") == "sglang":
+        return True     # SGLang's host takes the length by the scenario's acceptance pin (it has no engine field for it)
     f = field_list.lookup(ACCEPTANCE_FIELD)
     return f is not None and f.status == fl.MODELLED
 

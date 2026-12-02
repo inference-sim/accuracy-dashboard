@@ -83,6 +83,24 @@ When a P/D run's own record of the engine arguments is missing or is one worker'
 
 The engine's block takes only the environment variables it reads (`PYTHONHASHSEED`, `VLLM_USE_V2_MODEL_RUNNER` at the pinned list) and refuses any other key. A variable the field list calls `proven_inert` or `inert_unproven` (a timeout, a matmul-precision hint) is therefore recorded on the point (`match: inert` in the fidelity `args`, and for `inert_unproven` the `interim_status` substitution) and not stated in the scenario. Before this rule the scorer stated them and the engine refused all 84 P/D points that reached it.
 
+## A stated setting the field list does not model, with a rule
+
+`settings.decide` refuses a setting the run stated that the engine's field list marks `not_modelled` with no estimation rule
+(G5 `field_not_modelled`). `stated_rules.py` holds three small tables, each row with the public source it rests on, that say which
+of those a point may still be scored with. A field in no table keeps the engine's refusal, and `field_unclassified` and
+`field_not_in_release` are unchanged.
+
+| Table | What the point does | Named as |
+|---|---|---|
+| `CARRIED` | the engine's Resolve step reads and prices the field when it is stated (SGLang's `speculative_algorithm`, `speculative_num_steps`, `speculative_eagle_topk`, `speculative_num_draft_tokens`, stated together, for EAGLE, NEXTN or EAGLE3 and no separate draft checkpoint): the value is written as the run set it | `estimated`, `stated and carried` |
+| `NOT_CARRIED` | the engine does not read or price it (SGLang's `scheduler_recv_interval`, `PYTHONUNBUFFERED`): the value is not written | `estimated`, `stated, not carried: <name>=<value>`, with the reason the run's price may differ |
+| `REFUSED_VALUES` | the field list covers the value and the build's Resolve step refuses it (SGLang `attention_backend` `trtllm_mha` and `trtllm_mla`, and `quantization` `fp8` beside an FP4 checkpoint, on the pinned build only): the value is not written | `estimated`, `stated, not carried` |
+
+A speculative SGLang point states the run's acceptance length by `--speculative-acceptance-length`, from its server log's
+`accept len` lines weighted by the requests running in each line (the engine validates a scenario's pin against a draft length it does
+not resolve with, so no value can be pinned). SGLang's `ep_size` equal to `tp_size` is the pool's expert parallelism, not an engine key.
+`kv_offloading_size` is read as vLLM reads it (GiB, `size * 2**30`) into the connector and byte count vLLM resolves it to.
+
 ## Workload mode and category of a speculative point
 
 A speculative point's acceptance profile is keyed by the workload's category and thinking mode (design D8, §11.2). The

@@ -161,7 +161,7 @@ def _install(monkeypatch, fakes, scored_ids):
     monkeypatch.setattr(cli, "run_harness", fakes.run_harness)
     import build_summary_v2
     def fake_build(contract_dir, *, generated_at, evaluator_commit):
-        return {"schema_version": 3, "snapshot_id": "2026-10-23_blis-v0.12.0_ix-api-2026-10-23",
+        return {"schema_version": build_summary_v2.SCHEMA_VERSION, "snapshot_id": "2026-10-23_blis-v0.12.0_ix-api-2026-10-23",
                 "generated_at": generated_at,
                 "provenance": {"ingest": "api", "blis": {"release": "v0.12.0"},
                                "harness_commit": cli.harness_commit_now(),

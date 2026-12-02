@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Build summary.json v3 from a contract directory (orchestrator/ingest/CONTRACT.md).
+"""Build summary.json v5 from a contract directory (orchestrator/ingest/CONTRACT.md).
 
 Input: a contract directory -- points.csv, fidelity.jsonl, facets.json, not_scored.jsonl,
-failed.jsonl, provenance.json. Output: summary.json v3 (schemas/summary.v3.json).
+failed.jsonl, provenance.json. Output: summary.json v5 (schemas/summary.v5.json).
 
 The tree's arithmetic is v1's, imported from build_summary rather than copied: per-point error,
 sweep shape re-anchored at the lowest surviving concurrency, every level averaging |point
@@ -16,6 +16,10 @@ grade's share and accuracy and every figure's point count (headline.headline, CO
 coverage by engine, engine release, chip and grade (headline.coverage, COV-7); the G5 and
 failed points; and the ten most common reasons a point is not G1 (backlog.top). The headline
 and coverage count every point of the contract, repeats included: each is one anchor unit.
+
+When the contract holds decision_cases.json (decision_cases.py, written by `cli.py decide`), the summary carries a `decisions`
+block: the decision grades aggregated over cases and model-chip groups (decision_grades.py), the counts and the stage's artifact.
+Without the file the key is absent. Nothing of one point or one case is published.
 
 A contract holding a failed point whose fault is not a runner limit is refused: such a run has
 not finished scoring, and publishes nothing (COV-8; CONTRACT.md, Failed points).
@@ -41,10 +45,13 @@ import assess  # noqa: E402
 import backlog as bl  # noqa: E402
 import build_summary as v1  # noqa: E402
 import contract  # noqa: E402
+import decision_cases as dcs  # noqa: E402
 import grade as gr  # noqa: E402
 import headline as hl  # noqa: E402
 
-SCHEMA_VERSION = 3
+# 5: v3 plus the `decisions` block (schemas/summary.v5.json). v4 (v3 plus coverage.by_source, the configiq source) is a schema of
+# its own and no builder writes it.
+SCHEMA_VERSION = 5
 BACKLOG_TOP = 10
 
 
@@ -410,6 +417,7 @@ def build(directory: Path, *, generated_at: str, evaluator_commit: str) -> dict:
         "vllm_ref": prov_in["vllm_ref"], "vllm_max_distance": prov_in["vllm_max_distance"],
         "fields_sha256": prov_in["fields_sha256"], "pulled_at": prov_in["pulled_at"], "corpora": prov_in["corpora"],
     }
+    decisions = decisions_of(directory, facets)
     return {
         "schema_version": SCHEMA_VERSION,
         "snapshot_id": f"{generated_at[:10]}_blis-{prov_in['blis']['release']}_ix-api-{pull_date}",
@@ -428,7 +436,20 @@ def build(directory: Path, *, generated_at: str, evaluator_commit: str) -> dict:
         "scope": {"measured_exclusions": [], "vllm_version_filter": "all"},
         "not_scored": not_scored,
         "failed": failed,
+        **({"decisions": decisions} if decisions is not None else {}),
     }
+
+
+def decisions_of(directory: Path, facets: dict) -> dict | None:
+    """The `decisions` block of the contract's decision_cases.json, or None when it holds none (the key is then absent)."""
+    path = directory / dcs.FILE
+    if not path.is_file():
+        return None
+    try:
+        doc = dcs.reconcile(dcs.load(path), facets)
+        return dcs.summary_block(doc, facets)
+    except (dcs.DecisionCasesError, ValueError) as e:
+        raise ContractError(f"{dcs.FILE}: {e}") from e
 
 
 def _us(ms):
@@ -628,6 +649,16 @@ def _overlay_delta(base: Path, delta_dir: Path, window_ids: set) -> None:
         (base / name).write_text("".join(contract.canonical_dumps(kept[k]) + "\n" for k in sorted(kept)))
         counts += len(kept)
 
+    # decision_cases.json: the delta's, less the points that left the window. The prior summary keeps no decision record, so the
+    # reconstructed base has none (cli.carries_api_decisions makes a night that would lose some rescore the window).
+    if (delta_dir / dcs.FILE).is_file():
+        doc = dcs.load(delta_dir / dcs.FILE)
+        doc["groups"] = {k: {**g, "points": [p for p in g["points"] if p["name"] in bfac]} for k, g in doc["groups"].items()}
+        doc["groups"] = {k: g for k, g in doc["groups"].items() if g["points"]}
+        (base / dcs.FILE).write_text(contract.canonical_dumps(doc) + "\n")
+    else:
+        (base / dcs.FILE).unlink(missing_ok=True)
+
     # Provenance stays the prior run's for everything that genuinely didn't change on an IX-only
     # night -- BLIS release, field list, corpus, vllm_ref, source -- since nothing was re-scored. But a
     # NEW pull DID fetch the delta, so the two fields that describe the pull event itself must come
@@ -650,7 +681,7 @@ BACKLOG_KIND = "Backlog"
 
 
 def backlog_of(summary: dict) -> dict:
-    """The blocker backlog published beside a v3 summary (design §11.6, COV-7): per engine, every
+    """The blocker backlog published beside a summary (design §11.6, COV-7): per engine, every
     G5 reason and every substitution that holds a point below G1, ranked by the points it blocks
     or demotes (backlog.build). Built from the summary's own points, repeats unfolded, so it is
     the same whether the night scored the window or merged a delta into it."""
@@ -683,7 +714,7 @@ def main(argv=None) -> int:
     a.out.parent.mkdir(parents=True, exist_ok=True)
     a.out.write_text(dumps(summary))
     c = summary["coverage"]
-    print(f"summary.json v3 written: {a.out} (graded {c['graded']}, not scored {c['not_scored']}, "
+    print(f"summary.json v5 written: {a.out} (graded {c['graded']}, not scored {c['not_scored']}, "
           f"failed {c['failed']})", file=sys.stderr)
     return 0
 

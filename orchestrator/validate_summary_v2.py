@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate a summary.json v2 or v3 against its schema (schemas/summary.v2.json, summary.v3.json).
+"""Validate a summary.json v2, v3 or v5 against its schema (schemas/summary.v2.json, summary.v3.json, summary.v5.json).
 
 Each $refs its fidelity record's schema (schemas/fidelity.v2.json for v2; v3 defines none: the per-point record is the substrate's) by its $id,
 so the validator is given a registry holding it. v2 is what snapshots published before grades
@@ -8,11 +8,11 @@ coverage counts match the lists, no point is both scored and not scored, every n
 record's identity hashes to its point_id, and the matrix agrees with itself (tree_problems:
 metrics recompute from points, labels match their rows, one point per concurrency per sweep).
 v2 also: not_scored_reasons count the not-scored codes, every build is measured from the
-snapshot's own vllm_ref, and an exact build sits within its vllm_max_distance. v3 also: every
+snapshot's own vllm_ref, and an exact build sits within its vllm_max_distance. v3 and v5 also: every
 point's grade agrees with its release and the engine release (grade.check: COV-4 to COV-6),
 the headline and coverage recompute from the points and every figure under the minimum is "too
 few points" (COV-11), the grade counts sum to the total (COV-1), and no failed point is other
-than a runner limit (COV-8). Exits non-zero on any problem, never a silent pass.
+than a runner limit (COV-8). v5 also: the `decisions` block's figures agree with its counts (decision_problems). Exits non-zero on any problem, never a silent pass.
 
 v1 snapshots keep using orchestrator/validate_summary.py, unchanged.
 """
@@ -43,7 +43,8 @@ import grade as gr  # noqa: E402
 import headline as hl  # noqa: E402
 
 SCHEMAS = {2: (REPO / "schemas" / "summary.v2.json", REPO / "schemas" / "fidelity.v2.json"),
-           3: (REPO / "schemas" / "summary.v3.json", None)}      # v3 defines no fidelity schema: the per-point record is the substrate's (SUB-19)
+           3: (REPO / "schemas" / "summary.v3.json", None),      # v3 defines no fidelity schema: the per-point record is the substrate's (SUB-19)
+           5: (REPO / "schemas" / "summary.v5.json", None)}      # v5 is v3 plus `decisions`; v4 (coverage.by_source) is never written by the builder
 
 
 def validator(version: int):
@@ -82,6 +83,8 @@ def problems(doc: dict) -> list[str]:
             out.append(f"coverage.not_scored_reasons {cov['not_scored_reasons']} != the not_scored codes {want}")
     else:
         out += _v3_problems(doc, pts)
+    if "decisions" in doc:
+        out += decision_problems(doc["decisions"], len(pts), doc["coverage"])
     scored = [p["point_id"] for p in pts]
     if len(set(scored)) != len(scored):
         out.append("a point_id appears twice in the matrix")
@@ -232,6 +235,73 @@ def _v3_problems(doc: dict, pts: list[dict]) -> list[str]:
     return out
 
 
+UNIT_GRADES = ("f1", "f1_all", "precision", "recall", "order")
+
+
+def decision_problems(d: dict, shown: int, cov: dict) -> list[str]:
+    """What the `decisions` block's schema cannot say: a figure is a mean inside its own interval, a figure over too few groups
+    is withheld and names its reason, a share stays in [0, 1], and the counts do not exceed the points the summary scores."""
+    out = []
+    c = d["counts"]
+    if c["points"] > c["scored"] or c["cases"] > c["points"] or c["groups"] > c["cases"]:
+        out.append("decisions.counts: the points, cases and groups do not nest")
+    if c["scored"] > cov["graded"]:
+        out.append(f"decisions.counts.scored {c['scored']} exceeds coverage.graded {cov['graded']}")
+    if c["points"] + sum(c["excluded"].values()) != c["scored"]:
+        out.append("decisions.counts: the points in cases and the exclusions do not sum to the points scored")
+    if c["stage_cases"] > c["cases"]:
+        out.append("decisions.counts.stage_cases exceeds the cases")
+    for variant, fronts in d["variants"].items():
+        if variant == "stage" and c["stage_cases"] == 0:
+            out.append("decisions: a stage variant over no stage case")
+        for front, grades in fronts.items():
+            for name, b in grades.items():
+                where = f"decisions.{variant}.{front}.{name}"
+                if b["mean"] is None:
+                    if b.get("reason") is None or b["lo"] is not None or b["hi"] is not None:
+                        out.append(f"{where}: a withheld figure names its reason and has no interval")
+                    continue
+                if b["n_groups"] < d["min_groups"] or "reason" in b:
+                    out.append(f"{where}: a figure over {b['n_groups']} groups, the minimum being {d['min_groups']}")
+                if not (b["lo"] - 1e-9 <= b["mean"] <= b["hi"] + 1e-9):
+                    out.append(f"{where}: the mean {b['mean']} is outside its interval [{b['lo']}, {b['hi']}]")
+                if name in UNIT_GRADES and not (-1e-9 <= b["lo"] and b["hi"] <= 1 + 1e-9):
+                    out.append(f"{where}: a share outside [0, 1]")
+                if b["approximate"] != (b["n_groups"] < 30):
+                    out.append(f"{where}: approximate does not follow the 30-group rule (design 11.8)")
+    for variant, fronts in d.get("pooled", {}).items():
+        for front, grades in fronts.items():
+            for name, b in grades.items():
+                where = f"decisions.pooled.{variant}.{front}.{name}"
+                if b["mean"] is None:
+                    if b.get("reason") is None or b["lo"] is not None or b["hi"] is not None:
+                        out.append(f"{where}: a withheld figure names its reason and has no interval")
+                elif name in UNIT_GRADES and not (-1e-9 <= b["lo"] and b["hi"] <= 1 + 1e-9 and -1e-9 <= b["mean"] <= 1 + 1e-9):
+                    out.append(f"{where}: a share outside [0, 1]")
+    for variant, fronts in d.get("order_descriptive", {}).items():
+        for front, b in fronts.items():
+            where = f"decisions.order_descriptive.{variant}.{front}"
+            if b["n_groups"] >= d["min_groups"]:
+                out.append(f"{where}: a descriptive figure over {b['n_groups']} groups, which is a headline figure")
+            if b["correct"] > b["pairs"] or abs(b["mean"] - b["correct"] / b["pairs"]) > 1e-9:
+                out.append(f"{where}: the share is not the named pairs over the ordered pairs")
+            if b["lo"] > b["hi"]:
+                out.append(f"{where}: the interval is reversed")
+    if "cases" in d:
+        if len(d["cases"]) != c["cases"]:
+            out.append(f"decisions.cases holds {len(d['cases'])} cases, counts.cases says {c['cases']}")
+        if sum(len(k["points"]) for k in d["cases"]) != c["points"]:
+            out.append("decisions.cases: the points do not add up to counts.points")
+        if sum(1 for k in d["cases"] if "stage" in k["grades"]) != c["stage_cases"]:
+            out.append("decisions.cases: the cases with a stage do not add up to counts.stage_cases")
+        for k in d["cases"]:
+            n = len(k["points"])
+            for f, lists in k["fronts"].items():
+                if any(i >= n for v in lists.values() for i in v):
+                    out.append(f"decisions.cases {k['key']}: a front names a point that is not in the case")
+    return out
+
+
 def _leaves(doc: dict):
     for m in doc.get("matrix", []):
         for w in m.get("rows", []):
@@ -293,12 +363,12 @@ def _metric_problems(where: str, node: dict, pts: list[dict], doc_version: int =
                 out.append(f"{where}: {tier} {kind} n {got[kind]['n']} != {want[kind]['n']} from its points")
             for m in ("ttft", "tpot"):
                 a, b = got[kind][m], want[kind][m]
-                if doc_version == 3 and a == hl.TOO_FEW:
+                if doc_version >= 3 and a == hl.TOO_FEW:
                     # Published as too few points: the points under it must be fewer than the minimum.
                     if sum(1 for p in _tier_pts(pts, tier) if _get(p, kind, m) is not None) >= hl.MIN_POINTS:
                         out.append(f"{where}: {tier} {kind}.{m} is 'too few points' over enough points")
                     continue
-                if doc_version == 3 and b is not None and \
+                if doc_version >= 3 and b is not None and \
                         sum(1 for p in _tier_pts(pts, tier) if _get(p, kind, m) is not None) < hl.MIN_POINTS:
                     out.append(f"{where}: {tier} {kind}.{m} is a number over fewer than {hl.MIN_POINTS} points (COV-11)")
                     continue

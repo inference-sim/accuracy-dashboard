@@ -31,6 +31,7 @@ import extract_single_turn_bench_args as sx  # noqa: E402
 import assess as asx  # noqa: E402
 import commit_distance as cdist  # noqa: E402
 import contract  # noqa: E402
+import decision_cases as dcs  # noqa: E402
 import engines  # noqa: E402
 import fields as fl  # noqa: E402
 import g1  # noqa: E402
@@ -755,12 +756,14 @@ def api_server_argv(b: st.Built) -> list[str]:
 
 
 def thinking_argv(b: st.Built) -> list[str]:
-    """The workload's thinking mode, stated to `blis replay` where the run recorded it, with the fallback
+    """The run's acceptance length where the build takes it by flag (Built.acceptance_by_flag), then the workload's thinking
+    mode, stated to `blis replay` where the run recorded it, with the fallback
     category a caller requested. A speculative run with neither is not given one (the profile it would
     select is a guess); the point is G5 value_not_recorded."""
+    flag = ["--speculative-acceptance-length", b.acceptance_length] if b.acceptance_by_flag and b.acceptance_length is not None else []
     if not (b.thinking and spec_of(b)):
-        return []
-    argv = ["--speculative-thinking", b.thinking]
+        return flag
+    argv = flag + ["--speculative-thinking", b.thinking]
     if b.fallback_category:
         argv += ["--speculative-fallback-category", b.fallback_category]
     return argv
@@ -1052,11 +1055,18 @@ def score_point(entry: dict, pull_dir: Path, work: Path, env: Env, *, simulate: 
         b.acceptance_from_log = True
         o.subs.append({"kind": "estimated", "subject": result.ACCEPTANCE_SUBJECT,
                        "detail": f"the mean acceptance length the run's server logged, "
-                                 f"{realised['mean_acceptance_length']} over {realised['log_lines']} interval(s), "
-                                 f"{realised['drafted_tokens']} drafted tokens; the run set none"})
+                                 f"{realised['mean_acceptance_length']} over {realised['log_lines']} interval(s)"
+                                 + (f", {realised['drafted_tokens']} drafted tokens" if realised.get("drafted_tokens") is not None
+                                    else ", weighted by the requests running in each")
+                                 + "; the run set none"})
     if not agentic:       # an AgentX workload's category and thinking mode are the catalog workload file's, not the run's to state
         require_workload_category(o, b, env.speculative_fallback_category)
-    if b.acceptance_length is not None and spec.get(tokens_key):
+    if sglang and b.acceptance_length is not None and not agentic:
+        # SGLang's engine reads the draft length as speculative_num_steps when it resolves the acceptance and as
+        # speculative_num_draft_tokens when it validates a scenario's pin (inference-sim f2fbfdbd: substrate/contracts/schemas.go
+        # DraftTokens against acceptance/resolve.go's K), so no value can be pinned in the scenario: the run's length goes by flag.
+        b.acceptance_by_flag = True
+    elif b.acceptance_length is not None and spec.get(tokens_key):
         # The run's own synthetic acceptance, pinned in the scenario so every replay runs it: the
         # agentic one (which also takes --speculative-acceptance-length) and the single-turn one
         # (which passes no flag).
@@ -1411,7 +1421,9 @@ def score_single_turn(o: Outcome, entry: dict, env: Env, work: Path, b: st.Built
                 "serving": "aggregated" if pd_run is None else "disaggregated",
                 "spec_method": row.get("spec_method") or "none",
                 "parallelism": parallelism,
-                "image": row.get("image"), "vllm_version": _banner_version(log)}
+                "image": row.get("image"), "vllm_version": _banner_version(log),
+                # What the decision grades read of this point (decision_cases.py): the measured and the simulated objectives.
+                "decision": dcs.decision_of(row, m, doc, date=ident["measured_date"], records=entry.get("records") or ())}
     o.csv_row = [scen, model, row["hardware"], label, ident["conc"],
                  round(meas_tpot_us, 3), round(s["mean_tpot_us"], 3),
                  round(meas_ttft_us, 3), round(s["mean_ttft_us"], 3),
