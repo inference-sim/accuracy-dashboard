@@ -3,6 +3,7 @@
 
     store_site.py seed --store /store --run-id ID [--from DATA_DIR]
     store_site.py promote --store /store --run-id ID
+    store_site.py check --store /store --run-id ID
     store_site.py mark-uploaded --store /store --run-id ID
     store_site.py pending --store /store
 
@@ -23,11 +24,13 @@ promote  checks staging with the publish job's validations (validate_view.py, du
          links each new snapshot into archive/ (an archived id with other bytes is refused), renames staging into views/,
          flips current, and keeps the newest 7 views. Run again on a promoted run id, it finishes the flip and does nothing
          else. It prints the view's path, for the workflow to upload as the site-view artifact.
+check    runs promote's checks on staging/<run_id> (the validations and the archive's write-once rule) and changes
+         nothing; a dry run's promote.
 mark-uploaded  writes uploaded/<run_id> once that upload succeeded.
 pending  prints the newest view's run id when current does not point at it or it was never uploaded (a promote killed
          before the flip or the upload), so the next night finishes it first; prints nothing otherwise.
 
-Every command but pending holds an exclusive flock on STORE/.lock. Nothing writes inside views/ or archive/ after promote.
+Every command but pending and check holds an exclusive flock on STORE/.lock. Nothing writes inside views/ or archive/ after promote.
 """
 from __future__ import annotations
 
@@ -156,6 +159,18 @@ class Site:
             print(view)
             return view
 
+    def check(self, run_id: str, check=validate_view.problems) -> list[str]:
+        """What would make promote refuse staging/RUN_ID: its validations, then each snapshot archived with other bytes."""
+        stage = self.staging / run_id
+        if not stage.is_dir():
+            raise SystemExit(f"site: {stage} does not exist")
+        found = check(stage, self.current_view())
+        snaps = stage / "snapshots"
+        for d in sorted(snaps.iterdir()) if snaps.is_dir() else []:
+            if (self.archive / d.name).is_dir() and (diff := differences(d, self.archive / d.name)):
+                found.append(f"snapshot {d.name} is archived with other bytes ({', '.join(diff)}); archived snapshots are write-once")
+        return found
+
     def _archive(self, snap: Path) -> None:
         dst = self.archive / snap.name
         if dst.is_dir():
@@ -204,7 +219,7 @@ class Site:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("seed", "promote", "mark-uploaded", "pending"):
+    for name in ("seed", "promote", "check", "mark-uploaded", "pending"):
         p = sub.add_parser(name)
         p.add_argument("--store", type=Path, required=True)
         if name != "pending":
@@ -217,6 +232,11 @@ def main(argv=None) -> int:
         site.seed(args.run_id, args.source)
     elif args.cmd == "promote":
         site.promote(args.run_id)
+    elif args.cmd == "check":
+        if found := site.check(args.run_id):
+            print("site: staging fails promote's checks:\n  " + "\n  ".join(found), file=sys.stderr)
+            return 1
+        print(f"staging/{args.run_id} passes promote's checks")
     elif args.cmd == "mark-uploaded":
         site.mark_uploaded(args.run_id)
     elif args.cmd == "pending":

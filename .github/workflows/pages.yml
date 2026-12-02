@@ -5,6 +5,10 @@ name: pages
 # git). The nightly `publish` job commits data/ (index + latest + snapshots) to the branch; this
 # workflow bundles THAT real data into dist/ so the live site's run-picker and A/B compare work.
 #
+# With the repository variable PAGES_DATA=site-view, the build stages the newest unexpired site-view artifact instead: the
+# view the nightly's promote job validated and uploaded from the cluster store (discussion #207, 5.2), so a deploy reads no
+# committed data/ and never needs the cluster. Unset, it stages the committed data/ as before.
+#
 # ONE-TIME repo setting required: Settings → Pages → Build and deployment → Source = "GitHub
 # Actions". Until that is set, the deploy job cannot publish (the build still runs).
 on:
@@ -30,12 +34,16 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read # find and download the site-view artifact (PAGES_DATA=site-view)
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
       - name: Stage the committed data/ (index + latest + ALL snapshots) for the build
+        if: ${{ vars.PAGES_DATA != 'site-view' }}
         run: |
           # The live site needs the full retained history, not just data/latest — the run-picker
           # reads data/index.json and the A/B compare loads data/snapshots/<id>/. Fail loud rather
@@ -50,6 +58,28 @@ jobs:
           cp -r data/latest web/public/data/latest
           cp -r data/snapshots web/public/data/snapshots 2>/dev/null || mkdir -p web/public/data/snapshots
           echo "staged runs: $(python3 -c "import json;print(len(json.load(open('data/index.json'))['runs']))")"
+      # The newest unexpired site-view of a run on main (only api-nightly.yml's promote job uploads one; previews never
+      # promote). The guards are the committed path's: refuse a view without its index, its latest summary or a snapshot.
+      # One page of 100 is enough: site-view is kept 14 days and uploaded about once a night; revisit if either grows.
+      - name: Stage the newest site-view artifact for the build
+        if: ${{ vars.PAGES_DATA == 'site-view' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=site-view&per_page=100" \
+            --jq '[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == "main")] | sort_by(.created_at) | last | .workflow_run.id // empty')"
+          if [ -z "$run_id" ]; then
+            echo "FATAL: no unexpired site-view artifact on main; refusing to deploy a dataless site" >&2; exit 1
+          fi
+          rm -rf web/public/data
+          mkdir -p web/public/data
+          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name site-view --dir web/public/data
+          d=web/public/data
+          if [ ! -f "$d/index.json" ] || [ ! -f "$d/latest/summary.json" ] || ! ls "$d"/snapshots/*/summary.json >/dev/null 2>&1; then
+            echo "FATAL: the site-view of run $run_id lacks index.json, latest/summary.json or a snapshot; refusing to deploy" >&2; exit 1
+          fi
+          echo "staged site-view of run $run_id: $(python3 -c "import json;print(len(json.load(open('$d/index.json'))['runs']))") runs"
       - name: Build the SPA (bundles the staged data into dist/)
         working-directory: web
         run: |
