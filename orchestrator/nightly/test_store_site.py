@@ -242,14 +242,50 @@ def test_a_hold_stops_promote_and_pending(site):
     assert site.current_view().name == "100" and (site.staging / "200").is_dir()
 
 
-def test_under_a_hold_the_next_night_seeds_although_git_lists_the_unpromoted_one(site, tmp_path):
-    new = "2026-12-02_blis-v0.20.0_ix-api-2026-12-02"
-    stage = night(site, "200", new)  # publish pushed it; under the hold promote does nothing
-    site.hold.write_text("rollback")
-    assert site.promote("200") is None
+def test_under_a_hold_the_held_nights_carry_forward_and_are_promoted_together_once_it_lifts(site, tmp_path):
     git = tmp_path / "git-data"
-    shutil.copytree(stage, git, ignore=shutil.ignore_patterns("snapshots"))
-    assert site.seed("300", git=git).name == "300" and site.current_view().name == "100"
+
+    def push(stage):  # what publish commits: the night's data/ without snapshots (.gitignore)
+        shutil.rmtree(git, ignore_errors=True)
+        shutil.copytree(stage, git, ignore=shutil.ignore_patterns("snapshots"))
+
+    def held_night(run_id, sid):  # run-night under the hold: seed --git, then score
+        stage = site.seed(run_id, git=git)
+        atomic_write.write_text(stage / "snapshots" / sid / "summary.json", json.dumps(summary(sid)))
+        update_index.main(["--data-dir", str(stage), "--keep-api", "5"])
+        return stage
+
+    a, b = "2026-12-02_blis-v0.20.0_ix-api-2026-12-02", "2026-12-03_blis-v0.20.1_ix-api-2026-12-03"
+    site.hold.write_text("rollback")
+    push(night(site, "200", a))
+    assert site.promote("200") is None  # under the hold promote does nothing
+    failed = held_night("300", b)  # seeded from staging/200, then publish refused it: nothing pushed
+    assert (failed / "snapshots" / a / "summary.json").is_file()
+    stage = held_night("400", b)  # staging/200 survived the failed night, so this one still has a
+    assert sorted(p.name for p in site.staging.iterdir()) == ["200", "400"]
+    assert os.stat(stage / "snapshots" / a / "summary.json").st_ino == os.stat(site.staging / "200" / "snapshots" / a / "summary.json").st_ino
+    push(stage)
+    held_night("500", "2026-12-04_blis-v0.20.2_ix-api-2026-12-04")  # git matches 400, so 200 goes; a lives on in 400
+    assert sorted(p.name for p in site.staging.iterdir()) == ["400", "500"]
+    assert site.current_view().name == "100" and not (site.archive / a).exists()
+    site.hold.unlink()
+    with pytest.raises(SystemExit, match="rerun promote --run-id 400"):
+        site.seed("600", git=git)
+    site.promote("400")
+    assert (site.archive / a).is_dir() and (site.archive / b).is_dir()
+    assert {r["path"] for r in json.loads((site.current_view() / "index.json").read_text())["runs"]} >= {
+        f"snapshots/{a}/summary.json", f"snapshots/{b}/summary.json"}
+    assert site.seed("600", git=git).name == "600"
+
+
+def test_under_a_hold_a_seed_is_refused_when_no_staging_holds_the_pushed_night(site, tmp_path):
+    git = tmp_path / "git-data"
+    shutil.copytree(night(site, "200", "2026-12-02_blis-v0.20.0_ix-api-2026-12-02"), git,
+                    ignore=shutil.ignore_patterns("snapshots"))
+    shutil.rmtree(site.staging / "200")
+    site.hold.write_text("rollback")
+    with pytest.raises(SystemExit, match="no staging holds the night publish pushed"):
+        site.seed("300", git=git)
 
 
 def test_only_the_newest_seven_views_are_kept_and_history_is_not(site):
