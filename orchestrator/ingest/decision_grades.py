@@ -136,22 +136,12 @@ def grade_case(case: Mapping, stage: Mapping | None = None, eps: float = DEFAULT
         pairs = _eligible_pairs(pts, mv, e)
         pv = {n: _vec(pred[n], front) for n in names}
 
-        def grade(pset: set[str], named) -> dict:
-            correct = sum(1 for w, l in pairs if named(w, l))
-            g = {"points": len(pts), "measured_front": len(measured), "predicted_front": len(pset),
-                 "measured_names": sorted(measured), "predicted_names": sorted(pset)}
-            g.update(_f1(pset, measured, len(pts)))
-            g["order"] = _order_share(correct, len(pairs))
-            g["eligible_pairs"] = [{"winner": w, "loser": l} for w, l in pairs]
-            g["distance"] = _distance(pset, measured, mv)
-            return g
-
         def blis_named(w: str, l: str, pv=pv) -> bool:
             if pv[w] is None or pv[l] is None:
                 return False
             return sum(pv[w]) - sum(pv[l]) > TOL
 
-        out["variants"]["blis"][front] = grade(front_members(pv, e), blis_named)
+        out["variants"]["blis"][front] = _grade(len(pts), measured, pairs, mv, front_members(pv, e), blis_named)
 
     if stage is not None:
         out["variants"]["stage"] = {}
@@ -170,15 +160,21 @@ def grade_case(case: Mapping, stage: Mapping | None = None, eps: float = DEFAULT
                 a, b = probs.get((w, l)), probs.get((l, w))
                 return a is not None and b is not None and a > b
 
-            pset = set(flagged)
-            g = {"points": len(pts), "measured_front": len(measured), "predicted_front": len(pset),
-                 "measured_names": sorted(measured), "predicted_names": sorted(pset)}
-            g.update(_f1(pset, measured, len(pts)))
-            g["order"] = _order_share(sum(1 for w, l in pairs if named(w, l)), len(pairs))
-            g["eligible_pairs"] = [{"winner": w, "loser": l} for w, l in pairs]
-            g["distance"] = _distance(pset, measured, mv)
-            out["variants"]["stage"][front] = g
+            out["variants"]["stage"][front] = _grade(len(pts), measured, pairs, mv, set(flagged), named)
     return out
+
+
+def _grade(n_points: int, measured: set[str], pairs: Sequence[tuple[str, str]], mv: Mapping[str, Sequence[float]],
+           pset: set[str], named) -> dict:
+    """The grades of one variant on one front: `pset` the predicted front, `named(winner, loser)` whether the variant names the
+    winner of an eligible pair. The simulator alone and the stage are built by this one function, so the two have one shape."""
+    g = {"points": n_points, "measured_front": len(measured), "predicted_front": len(pset),
+         "measured_names": sorted(measured), "predicted_names": sorted(pset)}
+    g.update(_f1(pset, measured, n_points))
+    g["order"] = _order_share(sum(1 for w, l in pairs if named(w, l)), len(pairs))
+    g["eligible_pairs"] = [{"winner": w, "loser": l} for w, l in pairs]
+    g["distance"] = _distance(pset, measured, mv)
+    return g
 
 
 def _eligible_pairs(pts: Sequence[Mapping], mv: Mapping[str, Sequence[float]], e: float) -> list[tuple[str, str]]:
@@ -348,7 +344,6 @@ def aggregate_pooled(case_grades: Sequence[Mapping], min_groups: int = 10, boot:
                        "n_cases": n_def, "undefined": len(cases) - n_def}
                 if n < min_groups or n == 0 or point is None:
                     blk["reason"] = TOO_FEW_GROUPS if n < min_groups else "not defined"
-                    blk["undefined"] = len(cases) - n_def
                 else:
                     rng = random.Random(seed)
                     gl = sorted({c["group"] for c in used})
@@ -426,8 +421,9 @@ def stage_from_front_report(report: dict) -> dict:
     "not_simulated" carries no fronts and so is on none. Every front that appears in the report gets an entry in
     "on_front", empty when no point is on it.
     """
-    if report.get("kind") != "FrontReport":
-        raise ValueError(f"not a FrontReport: kind={report.get('kind')!r}")
+    if not isinstance(report, dict) or report.get("kind") != "FrontReport":
+        raise ValueError(f"not a FrontReport: {type(report).__name__}"
+                         + (f" kind={report.get('kind')!r}" if isinstance(report, dict) else ""))
     if report.get("schema_version") != REPORT_SCHEMA:
         raise ValueError(f"FrontReport schema version {report.get('schema_version')!r}; this reads version {REPORT_SCHEMA}")
     on_front: dict[str, list[str]] = {}

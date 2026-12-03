@@ -150,6 +150,9 @@ def test_a_failed_command_a_missing_result_and_a_report_of_other_points_stop_the
         drun.run(doc, work, "blis", scratch=tmp_path / "s", runner=Wrong())
     with pytest.raises(drun.DecisionRunError, match="no report"):
         drun.run(doc, work, "blis", scratch=tmp_path / "s", runner=lambda argv, cwd: "not json")
+    for text in ("[]", "3", "null"):      # a report whose top level is not an object is a refusal of the run, not a crash
+        with pytest.raises(drun.DecisionRunError, match="no report"):
+            drun.run(doc, work, "blis", scratch=tmp_path / "s", runner=lambda argv, cwd, text=text: text)
 
 
 def test_two_cases_with_different_artifacts_are_refused(tmp_path):

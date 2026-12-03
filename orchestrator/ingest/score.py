@@ -1007,6 +1007,9 @@ def score_point(entry: dict, pull_dir: Path, work: Path, env: Env, *, simulate: 
                                      f"(get_context_length), which the catalog graph does not carry"})
 
     agentic = row["benchmark_type"] == "agentic_traces"
+    if row["benchmark_type"] not in ("single_turn", "agentic_traces"):
+        # Only the two kinds the harness replays are scored; a kind it has not seen is refused by name, not scored as single turn.
+        o.reasons.append(f"value_not_recorded:benchmark_type:{row['benchmark_type']}")
     r = None
     if agentic:
         exp_b = _read(pdir, entry["files"], "client_export")

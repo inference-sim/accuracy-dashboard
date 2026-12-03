@@ -42,6 +42,7 @@ MEASURED = (("tput_per_gpu", "x"), ("p90_intvty", "i"), ("p90_ttft", "t"))
 
 # Reasons a scored point has no place in a decision case.
 AGENTIC = "agentic"
+SINGLE_TURN = "single_turn"
 NO_RECORD = "no_decision_record"
 SUPERSEDED = "superseded_by_a_later_measurement"
 THIN_CONFIGURATION = f"configuration_below_{MIN_CONCURRENCIES}_concurrencies"
@@ -246,6 +247,10 @@ def collect(facets: dict, grades: dict | None = None, epsilon: float = DEFAULT_E
             excluded[NOT_GRADED] += 1
         elif (f.get("identity") or {}).get("benchmark_type") == "agentic_traces" or f.get("workload") == "agentx":
             excluded[AGENTIC] += 1
+        elif (f.get("identity") or {}).get("benchmark_type") != SINGLE_TURN:
+            # Only a single-turn run is graded (the dump lane and the P/D path require it too): any other kind, or none stated, is
+            # counted under its own name rather than entering a case as if it were single turn.
+            excluded[f"benchmark_type_{(f.get('identity') or {}).get('benchmark_type') or 'not_stated'}"] += 1
         elif rec is None:
             excluded[NO_RECORD] += 1
         elif "excluded" in rec:
@@ -310,7 +315,7 @@ def select(doc: dict) -> tuple[list[dict], dict]:
         cases.append({"key": key, "points": pts, "stage": g["stage"]})
     in_cases = sum(len(c["points"]) for c in cases)
     counts = {"scored": doc["scored"], "with_record": with_record, "points": in_cases, "cases": len(cases),
-              "groups": len({"|".join(c["key"].split("|")[:2]) for c in cases}),
+              "groups": len({dg.group_of(c["key"]) for c in cases}),
               "excluded": {k: n for k, n in sorted(excluded.items()) if n}}
     return cases, counts
 

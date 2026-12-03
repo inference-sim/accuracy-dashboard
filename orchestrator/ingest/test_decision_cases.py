@@ -187,6 +187,17 @@ def test_a_point_with_no_record_an_agentic_point_and_an_excluded_one_are_each_co
     assert counts["scored"] == 12 and counts["points"] == 9
 
 
+def test_a_point_of_another_benchmark_kind_or_of_none_stated_is_counted_by_name_and_not_in_a_case():
+    f = facets_of(GRID)
+    donor = next(iter(f.values()))
+    f["multi"] = {**donor, "identity": {"benchmark_type": "multi_turn"}}
+    f["none"] = {**donor, "identity": {}}
+    cases, counts = dcs.select(dcs.collect(f))
+    assert counts["excluded"] == {"benchmark_type_multi_turn": 1, "benchmark_type_not_stated": 1}
+    assert counts["points"] == 9 and counts["scored"] == 11
+    assert {p["name"] for c in cases for p in c["points"]}.isdisjoint({"multi", "none"})
+
+
 def test_a_point_not_graded_g1_to_g4_is_counted_and_not_in_a_case():
     f = facets_of(GRID)
     grades = {k: "G2" for k in f}
