@@ -335,5 +335,7 @@ def test_a_preview_run_names_its_commit_and_neither_deploys_nor_chains():
     assert inp["default"] == ""                                   # the schedule and a normal dispatch are unchanged
     assert "^[0-9a-f]{40}$" in text and "FETCH_HEAD" in text
     steps = {s.get("name"): s for s in doc["jobs"]["publish"]["steps"]}
-    for name in ("Deploy the published data to Pages", "Score the next unscored release"):
-        assert "inputs.sim_commit == ''" in steps[name]["if"], name
+    assert "inputs.sim_commit == ''" in steps["Score the next unscored release"]["if"]
+    # Pages deploys only what promote uploaded, and neither validate nor promote runs for a preview.
+    for job in ("validate", "promote"):
+        assert "inputs.sim_commit == ''" in doc["jobs"][job]["if"], job

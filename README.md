@@ -97,10 +97,10 @@ weekly dump into a Postgres service container, restoring only the 3 tables the e
 
 Two separate concerns:
 
-1. **Data**: the nightly builds its view in the cluster store, and its `promote` job publishes it as the store's current
-   view and uploads it as the `site-view` artifact (discussion #207, 4.1 to 4.3). Every snapshot lives in the store's
-   archive; `publish` then commits the rest of `data/` (the run **index**, `data/latest/`, supplemental and legacy) to the
-   default branch. A failed or partial run publishes nothing and the prior view stands.
+1. **Data**: the nightly builds its view in the cluster store, `publish` commits all of `data/` but the snapshots (the run
+   **index**, `data/latest/`, supplemental and legacy) to the default branch, and only then does its `promote` job publish
+   the view as the store's current view and upload it as the `site-view` artifact (discussion #207, 4.1 to 4.3). Every
+   snapshot lives in the store's archive. A failed or partial run publishes nothing and the prior view stands.
 2. **Site**: `.github/workflows/pages.yml` builds the SPA from the newest `site-view` artifact (index, latest and every
    retained snapshot) and deploys it to GitHub Pages via the Actions artifact path, so the live site's **run-picker and
    A/B compare** work. It runs on push to `main` (paths `web/`, `schemas/`), after each published night, and on

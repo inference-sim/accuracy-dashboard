@@ -16,8 +16,9 @@ name: api-nightly
 # are kept there too. NIGHTLY_DOWNLOAD_WORKERS and NIGHTLY_DUMP_WORKERS raise the pull's and the dump lane's workers on a bigger
 # runner (unset: 4 and 2, sized for ubuntu-latest). Unset them all and the night runs exactly as before.
 # The published site lives in the store (discussion #207, 4.1 to 4.3; issue #214), so a night needs NIGHTLY_STORE: run-night
-# builds the night's view in staging/<run>-<attempt>, seeded from the store's current view, the promote job validates it,
-# flips current and uploads it as the site-view artifact pages.yml builds from, and only then does publish push to git.
+# builds the night's view in staging/<run>-<attempt>, seeded from the store's current view (with git's README, supplemental/
+# and legacy/), the validate job runs promote's checks on it, publish runs its own gates and pushes to git, and only then does
+# the promote job flip current and upload the view as the site-view artifact pages.yml builds from.
 # Git keeps data/ without snapshots/ (index, latest, supplemental, legacy): the snapshots are only in the store's archive.
 # A preview (sim_commit) never touches the store's site; it scores into its branch's data/, which holds no snapshots.
 #
@@ -131,6 +132,9 @@ jobs:
     # parallel downloads + a warm artifact cache bring it well under GitHub's 360-min cap and inside
     # #15's 6 h budget. An IX-only night fetches only the delta and is minutes.
     timeout-minutes: 345
+    # The staging this night built: promote reads it from here, so a rerun of promote (a new run_attempt) still finds it.
+    outputs:
+      site_id: ${{ steps.stage.outputs.site_id }}
     env:
       NIGHTLY_STORE: ${{ vars.NIGHTLY_STORE }}
       DOWNLOAD_WORKERS: ${{ vars.NIGHTLY_DOWNLOAD_WORKERS || '4' }}
@@ -167,22 +171,24 @@ jobs:
       # The night writes its view into the store's staging, never into a published one (discussion #207, 4.2 item 6). A
       # promote an earlier night left unfinished is finished first (4.3), then staging/<run>-<attempt> is seeded from the
       # store's current view (its snapshots are hardlinks to the archive) and data/ becomes a link to it, so every step below
-      # writes there unchanged, and the package for publish is the same tree.
+      # writes there unchanged, and the package for publish is the same tree. git's README.md, supplemental/ and legacy/
+      # replace the store's copies (--git): they change by hand between nights (score-configiq.yml), and publish commits
+      # data/ back whole, so the store's older copies would revert them.
       - name: Build the night's view in the store's staging
+        id: stage
         if: ${{ env.SITE == 'true' }}
         run: |
           set -euo pipefail
           if [ -z "${NIGHTLY_STORE:-}" ]; then
-            echo "::error::the snapshots live only in the store's site (issue #214); set NIGHTLY_STORE and NIGHTLY_RUNNER"; exit 1
+            echo "::error::the snapshots live only in the store's site (issue #214); set NIGHTLY_STORE (the store is mounted only on the NIGHTLY_RUNNER runner set)"; exit 1
           fi
           S=orchestrator/nightly/store_site.py
           pending="$(python3 "$S" pending --store "$NIGHTLY_STORE")"
           if [ -n "$pending" ]; then python3 "$S" promote --store "$NIGHTLY_STORE" --run-id "$pending"; fi
-          python3 "$S" seed --store "$NIGHTLY_STORE" --run-id "$SITE_ID"
-          stage="$NIGHTLY_STORE/site/staging/$SITE_ID"
-          cp data/README.md "$stage/README.md"  # git's data/README.md, which publish commits back with the rest of data/
+          python3 "$S" seed --store "$NIGHTLY_STORE" --run-id "$SITE_ID" --git data
+          echo "site_id=$SITE_ID" >> "$GITHUB_OUTPUT"
           rm -rf data
-          ln -s "$stage" data
+          ln -s "$NIGHTLY_STORE/site/staging/$SITE_ID" data
 
       # The ONLY thing cached across runs: the agentic artifact-download zips, keyed by artifact id
       # on disk (GitHubArtifacts.download). Ephemeral and NOT committed -- a cold cache just means a
@@ -311,9 +317,9 @@ jobs:
             # The vLLM tag of the engine release the simulator runs (stack.json engines), so
             # cmd_pull stamps it into the manifest and anchors the build resolver on it.
             export VLLM_REF="$vllm_ref"
-            # data/ is a link to the store's staging, seeded from its current view (a preview: the checkout's own
-            # data/, which holds no snapshots), so the dump snapshots and any prior API snapshots (incl. the live view
-            # the merge reads) are present; cli.py nightly adds/prunes only API snapshots and never touches a dump one.
+            # data/ is a link to the store's staging, seeded from its current view, so the dump snapshots and any prior API
+            # snapshots (incl. the live view the merge reads) are present; cli.py nightly adds/prunes only API snapshots and
+            # never touches a dump one. A preview scores into the checkout's own data/, which holds no snapshots.
             mkdir -p data state
             # No age limit (COV-2): the pull holds every row up to the real UTC date.
             TODAY="$(date -u +%F)"
@@ -481,64 +487,38 @@ jobs:
             state/dump
           if-no-files-found: warn
 
-  # ----------------------------------------------------------------- 3. promote (the store's site; never for a preview)
-  # Validates the night's staging with the publish job's checks (validate_view.py, dump snapshots against the store's current
-  # view), archives its new snapshots (write-once), flips current and uploads the view as site-view for pages.yml
-  # (discussion #207, 4.2 item 8 and 5.2). It runs before publish, so a view the store refuses is never pushed to git. A night
-  # that left no staging (or a rerun) finishes an earlier promote whose upload never happened. A dry run only validates.
-  promote:
+  # ----------------------------------------------------------------- 3. validate (the store's site; never for a preview)
+  # Runs promote's checks on the night's staging and changes nothing (validate_view.py, dump snapshots against the store's
+  # current view, the index against the snapshots, the archive's write-once rule; discussion #207, 4.2 item 8). It runs
+  # before publish, so a view the store would refuse is never pushed to git.
+  validate:
     needs: [resolve, run-night]
     if: ${{ needs.run-night.result == 'success' && inputs.sim_commit == '' }}
     runs-on: ${{ vars.NIGHTLY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     env:
       NIGHTLY_STORE: ${{ vars.NIGHTLY_STORE }}
-      SITE_ID: ${{ github.run_id }}-${{ github.run_attempt }}
-      DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+      SITE_ID: ${{ needs.run-night.outputs.site_id }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
       - run: pip install --quiet --require-hashes -r requirements-ci.txt
-      - name: Promote the night's view
-        id: p
-        run: |
-          set -euo pipefail
-          S=orchestrator/nightly/store_site.py
-          site="$NIGHTLY_STORE/site"
-          if [ "$DRY_RUN" = true ]; then
-            python3 "$S" check --store "$NIGHTLY_STORE" --run-id "$SITE_ID"
-            echo "DRY RUN: the store is unchanged"; exit 0
-          fi
-          id="$SITE_ID"
-          if [ ! -d "$site/staging/$id" ]; then id="$(python3 "$S" pending --store "$NIGHTLY_STORE")"; fi
-          if [ -z "$id" ]; then echo "nothing to promote or upload"; exit 0; fi
-          python3 "$S" promote --store "$NIGHTLY_STORE" --run-id "$id"
-          # Under a hold promote changes nothing, and nothing is uploaded.
-          if [ "$(readlink "$site/current" || true)" != "views/$id" ]; then echo "current is not views/$id; nothing uploaded"; exit 0; fi
-          { echo "view=$site/views/$id"; echo "id=$id"; } >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: ${{ steps.p.outputs.view != '' }}
-        with:
-          name: site-view
-          path: ${{ steps.p.outputs.view }}
-          retention-days: 14
-          overwrite: true
-          if-no-files-found: error
-      - name: Record the upload
-        if: ${{ steps.p.outputs.view != '' }}
-        run: python3 orchestrator/nightly/store_site.py mark-uploaded --store "$NIGHTLY_STORE" --run-id "${{ steps.p.outputs.id }}"
+      - name: Check the night's view against the store
+        run: python3 orchestrator/nightly/store_site.py check --store "$NIGHTLY_STORE" --run-id "$SITE_ID"
 
   # ----------------------------------------------------------------- 4. publish (hosted-safe)
   publish:
-    needs: [resolve, run-night, promote]
-    # promote is skipped only for a preview; otherwise a failed promote stops the push.
-    if: ${{ !cancelled() && needs.run-night.result == 'success' && (needs.promote.result == 'success' || needs.promote.result == 'skipped') }}
+    needs: [resolve, run-night, validate]
+    # validate is skipped only for a preview; otherwise a failed validate stops the push.
+    if: ${{ !cancelled() && needs.run-night.result == 'success' && (needs.validate.result == 'success' || needs.validate.result == 'skipped') }}
     runs-on: ubuntu-latest
+    outputs:
+      pushed: ${{ steps.pub.outputs.pushed }}
     permissions:
       contents: write # commit data/ to main
-      actions: write # dispatch the Pages deploy (the [skip ci] commit can't)
+      actions: write # dispatch the next run (the [skip ci] commit can't)
     steps:
       # Check out with PUBLISH_PAT, a PAT on a human account (susiejojo) with contents:write. The
       # push below must authenticate AS that account: main's ruleset (id 26705484) lists that user
@@ -580,8 +560,8 @@ jobs:
           # Structural validation before the swap (orchestrator/nightly/validate_view.py, the checks `promote` also runs): the
           # two files the dashboard loads are well-formed JSON (a truncated upload), the summary validates, it publishes its
           # coverage and backlog (COV-7) and is not experimental. Git holds no snapshots, so the db-dump snapshots are checked
-          # by promote, against the store's current view; this artifact still carries them, for checks.sh, and .gitignore
-          # keeps them out of the commit.
+          # by validate and promote, against the store's current view; this artifact still carries them, for checks.sh, and
+          # .gitignore keeps them out of the commit.
           pip install --quiet --require-hashes -r requirements-ci.txt
           python3 orchestrator/nightly/validate_view.py newdata
 
@@ -593,7 +573,7 @@ jobs:
       # checked-out tree stays ~35 MB. Tolerable for years (GitHub's soft guidance is <5 GB); when
       # main approaches that, migrate data/ onto its own squashed branch that Pages deploys from (the
       # cleaner long-term design) -- out of scope here. See PR notes.
-      - name: Publish data/ to main (index + latest + API snapshots; dump snapshots untouched)
+      - name: Publish data/ to main (index + latest + supplemental + legacy; snapshots stay in the store)
         id: pub
         env:
           # A scheduled run has no inputs: it is never a dry run.
@@ -670,18 +650,76 @@ jobs:
             echo "FATAL: a check failed or the commit failed (status $rc); nothing was committed or pushed"; exit "$rc"
           fi
 
-      # A preview (sim_commit) is for a scratch branch: its data is not deployed.
-      - name: Deploy the published data to Pages
-        if: ${{ steps.pub.outputs.pushed == 'true' && inputs.sim_commit == '' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run pages.yml --ref "${GITHUB_REF_NAME}"
-
       # More unscored releases remain: this one is published and listed, so start the next run,
       # which begins at the oldest still unlisted. Only after a successful publish, so a failed
-      # release is never skipped (COV-9).
+      # release is never skipped (COV-9). The concurrency group queues it until this run's promote is done.
       - name: Score the next unscored release
         if: ${{ steps.pub.outputs.pushed == 'true' && needs.resolve.outputs.more == 'true' && inputs.sim_commit == '' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run api-nightly.yml --ref "${GITHUB_REF_NAME}"
+
+  # ----------------------------------------------------------------- 5. promote (the store's site; never for a preview)
+  # Only after publish has passed its gates (checks.sh) and pushed: archives the night's new snapshots (write-once), flips
+  # current and uploads the view as site-view for pages.yml (discussion #207, 4.2 item 8 and 5.2). A night publish refused or
+  # did not push is never promoted, so it never reaches a later view or Pages, and the next night's seed clears its staging.
+  # Otherwise (or on a rerun whose staging is already in views/) it finishes an earlier promote whose upload never happened.
+  # If this job fails after a push, rerun it before the next night: that night's seed clears the staging it would promote.
+  promote:
+    needs: [run-night, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' && inputs.sim_commit == '' && !inputs.dry_run }}
+    runs-on: ${{ vars.NIGHTLY_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    outputs:
+      uploaded: ${{ steps.p.outputs.view != '' }}
+    env:
+      NIGHTLY_STORE: ${{ vars.NIGHTLY_STORE }}
+      SITE_ID: ${{ needs.run-night.outputs.site_id }}
+      PUSHED: ${{ needs.publish.outputs.pushed }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.13"
+      - run: pip install --quiet --require-hashes -r requirements-ci.txt
+      - name: Promote the night's view
+        id: p
+        run: |
+          set -euo pipefail
+          S=orchestrator/nightly/store_site.py
+          site="$NIGHTLY_STORE/site"
+          if [ "$PUSHED" = true ] && [ -d "$site/staging/$SITE_ID" ]; then
+            id="$SITE_ID"
+          else
+            id="$(python3 "$S" pending --store "$NIGHTLY_STORE")"
+          fi
+          if [ -z "$id" ]; then echo "nothing to promote or upload"; exit 0; fi
+          python3 "$S" promote --store "$NIGHTLY_STORE" --run-id "$id"
+          # Under a hold promote changes nothing, and nothing is uploaded.
+          if [ "$(readlink "$site/current" || true)" != "views/$id" ]; then echo "current is not views/$id; nothing uploaded"; exit 0; fi
+          { echo "view=$site/views/$id"; echo "id=$id"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ steps.p.outputs.view != '' }}
+        with:
+          name: site-view
+          path: ${{ steps.p.outputs.view }}
+          retention-days: 14
+          overwrite: true
+          if-no-files-found: error
+      - name: Record the upload
+        if: ${{ steps.p.outputs.view != '' }}
+        run: python3 orchestrator/nightly/store_site.py mark-uploaded --store "$NIGHTLY_STORE" --run-id "${{ steps.p.outputs.id }}"
+
+  # ----------------------------------------------------------------- 6. pages (hosted-safe)
+  # Deploy the view promote just uploaded. A preview never promotes, so its data is never deployed.
+  pages:
+    needs: promote
+    if: ${{ needs.promote.outputs.uploaded == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write # dispatch the Pages deploy
+    steps:
+      - name: Deploy the published data to Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref "${GITHUB_REF_NAME}"

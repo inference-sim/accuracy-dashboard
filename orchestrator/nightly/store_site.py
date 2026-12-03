@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The published site in the cluster store: seed a night's staging view, promote it, and find a promote left unfinished.
 
-    store_site.py seed --store /store --run-id ID [--from DATA_DIR]
+    store_site.py seed --store /store --run-id ID [--from DATA_DIR] [--git DATA_DIR]
     store_site.py promote --store /store --run-id ID
     store_site.py check --store /store --run-id ID
     store_site.py mark-uploaded --store /store --run-id ID
@@ -20,7 +20,10 @@ seed     deletes every other staging directory (there is one writer, so none is 
          from the current view, or with --from from a data directory (the first view, built from git's data/; its
          snapshots were copied into archive/ by hand once, issue #214). index.json, latest/, supplemental/ and legacy/ are real copies, since a night rewrites them;
          every snapshot is a hardlink to archive/, and a snapshot the archive does not hold byte for byte is refused.
-promote  checks staging with the publish job's validations (validate_view.py, dump snapshots against the current view),
+         With --git, README.md, supplemental/ and legacy/ are then replaced by git's (they change by hand between nights,
+         e.g. the configiq pair score-configiq.yml writes), so the store's older copies never revert them.
+promote  checks staging with the publish job's validations (validate_view.py, dump snapshots against the current view,
+         index.json listing exactly the snapshots staging holds),
          links each new snapshot into archive/ (an archived id with other bytes is refused), renames staging into views/,
          flips current, and keeps the newest 7 views. Run again on a promoted run id, it finishes the flip and does nothing
          else. It prints the view's path, for the workflow to upload as the site-view artifact.
@@ -50,6 +53,7 @@ import validate_view  # noqa: E402
 
 KEEP_VIEWS = 7
 COPIED = ("index.json", "latest", "supplemental", "legacy")  # rewritten by a night: never shared with another tree
+GIT_OWNED = ("README.md", "supplemental", "legacy")  # maintained in git; seed --git takes them from there
 ARCHIVE = Path("site/archive/snapshots")
 
 
@@ -71,6 +75,22 @@ def differences(src: Path, dst: Path) -> list[str]:
     out += [f"extra {k}" for k in sorted(b.keys() - a.keys())]
     out += [f"differs {k}" for k in sorted(a.keys() & b.keys()) if not validate_view.same_file(a[k], b[k])]
     return out
+
+
+def index_problems(view: Path) -> list[str]:
+    """What keeps VIEW's index.json from listing exactly the snapshots it holds (git cross-checked this until issue #214)."""
+    index, err = validate_view._load(view / "index.json")
+    if err:
+        return []  # validate_view names it
+    listed = {r.get("path") for r in index.get("runs") or []}
+    held = {f"snapshots/{p.parent.name}/summary.json" for p in (view / "snapshots").glob("*/summary.json")}
+    return ([f"index.json lists {p}, which the view does not hold" for p in sorted(listed - held, key=str)]
+            + [f"{p} is not listed in index.json" for p in sorted(held - listed)])
+
+
+def view_problems(view: Path, current: Path | None) -> list[str]:
+    """promote's checks: the publish job's validations, the dump snapshots against CURRENT, and the index against snapshots/."""
+    return validate_view.problems(view, current) + index_problems(view)
 
 
 class Site:
@@ -101,7 +121,7 @@ class Site:
         return sorted(ids, key=lambda i: (len(i), i))
 
     # ---------------------------------------------------------------- seed
-    def seed(self, run_id: str, source: Path | None = None) -> Path:
+    def seed(self, run_id: str, source: Path | None = None, git: Path | None = None) -> Path:
         with self.lock():
             src = source or self.current_view()
             if src is None:
@@ -125,6 +145,14 @@ class Site:
                     shutil.rmtree(stage)
                     raise SystemExit(f"site: snapshot {sid} is not in {self.archive} byte for byte; seed the archive first")
                 self._link_tree(archived, stage / "snapshots" / sid)
+            for name in GIT_OWNED if git else ():
+                if (stage / name).is_dir():
+                    shutil.rmtree(stage / name)
+                (stage / name).unlink(missing_ok=True)
+                if (git / name).is_dir():
+                    shutil.copytree(git / name, stage / name, symlinks=False)
+                elif (git / name).is_file():
+                    shutil.copyfile(git / name, stage / name)
             print(f"seeded {stage} from {src}: {len(snaps)} snapshots linked from the archive")
             return stage
 
@@ -136,7 +164,7 @@ class Site:
         dst.mkdir(parents=True, exist_ok=True)
 
     # ---------------------------------------------------------------- promote
-    def promote(self, run_id: str, check=validate_view.problems) -> Path | None:
+    def promote(self, run_id: str, check=view_problems) -> Path | None:
         with self.lock():
             if self.hold.exists():
                 print(f"site: {self.hold} is present (a rollback is in effect); promote does nothing")
@@ -159,7 +187,7 @@ class Site:
             print(view)
             return view
 
-    def check(self, run_id: str, check=validate_view.problems) -> list[str]:
+    def check(self, run_id: str, check=view_problems) -> list[str]:
         """What would make promote refuse staging/RUN_ID: its validations, then each snapshot archived with other bytes."""
         stage = self.staging / run_id
         if not stage.is_dir():
@@ -226,10 +254,11 @@ def main(argv=None) -> int:
             p.add_argument("--run-id", required=True)
         if name == "seed":
             p.add_argument("--from", dest="source", type=Path, help="a data directory to build the view from instead of current")
+            p.add_argument("--git", type=Path, help="git's data directory: its README.md, supplemental/ and legacy/ replace the view's")
     args = ap.parse_args(argv)
     site = Site(args.store)
     if args.cmd == "seed":
-        site.seed(args.run_id, args.source)
+        site.seed(args.run_id, args.source, args.git)
     elif args.cmd == "promote":
         site.promote(args.run_id)
     elif args.cmd == "check":

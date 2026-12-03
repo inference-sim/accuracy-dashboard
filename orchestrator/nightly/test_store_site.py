@@ -30,7 +30,8 @@ def summary(sid: str, **over) -> dict:
 def write_view(root: Path, latest: str = API, snaps=(API, DUMP)) -> Path:
     """A minimal data directory as the site reads it."""
     w = lambda p, doc: (root / p).parent.mkdir(parents=True, exist_ok=True) or (root / p).write_text(json.dumps(doc))  # noqa: E731
-    w("index.json", {"schema_version": 1, "latest": latest})
+    w("index.json", {"schema_version": 1, "latest": latest,
+                     "runs": [{"snapshot_id": sid, "path": f"snapshots/{sid}/summary.json"} for sid in snaps]})
     w("latest/summary.json", summary(latest))
     w("latest/backlog.json", {"kind": "Backlog", "snapshot_id": latest, "engines": {}})
     w("supplemental/classes/configiq.json", {"c": 1})
@@ -104,6 +105,31 @@ def test_a_night_publishes_its_new_snapshot_through_promote(site):
     assert site.pending() == "200"  # promoted, not yet uploaded
     site.mark_uploaded("200")
     assert site.pending() is None
+
+
+def test_a_seed_with_git_takes_the_hand_maintained_files_from_git_not_the_store(site, tmp_path):
+    git = tmp_path / "git-data"
+    (git / "supplemental" / "classes").mkdir(parents=True)
+    (git / "supplemental" / "classes" / "configiq.json").write_text('{"c": 2}')  # a by-hand commit (score-configiq.yml)
+    (git / "README.md").write_text("git's readme")
+    stage = site.seed("200", git=git)
+    assert (stage / "supplemental" / "classes" / "configiq.json").read_text() == '{"c": 2}'
+    assert (stage / "README.md").read_text() == "git's readme"
+    assert not (stage / "legacy").exists()  # git dropped it, so the store's copy is not kept either
+    assert (stage / "index.json").read_bytes() == (site.current_view() / "index.json").read_bytes()
+    assert json.loads((site.current_view() / "supplemental" / "classes" / "configiq.json").read_text()) == {"c": 1}
+
+
+def test_an_index_that_does_not_list_exactly_the_held_snapshots_is_refused(site):
+    stage = night(site, "200")
+    doc = json.loads((stage / "index.json").read_text())
+    doc["runs"] = [r for r in doc["runs"] if r["snapshot_id"] != DUMP] + [{"path": "snapshots/gone/summary.json"}]
+    (stage / "index.json").write_text(json.dumps(doc))
+    assert ss.index_problems(stage) == ["index.json lists snapshots/gone/summary.json, which the view does not hold",
+                                        f"snapshots/{DUMP}/summary.json is not listed in index.json"]
+    with pytest.raises(SystemExit, match="not listed in index.json"):
+        site.promote("200")
+    assert site.current_view().name == "100"
 
 
 def test_a_rerun_of_a_promoted_night_is_refused_before_it_seeds(site):
@@ -237,7 +263,7 @@ def test_the_cli_runs_each_subcommand_the_workflow_calls(tmp_path, capsys):
     data = write_view(tmp_path / "data")
     shutil.copytree(data / "snapshots", tmp_path / "store" / ss.ARCHIVE)
     store = ["--store", str(tmp_path / "store")]
-    assert ss.main(["seed", *store, "--run-id", "100", "--from", str(data)]) == 0
+    assert ss.main(["seed", *store, "--run-id", "100", "--from", str(data), "--git", str(data)]) == 0
     assert ss.main(["check", *store, "--run-id", "100"]) == 0
     assert ss.main(["promote", *store, "--run-id", "100"]) == 0
     capsys.readouterr()
