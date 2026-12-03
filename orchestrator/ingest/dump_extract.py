@@ -72,6 +72,11 @@ FROZEN_FROM = "dump:server_logs"
 LANE_FRAMEWORKS = ("vllm", "sglang")
 EXCLUDED_HARDWARE_PREFIX = "mi"
 SELECTED_TYPE = "single_turn"
+# An agentic run's server log is in the dump like a single-turn run's, linked through benchmark_results.server_log_id (L3b: all 206
+# recent dsv4, dsv41flash and kimik3 agentic units have one), so the extractor reads it. The rows still reach the scorer as agentic
+# units, which asks the client's own record (the aiperf export) for what the dump lacks.
+AGENTIC_TYPE = "agentic_traces"
+SELECTED_TYPES = (SELECTED_TYPE, AGENTIC_TYPE)
 # Fields of manifest.json that say when or how the extract was cut, not what it holds: left out of the content hash.
 # base_models is not one of them: scoring reads it (a lookup_failed entry is a G5 refusal), so a re-cut whose hub lookups
 # differ from the pinned ones is another extract and must fail verify, not be cached under the pin.
@@ -445,7 +450,7 @@ def api_row(br: dict, cfg: dict, wr: dict) -> dict:
 # ---------------------------------------------------------------- the selection and the single pass
 def select_rule(row: dict) -> str | None:
     """None when the unit's kept row is in the lane, else why it is not."""
-    if row["benchmark_type"] != SELECTED_TYPE:
+    if row["benchmark_type"] not in SELECTED_TYPES:
         return "not_single_turn"
     if row["framework"] not in LANE_FRAMEWORKS:
         return "framework_not_scored"

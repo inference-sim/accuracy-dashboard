@@ -443,14 +443,14 @@ def test_the_probe_places_each_unit_by_whether_the_dump_holds_its_log_and_never_
                    "u2": ("not_recovered", "dump_server_log_absent"),
                    "u3": ("excluded", "amd_or_tpu"),
                    "u4": ("excluded", "engine_unsupported:trt"),
-                   "u5": ("not_recovered", "no_probe:agentic_traces"),
+                   "u5": ("recoverable", "dump_server_log"),        # an agentic run's log is in the dump too (L3b)
                    "u6": ("not_recovered", "no_probe:framework_outside_lane:dynamo-vllm"),
                    "api": ("not_probed", "not_in_dump")}
     assert sl.logs == {} and sl.bytes_logs == 0                  # the server_logs table was not touched
     doc = dx.probe_doc(sl.unit_status, ledger_revision="r", anchor_sha256="a" * 64, pin={"ref": "db-dump/x"}, checked_on="2026-11-29")
     facts = sl.unit_status["u2"][2]
     assert facts["workflow_run_id"] == "10" and facts["model"] == "m" and facts["precision"] == "fp8"   # what a script lookup needs
-    assert doc["anchor_units"] == 6 and doc["recoverable"] == {"dump_server_log": 1} and doc["not_probed"] == {"not_in_dump": 1}
+    assert doc["anchor_units"] == 6 and doc["recoverable"] == {"dump_server_log": 2} and doc["not_probed"] == {"not_in_dump": 1}
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "baseline"))
     import recoverable as rcv
     assert rcv.check(doc) is doc                                 # one document format for both probes
