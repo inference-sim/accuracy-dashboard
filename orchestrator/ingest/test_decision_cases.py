@@ -318,3 +318,86 @@ def test_a_case_view_names_front_members_by_position_and_agrees_with_the_grades(
         assert [pts[i]["name"] for i in view["fronts"][f]["blis"]] == g["variants"]["blis"][f]["predicted_names"]
         assert view["grades"]["blis"][f]["f1"] == g["variants"]["blis"][f]["f1"]
     assert [(p["config"], p["conc"]) for p in view["points"]] == [(p["config"], p["conc"]) for p in pts]
+
+
+# ------------------------------------------------------------------------------------------ the median grade (inference-sim#2777)
+
+# Rows carry both statistics; the figures of the two are far apart, so a record that read the wrong one is plain.
+BOTH = {"tput_per_gpu": 900.0, "p90_intvty": 100.0, "p90_ttft": 0.5, "median_intvty": 40.0, "median_ttft": 0.1}
+
+
+def result_both(**kw):
+    doc = result(**kw)
+    doc["metrics"].update({"interactivity_p50": {"value": 55.0, "samples": 4, "scope": "cluster"},
+                           "ttft_p50_ms": {"value": 80.0, "samples": 4, "scope": "cluster"}})
+    return doc
+
+
+def test_the_median_record_reads_median_fields_only_and_the_p90_record_reads_no_median():
+    """Plants P90 values that would show at once: the median record is made of the row's median_intvty and median_ttft and the Result's
+    interactivity_p50 and ttft_p50_ms, and never of a P90 figure; the P90 record is the same with the medians planted."""
+    med = dcs.decision_of(row(), BOTH, result_both(), date="d", statistic="median")
+    assert med["measured"] == {"x": 900.0, "i": 40.0, "t": 0.1}
+    assert med["predicted"] == {"x": 2000.0, "i": 55.0, "t": 0.08}
+    p90 = dcs.decision_of(row(), BOTH, result_both(), date="d")
+    assert p90["measured"] == {"x": 900.0, "i": 100.0, "t": 0.5}
+    assert p90["predicted"] == {"x": 2000.0, "i": 200.0, "t": 0.3}
+    # a row with P90 and no median has no median record (it is not a case of the median grade), and the reverse
+    no_median = {k: v for k, v in BOTH.items() if not k.startswith("median")}
+    assert dcs.decision_of(row(), no_median, result_both(), date="d", statistic="median") == {"excluded": "row_lacks_median_intvty"}
+    no_p90 = {k: v for k, v in BOTH.items() if not k.startswith("p90")}
+    assert dcs.decision_of(row(), no_p90, result_both(), date="d") == {"excluded": "row_lacks_p90_intvty"}
+    # a Result with no median figure leaves the median prediction open and does not fall back to the P90
+    doc = result_both()
+    del doc["metrics"]["interactivity_p50"]
+    assert dcs.decision_of(row(), BOTH, doc, date="d", statistic="median")["predicted"] is None
+
+
+def both_facets(specs):
+    out = {}
+    for tp, conc, date, rid, x in specs:
+        pid = f"u-{tp}-{conc}-{date}-{rid}"
+        kw = dict(decode_tp=tp, conc=conc, id=str(rid))
+        out[pid] = {"identity": {"benchmark_type": "single_turn"}, "workload": "8192:1024",
+                    "decision": dcs.decision_of(row(**kw), {**BOTH, "tput_per_gpu": x}, result_both(), date=date),
+                    "decision_median": dcs.decision_of(row(**kw), {**BOTH, "tput_per_gpu": x}, result_both(), date=date, statistic="median")}
+    return out
+
+
+def test_the_p90_document_is_byte_identical_with_and_without_the_median_records():
+    from contract import canonical_dumps
+    with_median = both_facets(GRID)
+    without = {k: {kk: vv for kk, vv in f.items() if kk != "decision_median"} for k, f in with_median.items()}
+    a, b = dcs.collect(with_median), dcs.collect(without)
+    assert canonical_dumps(a) == canonical_dumps(b)
+    assert "statistic" not in a
+    ja = dcs.summary_block(a, boot=50)
+    assert "statistic" not in ja and canonical_dumps(ja) == canonical_dumps(dcs.summary_block(b, boot=50))
+
+
+def test_the_median_document_is_labelled_has_no_stage_and_is_never_merged_with_a_p90_one():
+    med = dcs.collect(both_facets(GRID), statistic="median")
+    assert med["statistic"] == "median" and dcs.document_problems(med) == []
+    cases, counts = dcs.select(med)
+    assert counts["cases"] == 1 and all(c["stage"] is None for c in cases)
+    block = dcs.summary_block(med, boot=50)
+    assert block["statistic"] == "median" and set(block["variants"]) == {"blis"}          # BLIS alone: no stage is fitted on medians
+    # the grades are computed on the median fields: the measured points of the case are the medians
+    assert {p["measured"]["i"] for p in cases[0]["points"]} == {40.0}
+    with pytest.raises(dcs.DecisionCasesError, match="never merged"):
+        dcs.merge(med, dcs.collect(both_facets(GRID)))
+    assert dcs.document_problems({**med, "statistic": "p99"})
+
+
+def test_a_row_with_a_median_and_no_p90_forms_a_median_case_only():
+    """The point of the second grade: 24,434 of InferenceX's 34,247 rows have no P90."""
+    facets = {}
+    for tp in (2, 4, 8):
+        for conc in (4, 16, 64):
+            pid = f"m-{tp}-{conc}"
+            m = {"tput_per_gpu": 100.0 + tp + conc, "median_intvty": 40.0, "median_ttft": 0.1}
+            facets[pid] = {"identity": {"benchmark_type": "single_turn"}, "workload": "8192:1024",
+                           "decision": dcs.decision_of(row(decode_tp=tp, conc=conc, id=pid), m, result_both(), date="d"),
+                           "decision_median": dcs.decision_of(row(decode_tp=tp, conc=conc, id=pid), m, result_both(), date="d", statistic="median")}
+    assert dcs.select(dcs.collect(facets))[1]["cases"] == 0
+    assert dcs.select(dcs.collect(facets, statistic="median"))[1]["cases"] == 1

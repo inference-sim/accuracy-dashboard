@@ -16,7 +16,7 @@
       The grade split of a frozen pull, graded from its data by the scorer without a simulator, as
       one JSON document counting rows and units apart (coverage.py).
 
-  cli.py decide --contract CONTRACT --work WORK --blis BLIS [--catalog CAT] [--out FILE]
+  cli.py decide --contract CONTRACT --work WORK --blis BLIS [--catalog CAT] [--out FILE] [--statistic p90|median]
       Run the decision stage (`blis front`) over the decision cases of a scored contract and write decision_cases.json
       beside it (decision_run.py). `score --decisions` does the same after it writes the contract.
 
@@ -507,6 +507,7 @@ def cmd_score(a) -> int:
         base_models=manifest.get("base_models") or {}, timeout_s=a.timeout, vllm_defaults=vdefaults,
         vllm_defaults_release=st.vllm_defaults_release(),
         max_rss_mb=getattr(a, "max_rss_mb", 0) or 0, engine_release=engine_release,
+        median_decisions=bool(getattr(a, "median_decisions", False)),
         routers_dir=Path(a.router_table).resolve() if getattr(a, "router_table", None) else None,
         assumed_router_revision=getattr(a, "assume_router_revision", None),
         router_policy_experiment=getattr(a, "router_policy_experiment", None),
@@ -584,10 +585,17 @@ def cmd_decide(a) -> int:
     facets = json.loads((d / contract.FACETS_JSON).read_text())
     with open(d / contract.POINTS_CSV, newline="") as fh:
         grades = {r["point_id"]: r[contract.GRADE_COLUMN] for r in csv.DictReader(fh)}
-    doc = dcs.collect(facets, grades, a.epsilon)
+    statistic = getattr(a, "statistic", "p90")
+    doc = dcs.collect(facets, grades, a.epsilon, statistic)
     cases, counts = dcs.select(doc)
     _log(f"decide: {counts['scored']} scored points, {counts['points']} in {counts['cases']} decision cases "
-         f"of {counts['groups']} model-chip groups; left out {counts['excluded']}")
+         f"of {counts['groups']} model-chip groups on the {statistic}; left out {counts['excluded']}")
+    if statistic == "median":
+        # A median grade is of BLIS alone: the decision stage is fitted and defined on P90 objectives, and applying it to medians would test
+        # something it was not built for (inference-sim#2777). It is written to a file of its own and never replaces decision_cases.json.
+        out = Path(a.out) if a.out else d / dcs.MEDIAN_FILE
+        out.write_text(contract.canonical_dumps(doc) + "\n")
+        return 0
     import tempfile
     try:
         with tempfile.TemporaryDirectory(prefix="decide-") as scratch:
@@ -962,6 +970,9 @@ def main(argv=None) -> int:
     s.add_argument("--max-rss-mb", type=int, default=0,
                    help="per-replay resident-memory ceiling MB (0=none); over-limit agentic replays -> not_scored:insufficient_memory")
 
+    s.add_argument("--median-decisions", action="store_true",
+                   help="also record each point's median decision record (decision_median in its facets), for the median decision grade; "
+                        "off by default, and the P90 records and grades are the same with it on or off")
     s.add_argument("--decisions", action="store_true",
                    help="after the contract is written, run the decision stage over its decision cases and write "
                         "decision_cases.json beside it (the decide command)")
@@ -973,6 +984,9 @@ def main(argv=None) -> int:
     dp.add_argument("--catalog", help="the catalog the scorer read: `blis front --catalog` derives the stage's model and chip figures from it")
     dp.add_argument("--out", help="the file to write (default: decision_cases.json in the contract directory)")
     dp.add_argument("--epsilon", type=float, default=dcs.DEFAULT_EPSILON)
+    dp.add_argument("--statistic", choices=("p90", "median"), default="p90",
+                    help="the statistic the grades are on: p90 (default, with the decision stage) or median (BLIS alone, written to "
+                         "decision_cases_median.json; the points need scoring with --median-decisions)")
 
     c = sub.add_parser("coverage", formatter_class=argparse.RawDescriptionHelpFormatter,
                        help="the grade split of a frozen pull, graded from its data without a simulator",

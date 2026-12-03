@@ -40,6 +40,19 @@ FILE = "decision_cases.json"
 # The row's figures a record is made of: (row metric, record key). p90_intvty is tokens per second, p90_ttft is seconds.
 MEASURED = (("tput_per_gpu", "x"), ("p90_intvty", "i"), ("p90_ttft", "t"))
 
+# The two statistics a decision grade can be computed on (inference-sim#2777). The P90 grade is the grade of design section 15.6: InferenceX's
+# own interactivity is a P90 and so is the decision stage's. 24,434 of InferenceX's 34,247 rows carry no P90, only a median, so a second grade is
+# computed on median objectives (median throughput per GPU, 1000 over the median per-request TPOT, and the median TTFT) from the cases that form
+# on rows with medians. It is labelled a median grade wherever it appears and never replaces the P90 grade. Each statistic reads its own fields
+# only: the median grade reads no P90 figure of a row or of a Result, and the P90 grade no median.
+#   measured   (row metric, record key) per objective;  predicted   the Result's metrics for interactivity and TTFT;  facet   the facets key.
+STATISTICS = {
+    "p90": {"measured": MEASURED, "predicted": ("interactivity_p90", "ttft_p90_ms"), "facet": "decision", "file": "decision_cases.json"},
+    "median": {"measured": (("tput_per_gpu", "x"), ("median_intvty", "i"), ("median_ttft", "t")),
+               "predicted": ("interactivity_p50", "ttft_p50_ms"), "facet": "decision_median", "file": "decision_cases_median.json"},
+}
+MEDIAN_FILE = STATISTICS["median"]["file"]
+
 # Reasons a scored point has no place in a decision case.
 AGENTIC = "agentic"
 NO_RECORD = "no_decision_record"
@@ -107,41 +120,44 @@ def _cluster_figure(doc: dict, metric: str):
     return float(f["value"])
 
 
-def predicted_of(doc: dict | None) -> dict | None:
+def predicted_of(doc: dict | None, statistic: str = "p90") -> dict | None:
     """The point's three predicted objectives, at cluster scope: `total_tokens_per_second_per_gpu`, the Result's
     `interactivity_p90` (the reciprocal of the p90 time per output token, which is what InferenceX's p90_intvty is), and
     `ttft_p90_ms` in seconds. The Result's `itl_p90_ms` is not used: a replay Result carries the client's chunk gap there, 0 for
-    most points. None when the Result lacks one of the three."""
+    most points. None when the Result lacks one of the three. For the statistic "median" the interactivity is the Result's
+    `interactivity_p50` (1000 over the median time per output token) and the TTFT its `ttft_p50_ms`; no P90 figure is read."""
     if not doc:
         return None
+    interactivity, ttft_metric = STATISTICS[statistic]["predicted"]
     x = _cluster_figure(doc, "total_tokens_per_second_per_gpu")
-    i = _cluster_figure(doc, "interactivity_p90")
-    ttft = _cluster_figure(doc, "ttft_p90_ms")
+    i = _cluster_figure(doc, interactivity)
+    ttft = _cluster_figure(doc, ttft_metric)
     if x is None or i is None or ttft is None:
         return None
     return {"x": x, "i": i, "t": ttft / 1000.0}
 
 
-def decision_of(row: dict, measured: dict, doc: dict | None, *, date: str, records=()) -> dict:
+def decision_of(row: dict, measured: dict, doc: dict | None, *, date: str, records=(), statistic: str = "p90") -> dict:
     """The `decision` entry of a scored single-turn point's facets: the record, or `{"excluded": reason}`.
 
     row        the unit's API row (the manifest row of the point)
     measured   the unit's measured metrics, the mean over its measurements (score.measured)
     doc        the validated Result of the point's replay
-    date       the unit's measured date, and records the API record ids behind it (the later one wins a tie of dates)."""
+    date       the unit's measured date, and records the API record ids behind it (the later one wins a tie of dates).
+    statistic  "p90" (default) or "median": which statistic of the row and of the Result the record is made of."""
     try:
         case, config = case_key(row), configuration_key(row)
         conc = int(row["conc"])
     except (KeyError, TypeError, ValueError):
         return {"excluded": "row_lacks_configuration"}
     meas = {}
-    for metric, k in MEASURED:
+    for metric, k in STATISTICS[statistic]["measured"]:
         v = measured.get(metric)
         if not _positive(v):
             return {"excluded": f"row_lacks_{metric}"}
         meas[k] = float(v)
     ids = [int(r) for r in (*records, row.get("id")) if str(r).isdigit()]
-    return {"case": case, "config": config, "conc": conc, "measured": meas, "predicted": predicted_of(doc),
+    return {"case": case, "config": config, "conc": conc, "measured": meas, "predicted": predicted_of(doc, statistic),
             "date": date, "row_id": max(ids) if ids else 0}
 
 
@@ -186,6 +202,8 @@ def document_problems(doc) -> list[str]:
     out = []
     if doc.get("schema") != SCHEMA:
         out.append(f"schema is {doc.get('schema')!r}, expected {SCHEMA}")
+    if "statistic" in doc and doc["statistic"] != "median":
+        out.append(f"statistic is {doc['statistic']!r}; a P90 document states none, a median document states \"median\"")
     if not _positive(doc.get("epsilon")):
         out.append("epsilon is not a positive number")
     if not isinstance(doc.get("scored"), int) or not isinstance(doc.get("excluded"), dict) or \
@@ -227,21 +245,30 @@ def supersede(points: list[dict]) -> tuple[list[dict], int]:
     return sorted(best.values(), key=lambda p: p["name"]), len(points) - len(best)
 
 
-def _doc(groups: dict, excluded: Counter, scored: int, epsilon: float, artifact) -> dict:
-    return {"schema": SCHEMA, "epsilon": epsilon, "artifact": artifact, "scored": scored,
-            "excluded": {k: n for k, n in sorted(excluded.items()) if n},
-            "groups": {k: groups[k] for k in sorted(groups)}}
+def _doc(groups: dict, excluded: Counter, scored: int, epsilon: float, artifact, statistic: str = "p90") -> dict:
+    doc = {"schema": SCHEMA, "epsilon": epsilon, "artifact": artifact, "scored": scored,
+           "excluded": {k: n for k, n in sorted(excluded.items()) if n},
+           "groups": {k: groups[k] for k in sorted(groups)}}
+    if statistic != "p90":
+        doc["statistic"] = statistic          # a P90 document is as it always was, with no statistic key
+    return doc
 
 
-def collect(facets: dict, grades: dict | None = None, epsilon: float = DEFAULT_EPSILON) -> dict:
+def statistic_of(doc: dict) -> str:
+    """The statistic a document's grades are computed on: "median" when it says so, otherwise "p90"."""
+    return doc.get("statistic", "p90")
+
+
+def collect(facets: dict, grades: dict | None = None, epsilon: float = DEFAULT_EPSILON, statistic: str = "p90") -> dict:
     """decision_cases.json (without stages) from a contract's facets: every scored point is in a group or counted.
+    With statistic "median" the records are the facets' `decision_median` and the document is a median document, with no stage.
 
     facets  facets.json, by point id. grades  the points' grades by id (points.csv): a point not graded G1 to G4 is counted
     under NOT_GRADED (a scored point always is graded; the check is the case rule's own)."""
     by_case: dict[str, list[dict]] = {}
     excluded: Counter = Counter()
     for pid, f in sorted(facets.items()):
-        rec = f.get("decision")
+        rec = f.get(STATISTICS[statistic]["facet"])
         if grades is not None and grades.get(pid) not in ("G1", "G2", "G3", "G4"):
             excluded[NOT_GRADED] += 1
         elif (f.get("identity") or {}).get("benchmark_type") == "agentic_traces" or f.get("workload") == "agentx":
@@ -258,7 +285,7 @@ def collect(facets: dict, grades: dict | None = None, epsilon: float = DEFAULT_E
         dropped += n
         groups[key] = {"points": kept, "stage": None}
     excluded[SUPERSEDED] += dropped
-    return _doc(groups, excluded, len(facets), epsilon, None)
+    return _doc(groups, excluded, len(facets), epsilon, None, statistic)
 
 
 def merge(a: dict, b: dict) -> dict:
@@ -269,6 +296,8 @@ def merge(a: dict, b: dict) -> dict:
             raise DecisionCasesError(f"decision_cases schema {d['schema']!r}")
     if a["epsilon"] != b["epsilon"]:
         raise DecisionCasesError(f"the lanes graded with epsilon {a['epsilon']} and {b['epsilon']}")
+    if statistic_of(a) != statistic_of(b):
+        raise DecisionCasesError(f"the lanes' grades are on the {statistic_of(a)} and the {statistic_of(b)}: a median grade is never merged with a P90 grade")
     arts = [d["artifact"] for d in (a, b) if d["artifact"] is not None]
     if len(arts) == 2 and arts[0] != arts[1]:
         raise DecisionCasesError("the lanes ran different decision stage artifacts")
@@ -283,7 +312,7 @@ def merge(a: dict, b: dict) -> dict:
         groups[key] = {"points": kept, "stage": None}
     excluded = Counter(a["excluded"]) + Counter(b["excluded"])
     excluded[SUPERSEDED] += dropped
-    return _doc(groups, excluded, a["scored"] + b["scored"], a["epsilon"], arts[0] if arts else None)
+    return _doc(groups, excluded, a["scored"] + b["scored"], a["epsilon"], arts[0] if arts else None, statistic_of(a))
 
 
 def select(doc: dict) -> tuple[list[dict], dict]:
@@ -328,7 +357,7 @@ def reconcile(doc: dict, facets: dict) -> dict:
     left = len(facets) - sum(len(g["points"]) for g in groups.values()) - sum(excluded.values())
     if left > 0:
         excluded[NO_RECORD] += left
-    return _doc(groups, excluded, len(facets), doc["epsilon"], doc["artifact"])
+    return _doc(groups, excluded, len(facets), doc["epsilon"], doc["artifact"], statistic_of(doc))
 
 
 def lane_of(facet: dict) -> str | None:
@@ -358,11 +387,14 @@ def summary_block(doc: dict, facets: dict | None = None, *, boot: int = dg.BOOT_
             raise DecisionCasesError("a decision case point has no lane stamped on its facets (source=dump, or a source_revision "
                                      "api/<date> from dump_lane.add_lane): the lanes' points cannot be counted apart")
         counts["points_from_api_lane"] = lanes.count("api")
-    return {"schema": SCHEMA, "epsilon": doc["epsilon"], "min_groups": MIN_GROUPS,
-            "case_rule": {"min_configs": MIN_CONFIGS, "min_concurrencies": MIN_CONCURRENCIES},
-            "counts": counts, "artifact": doc["artifact"], "variants": agg["variants"], "pooled": pooled["variants"],
-            "order_descriptive": dg.descriptive_order(graded, min_groups=MIN_GROUPS, boot=boot, seed=seed),
-            "cases": [case_view(c, g) for c, g in zip(cases, graded)]}
+    block = {"schema": SCHEMA, "epsilon": doc["epsilon"], "min_groups": MIN_GROUPS,
+             "case_rule": {"min_configs": MIN_CONFIGS, "min_concurrencies": MIN_CONCURRENCIES},
+             "counts": counts, "artifact": doc["artifact"], "variants": agg["variants"], "pooled": pooled["variants"],
+             "order_descriptive": dg.descriptive_order(graded, min_groups=MIN_GROUPS, boot=boot, seed=seed),
+             "cases": [case_view(c, g) for c, g in zip(cases, graded)]}
+    if statistic_of(doc) != "p90":
+        block["statistic"] = statistic_of(doc)      # a median grade says so, and has no stage variant: no stage is fitted on medians
+    return block
 
 
 def case_view(case: dict, graded: dict) -> dict:

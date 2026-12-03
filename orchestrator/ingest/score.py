@@ -119,6 +119,8 @@ class Env:
     fields_sha256: str = ""
     base_models: dict = field(default_factory=dict)   # HF repo -> base_model (frozen)
     timeout_s: int = 7200
+    # Also record each point's median decision record, for the median decision grade (decision_cases.STATISTICS); off, the facets are as they were.
+    median_decisions: bool = False
     # vLLM's own defaults for the fields of the config objects its log prints whole
     # (vllm_defaults.json), so a field printed at its default is not taken as set by the run.
     vllm_defaults: dict = field(default_factory=dict)
@@ -1424,6 +1426,9 @@ def score_single_turn(o: Outcome, entry: dict, env: Env, work: Path, b: st.Built
                 "image": row.get("image"), "vllm_version": _banner_version(log),
                 # What the decision grades read of this point (decision_cases.py): the measured and the simulated objectives.
                 "decision": dcs.decision_of(row, m, doc, date=ident["measured_date"], records=entry.get("records") or ())}
+    if env.median_decisions:
+        o.facets["decision_median"] = dcs.decision_of(row, m, doc, date=ident["measured_date"], records=entry.get("records") or (),
+                                                      statistic="median")
     o.csv_row = [scen, model, row["hardware"], label, ident["conc"],
                  round(meas_tpot_us, 3), round(s["mean_tpot_us"], 3),
                  round(meas_ttft_us, 3), round(s["mean_ttft_us"], 3),

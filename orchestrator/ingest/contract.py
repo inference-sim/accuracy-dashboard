@@ -353,22 +353,26 @@ def validate_dir(directory: str | Path) -> list[str]:
                 problems.append(f"{POINTS_CSV}:{r['_line']}: measured_date disagrees with its identity")
             if str(ident["conc"]) != r["concurrency"]:
                 problems.append(f"{POINTS_CSV}:{r['_line']}: concurrency disagrees with its identity")
-            if "decision" in f:
-                bad = dcs.record_problems(f["decision"])
-                problems += [f"{FACETS_JSON}: {pid[:12]} decision: {b}" for b in bad]
-                rec = f["decision"]
-                if not bad and "excluded" not in rec and (rec["conc"] != ident["conc"] or rec["date"] != ident["measured_date"]):
-                    problems.append(f"{FACETS_JSON}: {pid[:12]} decision disagrees with the point's identity (conc or date)")
+            for key in ("decision", "decision_median"):     # the P90 record, and the median record a --median-decisions run adds
+                if key in f:
+                    bad = dcs.record_problems(f[key])
+                    problems += [f"{FACETS_JSON}: {pid[:12]} {key}: {b}" for b in bad]
+                    rec = f[key]
+                    if not bad and "excluded" not in rec and (rec["conc"] != ident["conc"] or rec["date"] != ident["measured_date"]):
+                        problems.append(f"{FACETS_JSON}: {pid[:12]} {key} disagrees with the point's identity (conc or date)")
         problems += _sweep_problems(facets, point_rows)
 
-    # ---- decision_cases.json (optional: written by the decide step)
-    if (d / dcs.FILE).is_file():
-        try:
-            cases_doc = json.loads((d / dcs.FILE).read_text())
-        except ValueError as e:
-            problems.append(f"{dcs.FILE}: not JSON ({e})")
-        else:
-            problems += [f"{dcs.FILE}: {b}" for b in dcs.document_problems(cases_doc)]
+    # ---- decision_cases.json and decision_cases_median.json (optional: written by the decide step)
+    for name, want in ((dcs.FILE, "p90"), (dcs.MEDIAN_FILE, "median")):
+        if (d / name).is_file():
+            try:
+                cases_doc = json.loads((d / name).read_text())
+            except ValueError as e:
+                problems.append(f"{name}: not JSON ({e})")
+            else:
+                problems += [f"{name}: {b}" for b in dcs.document_problems(cases_doc)]
+                if isinstance(cases_doc, dict) and dcs.statistic_of(cases_doc) != want:
+                    problems.append(f"{name}: a {dcs.statistic_of(cases_doc)} document in the file of the {want} grades")
 
     # ---- fidelity.jsonl
     fid_lines = _read_jsonl(d / FIDELITY_JSONL, problems)
