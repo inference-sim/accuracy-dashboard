@@ -28,7 +28,8 @@ seed     deletes every other staging directory (there is one writer, so none is 
          a hold promote never flips, so seed instead builds from the staging whose index.json is git's byte for byte (the
          night publish pushed), keeps that staging until a later night is pushed, and links its snapshots the archive
          lacks from it. The held nights pile up in staging; once the hold is lifted, the next seed refuses and names
-         the staging to promote, which archives them all.
+         the staging to promote, which archives every held snapshot still in it. A held snapshot the index prune
+         (--keep-api) drops before then is lost (git ignores snapshots), so a hold should last fewer nights than it keeps.
 promote  checks staging with the publish job's validations (validate_view.py, dump snapshots against the current view,
          index.json listing exactly the snapshots staging holds),
          links each new snapshot into archive/ (an archived id with other bytes is refused), renames staging into views/,
