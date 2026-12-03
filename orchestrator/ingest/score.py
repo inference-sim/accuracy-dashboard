@@ -754,6 +754,17 @@ def api_server_argv(b: st.Built) -> list[str]:
     return ["--api-server-count", b.api_server_count] if b.api_server_count is not None else []
 
 
+def output_length_ratio(row: dict) -> float | None:
+    """The mean actual output length over the mean expected one of an agentic run, when both are recorded and the server
+    generated less than the client asked for; else None (the replay generates the recorded length)."""
+    m = row.get("metrics") or {}
+    try:
+        actual, expected = float(m["mean_output_tokens_actual"]), float(m["mean_output_tokens_expected"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return actual / expected if expected > 0 and 0 < actual < expected else None
+
+
 def thinking_argv(b: st.Built) -> list[str]:
     """The workload's thinking mode, stated to `blis replay` where the run recorded it, with the fallback
     category a caller requested. A speculative run with neither is not given one (the profile it would
@@ -1098,6 +1109,15 @@ def score_point(entry: dict, pull_dir: Path, work: Path, env: Env, *, simulate: 
             "--catalog", str(env.catalog), "--registry", str(env.registry), "--format", "json"]
     if b.acceptance_length is not None:
         argv += ["--speculative-acceptance-length", b.acceptance_length]
+    ratio = output_length_ratio(row)
+    if ratio is not None:
+        # The client sent the corpus's recorded length as max_tokens and the server stopped earlier at its own end of
+        # sequence; the row records both means, so the replay generates the recorded length scaled by their ratio.
+        argv += ["--output-length-ratio", f"{ratio:.6g}"]
+        o.subs.append({"kind": "client_difference", "subject": "output_length",
+                       "detail": f"the run's server generated {ratio:.3f} of the length the client asked for (mean actual over mean "
+                                 "expected output tokens); the replay scales every request by that ratio, because the row records "
+                                 "no per-request length"})
     argv += thinking_argv(b) + api_server_argv(b)
     if env.corpus_cache:
         argv += ["--corpus-cache", str(env.corpus_cache)]
@@ -1391,7 +1411,10 @@ def score_single_turn(o: Outcome, entry: dict, env: Env, work: Path, b: st.Built
         o.reasons = [f"blis_refused:{e.slug}"]
         return o
     evaluate_g1(o, doc, env)
-    o.fidelity = {"build": entry["build"], "args": args, "resolved": [],
+    # The engine's own KV pool size against BLIS's, per point (a check of BLIS's capacity, never an input). A log the dump
+    # kept in part is not read.
+    kv_log = log if (entry["files"].get("server_log") or {}).get("complete", True) is not False else ""
+    o.fidelity = {"build": entry["build"], "args": args, "resolved": resolved_kv(kv_log, doc),
                   "blis_kernel_provenance": result.kernel_report(doc), "requests": requests}
     if pd_run is not None and pd_run.router:
         o.fidelity["router"] = pd_run.router

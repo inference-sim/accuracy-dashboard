@@ -91,3 +91,44 @@ def test_the_log_readings_are_never_a_setting_the_run_passed():
     merged = st.merge(rd, {})
     assert not any(s.requested for p, s in merged.items() if p.startswith(st.LOG_PREFIX))
     assert st.requested_values(merged).get("moe_backend") is None
+
+
+# ---- the two settings L5 found the writer refusing on the MiniMax-M3 H100 agentic points
+
+OFFLOAD = {"name": "cpu_offload_gb", "source": "config", "status": "modelled", "evidence": {"traces": ["t.go"]},
+           "value_classes": {"type": "numeric", "thresholds": [{"value": 0, "closed": "below"}], "covered_classes": [1]},
+           "estimation": {"rule": "none"}}
+KW = {"name": "default_chat_template_kwargs", "source": "config", "status": "not_modelled", "evidence": {"issue": "o/r#3"},
+      "estimation": {"rule": "none"}}
+KW_FIELDS = fl.parse(json.dumps({"kind": "FieldList", "engine": {"kind": "vllm", "version": "0.33.0"},
+                                 "fields": [OFFLOAD, KW]}))
+
+
+def _kw_decide(**passed):
+    r = st.Reading()
+    for k, v in passed.items():
+        r.add(k, v)
+    return st.decide(st.merge({"launch_config": r}, {}), KW_FIELDS, "h100")
+
+
+def test_cpu_offload_gb_is_stated_as_the_engines_own_field():
+    c = _kw_decide(cpu_offload_gb=26.0)
+    assert c.reasons == [] and c.mapped["engine.cpu_offload_gb"][1] == 26.0
+
+
+def test_the_thinking_switch_of_the_chat_template_is_inert_with_its_reason_and_is_still_read_as_the_workloads_mode():
+    path = "default_chat_template_kwargs.thinking_mode"
+    r = st.Reading()
+    r.add(path, "enabled")
+    c = st.decide(st.merge({"launch_config": r}, {}), KW_FIELDS, "h100")
+    assert c.reasons == []
+    row = next(a for a in c.args if a["arg"] == path)
+    assert row["match"] == "inert" and "output lengths" in row["note"]
+    assert st.recorded_thinking(c.settings) == "on"
+
+
+def test_another_chat_template_kwarg_still_names_a_refusal():
+    r = st.Reading()
+    r.add("default_chat_template_kwargs.something_else", "x")
+    c = st.decide(st.merge({"launch_config": r}, {}), KW_FIELDS, "h100")
+    assert c.reasons and all("something_else" in x for x in c.reasons)
