@@ -9,8 +9,8 @@ VIEW is a data directory as the site reads it (index.json, latest/, snapshots/).
   * COV-7: the summary publishes its coverage and is schema v3, and latest/backlog.json is the backlog of that summary;
   * the summary is not experimental (design 11.7, X8);
   * with --dumps-from, every database-dump snapshot under DIR/snapshots is byte-identical in VIEW (a night never touches
-    one, so its absence or change means a bad night). The publish job compares against git's data/; `promote` against the
-    store's current view (discussion #207, 4.2 item 8).
+    one, so its absence or change means a bad night). `promote` compares against the store's current view (discussion
+    #207, 4.2 item 8); git holds no snapshots (issue #214), so the publish job runs without it.
 Exits 1 and names every problem, never a silent pass.
 """
 from __future__ import annotations

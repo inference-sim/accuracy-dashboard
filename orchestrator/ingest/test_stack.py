@@ -83,15 +83,14 @@ def test_the_command_lists_every_unscored_stable_release_from_v0_16_0_oldest_fir
 
 
 def test_the_committed_list_holds_every_release_with_a_published_snapshot():
-    # Seeded from data/snapshots and data/index.json (v0.10.0 to v0.15.0).
-    import re
+    # Seeded from data/index.json (v0.10.0 to v0.15.0). The snapshots themselves live in the cluster store (issue #214); the
+    # index lists every one the published view retains.
+    # A pre-release preview scores an exact commit (sim_commit), not a release: its index run is named by the 40-hex commit,
+    # and it is not in the list of scored releases (the next release is still scored).
     data = ROOT.parent / "data"
-    # A pre-release preview scores an exact commit (sim_commit), not a release: its snapshot and index run are named by the
-    # 40-hex commit, and it is not in the list of scored releases (the next release is still scored).
-    in_dirs = {m.group(1) for m in (re.match(r"^\d{4}-\d{2}-\d{2}_blis-(v[^_]+)_", p.name) for p in (data / "snapshots").iterdir()) if m}
     in_index = {r["blis_release"] for r in json.loads((data / "index.json").read_text())["runs"] if r["blis_release"].startswith("v")}
-    assert in_dirs == in_index
-    assert set(sk.read_scored(ROOT.parent / "state" / "scored-releases.json")) >= in_dirs
+    assert in_index
+    assert set(sk.read_scored(ROOT.parent / "state" / "scored-releases.json")) >= in_index
 
 
 # ------------------------------------------------------------------ what a release is scored with
@@ -336,5 +335,7 @@ def test_a_preview_run_names_its_commit_and_neither_deploys_nor_chains():
     assert inp["default"] == ""                                   # the schedule and a normal dispatch are unchanged
     assert "^[0-9a-f]{40}$" in text and "FETCH_HEAD" in text
     steps = {s.get("name"): s for s in doc["jobs"]["publish"]["steps"]}
-    for name in ("Deploy the published data to Pages", "Score the next unscored release"):
-        assert "inputs.sim_commit == ''" in steps[name]["if"], name
+    assert "inputs.sim_commit == ''" in steps["Score the next unscored release"]["if"]
+    # Pages deploys only what promote uploaded, and neither validate nor promote runs for a preview.
+    for job in ("validate", "promote"):
+        assert "inputs.sim_commit == ''" in doc["jobs"][job]["if"], job

@@ -25,3 +25,6 @@ local-180day-pull.md
 /dump-extract/
 /dump-extract.tmp/
 **/ext-dump*/
+
+# The snapshots live only in the cluster store's archive (issue #214); a night's data/ still carries them, uncommitted.
+/data/snapshots/
