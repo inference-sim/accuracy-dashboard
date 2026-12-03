@@ -19,7 +19,8 @@ and coverage count every point of the contract, repeats included: each is one an
 
 When the contract holds decision_cases.json (decision_cases.py, written by `cli.py decide`), the summary carries a `decisions`
 block: the decision grades aggregated over cases and model-chip groups (decision_grades.py), the counts and the stage's artifact.
-Without the file the key is absent. Nothing of one point or one case is published.
+Without the file the key is absent. Each case is also published as a view for the page: its points' configuration, concurrency and
+measured and predicted objectives, and the points on each front, with no unit id. No decision grade of one case is published (design 15.6).
 
 A contract holding a failed point whose fault is not a runner limit is refused: such a run has
 not finished scoring, and publishes nothing (COV-8; CONTRACT.md, Failed points).

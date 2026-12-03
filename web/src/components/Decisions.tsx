@@ -3,7 +3,7 @@
  * configurations, not only how close its latencies are. Three small tables, one per grade (front F1, configuration order,
  * front distance), a row per front and one for the mean of the four, BLIS alone beside BLIS with the decision stage. Every
  * figure shows its 95 percent bootstrap interval and the groups and cases behind it; a figure over too few groups is
- * withheld as "too few points" and keeps its counts. The numbers are the summary's `decisions` block, not recomputed here.
+ * withheld, with its reason (too few groups, or not defined), and keeps its counts. The numbers are the summary's `decisions` block, not recomputed here.
  */
 import { useState } from 'react'
 import { formatCount, formatScore, shortHash } from '../format'
@@ -46,7 +46,7 @@ function Cell({ b, extra }: { b: DecisionBlock | undefined; extra?: React.ReactN
   if (withheld(b)) {
     return (
       <td className="num toofew">
-        too few points
+        {b.reason ?? 'not defined'}
         <br />
         <Counts b={b} />
       </td>
@@ -268,7 +268,7 @@ function Definitions() {
         <dt>Point</dt>
         <dd>
           One configuration run at one concurrency. It has three numbers: throughput per GPU (X, higher is better), interactivity
-          (I, 1000 over the P90 time per output token, higher is better) and the P90 time to first token (T, lower is better).
+          (I, output tokens per second per request: one over the P90 time per output token, higher is better) and the P90 time to first token (T, lower is better).
         </dd>
         <dt>Front</dt>
         <dd>
@@ -306,7 +306,7 @@ const FRONT_AXES: Record<DecisionFront, ['x' | 'i' | 't', 'x' | 'i' | 't']> = {
   IT: ['i', 't'],
   XIT: ['x', 'i'],
 }
-const AXIS_LABEL = { x: 'throughput per GPU (tokens/s)', i: 'interactivity (1/s)', t: 'P90 TTFT (s), better is up' }
+const AXIS_LABEL = { x: 'throughput per GPU (tokens/s)', i: 'interactivity (tokens/s per request)', t: 'P90 TTFT (s), better is up' }
 
 function fmtNum(v: number): string {
   const a = Math.abs(v)
@@ -358,17 +358,10 @@ function Panel({
       const o = lo + u * (hi - lo)
       return { o, label: fmtNum(Math.exp(k === 't' ? -o : o)) }
     })
-  const g = variant === 'measured' ? null : c.grades[variant]?.[front]
   return (
     <figure className="dec-panel">
       <figcaption>
         <strong>{title}</strong>
-        {g && (
-          <span className="stat-hint">
-            {' '}
-            F1 {formatScore(g.f1)} · order {formatScore(g.order)} · distance {formatScore(g.distance)}
-          </span>
-        )}
         {variant === 'measured' && <span className="stat-hint"> {formatCount(f.measured.length)} of {formatCount(c.points.length)} points</span>}
       </figcaption>
       <svg viewBox={`0 0 ${W} ${H}`} role="group" aria-label={`${title}, ${front} front, ${c.key}`} className="dec-svg">
@@ -465,7 +458,6 @@ function FrontFigure({ cases, epsilon }: { cases: DecisionCase[]; epsilon: numbe
         {active ?? 'Hover over or focus a point (Tab moves between them) to read its configuration and figures here.'}
       </p>
       <CasePoints c={c} front={front} />
-      <CaseTable cases={cases} />
     </div>
   )
 }
@@ -518,52 +510,6 @@ function CasePoints({ c, front }: { c: DecisionCase; front: DecisionFront }) {
         </table>
       </div>
     </details>
-  )
-}
-
-const cell = (v: number | null | undefined) => (v == null ? '—' : formatScore(v))
-
-function CaseTable({ cases }: { cases: DecisionCase[] }) {
-  return (
-    <div className="tscroll gradebox dec-box">
-      <table className="readout gradetbl dectbl" aria-label="decision grades of each case">
-        <caption className="dec-cap">
-          Each case <span className="stat-hint">front F1, configuration order (ordered pairs) and front distance, BLIS alone / with the decision stage</span>
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">case</th>
-            <th scope="col" className="num">points</th>
-            <th scope="col">front</th>
-            <th scope="col" className="num">front F1</th>
-            <th scope="col" className="num">order</th>
-            <th scope="col" className="num">distance</th>
-          </tr>
-        </thead>
-        <tbody>
-          {cases.flatMap((c) =>
-            DECISION_FRONTS.map((f, n) => {
-              const a = c.grades.blis[f]
-              const b = c.grades.stage?.[f]
-              return (
-                <tr key={`${c.key}|${f}`}>
-                  {n === 0 && (
-                    <th scope="rowgroup" rowSpan={4}>
-                      {c.model} · {c.chip} · {c.precision} · {c.isl}→{c.osl}
-                    </th>
-                  )}
-                  {n === 0 && <td className="num" rowSpan={4}>{formatCount(c.points.length)}</td>}
-                  <td>{f}</td>
-                  <td className="num">{cell(a.f1)} / {cell(b?.f1)}</td>
-                  <td className="num">{cell(a.order)} / {cell(b?.order)} <span className="stat-hint">({formatCount(a.pairs)})</span></td>
-                  <td className="num">{cell(a.distance)} / {cell(b?.distance)}</td>
-                </tr>
-              )
-            }),
-          )}
-        </tbody>
-      </table>
-    </div>
   )
 }
 

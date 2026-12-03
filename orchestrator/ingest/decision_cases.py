@@ -344,9 +344,9 @@ def lane_of(facet: dict) -> str | None:
 
 def summary_block(doc: dict, facets: dict | None = None, *, boot: int = dg.BOOT_B, seed: int = dg.BOOT_SEED) -> dict:
     """The `decisions` block of the summary (schemas/summary.v5.json): the grades of the decision cases, aggregated over cases
-    and model-chip groups with their intervals (decision_grades.aggregate), the counts, and the stage artifact. Nothing of one
-    point or one case is in it. `facets` (the contract's) lets it say how many case points the API lane scored: the dump lane
-    stamps source=dump."""
+    and model-chip groups with their intervals (decision_grades.aggregate), the counts, the stage artifact, and one view per case
+    for the page (case_view): its points and fronts, with no unit id and no grade of the case. `facets` (the contract's) lets it say
+    how many case points the API lane scored: the dump lane stamps source=dump."""
     cases, counts = select(doc)
     graded = [dg.grade_case(c, c["stage"], eps=doc["epsilon"]) for c in cases]
     agg = dg.aggregate(graded, min_groups=MIN_GROUPS, boot=boot, seed=seed)
@@ -368,23 +368,22 @@ def summary_block(doc: dict, facets: dict | None = None, *, boot: int = dg.BOOT_
 def case_view(case: dict, graded: dict) -> dict:
     """What the page draws of one decision case: its points (a position, the configuration label, the concurrency, the measured
     and the predicted objectives), and for each front the positions of the measured front and of each variant's predicted front,
-    with the three grades of each variant. Points are in name order, so a rerun gives the same view; no unit id is in it.
-    `graded` is decision_grades.grade_case of the case."""
+    Points are in name order, so a rerun gives the same view; no unit id is in it. No grade of the case is in the view: a
+    decision grade is published only as an aggregate over cases and model-chip groups, with the groups minimum (design 15.6).
+    `graded` is decision_grades.grade_case of the case, read here only for the fronts."""
     pts = sorted(case["points"], key=lambda p: p["name"])
     pos = {p["name"]: i for i, p in enumerate(pts)}
     model, chip, precision, workload = case["key"].split("|")
     isl, osl = (int(x) for x in workload.split("x"))
-    fronts, grades = {}, {}
+    fronts = {}
     for f in dg.FRONTS:
         fronts[f] = {"measured": sorted(pos[n] for n in graded["variants"]["blis"][f]["measured_names"])}
         for v, fr in graded["variants"].items():
             fronts[f][v] = sorted(pos[n] for n in fr[f]["predicted_names"])
-            grades.setdefault(v, {})[f] = {"f1": fr[f]["f1"], "f1_all": fr[f]["f1_all"], "order": fr[f]["order"]["share"],
-                                           "pairs": fr[f]["order"]["eligible"], "distance": fr[f]["distance"]}
     return {"key": case["key"], "model": model, "chip": chip, "precision": precision, "isl": isl, "osl": osl,
             "points": [{"config": p["config"], "conc": p["conc"], "measured": p["measured"], "predicted": p["predicted"]}
                        for p in pts],
-            "fronts": fronts, "grades": grades}
+            "fronts": fronts}
 
 
 def load(path: str | Path) -> dict:

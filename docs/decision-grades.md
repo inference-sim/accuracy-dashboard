@@ -101,7 +101,7 @@ The `counts` say how many points the night scored, how many are in cases, how ma
 
 **Configuration order below the group minimum** (`order_descriptive`). Where fewer than 10 model-GPU groups have a measured ordered pair, the order is withheld as a headline in both aggregations (and so is the mean row). It is still shown, in its own row, labelled "descriptive: fewer than 10 model–GPU groups; not a headline": pooled over cases, for BLIS alone and the stage on each front that has at least one ordered pair, with the share of ordered pairs named right, the 95 percent group-bootstrap interval, and the numbers of groups, cases and ordered pairs it rests on. A front whose order is a headline figure has no such row.
 
-**3. The cases** (`cases`), for the page's figure and table: each decision case's points in a fixed order (configuration label, concurrency, measured and predicted objectives), the positions on each front (measured, BLIS alone, stage) and the three grades of each variant on each front. A point is named by its position in the case.
+**3. The cases** (`cases`), for the page's figure and points table: each decision case's points in a fixed order (configuration label, concurrency, measured and predicted objectives), and the positions on each front (measured, BLIS alone, stage). A point is named by its position in the case. No grade of one case is in the block: each decision grade is published only as an aggregate over cases and model-chip groups, with the groups minimum (design 15.6), so a case drawn from one group never shows a figure the aggregate withholds.
 
 ## How to read it
 

@@ -171,7 +171,7 @@ function validateDecisions(
     ;(d.cases as unknown[]).forEach((raw, n) => {
       const path = `decisions.cases[${n}]`
       const c = obj(raw, path)
-      need(c, ['key', 'model', 'chip', 'precision', 'isl', 'osl', 'points', 'fronts', 'grades'], path)
+      need(c, ['key', 'model', 'chip', 'precision', 'isl', 'osl', 'points', 'fronts'], path)
       if (!Array.isArray(c.points) || c.points.length === 0) bad(`${path}.points`, 'is not a list of points')
       const fronts = obj(c.fronts, `${path}.fronts`)
       for (const f of DECISION_FRONTS) {
@@ -183,7 +183,6 @@ function validateDecisions(
           }
         }
       }
-      obj(c.grades, `${path}.grades`)
     })
   }
 }

@@ -292,7 +292,7 @@ def decision_problems(d: dict, shown: int, cov: dict) -> list[str]:
             out.append(f"decisions.cases holds {len(d['cases'])} cases, counts.cases says {c['cases']}")
         if sum(len(k["points"]) for k in d["cases"]) != c["points"]:
             out.append("decisions.cases: the points do not add up to counts.points")
-        if sum(1 for k in d["cases"] if "stage" in k["grades"]) != c["stage_cases"]:
+        if sum(1 for k in d["cases"] if "stage" in k["fronts"]["XI"]) != c["stage_cases"]:
             out.append("decisions.cases: the cases with a stage do not add up to counts.stage_cases")
         for k in d["cases"]:
             n = len(k["points"])

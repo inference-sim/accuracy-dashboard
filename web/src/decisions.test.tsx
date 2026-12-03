@@ -74,9 +74,9 @@ describe('a version 5 snapshot', () => {
     for (const f of ['XI', 'XT', 'IT', 'XIT']) expect(t).toContain(f)
   })
 
-  it('withholds a figure over too few groups, as "too few points", and still shows its counts', () => {
+  it('withholds a figure over too few groups, naming that reason, and still shows its counts', () => {
     const t = section(render(v5()).html)
-    expect(t).toContain('too few points 7 groups · 11 cases')
+    expect(t).toContain('too few groups 7 groups · 11 cases')
   })
 
   it('marks an interval over fewer than 30 groups as approximate, and not one over more', () => {
@@ -120,7 +120,7 @@ describe('a version 5 snapshot', () => {
   it('shows a withheld block whose mean is null even with no reason given', () => {
     const doc = raw('render-fixture.v5.decisions.summary.json')
     Object.assign(doc.decisions.variants.blis.XI.f1, { mean: null, lo: null, hi: null })
-    expect(section(render(validateSummary(doc)).html)).toContain('too few points 34 groups · 61 cases')
+    expect(section(render(validateSummary(doc)).html)).toContain('not defined 34 groups · 61 cases')
   })
 
   it('renders the same decisions on version 3 when the block is present (the block, not the version, drives it)', () => {

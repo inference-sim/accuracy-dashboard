@@ -436,14 +436,6 @@ export interface DecisionCasePoint {
   predicted: DecisionObjectives | null
 }
 
-export interface DecisionCaseGrade {
-  f1: number
-  f1_all: number
-  order: number | null
-  pairs: number
-  distance: number | null
-}
-
 /** One decision case. Points are named by position in `points`; `fronts` lists positions. */
 export interface DecisionCase {
   key: string
@@ -454,7 +446,6 @@ export interface DecisionCase {
   osl: number
   points: DecisionCasePoint[]
   fronts: Record<DecisionFront, { measured: number[]; blis: number[]; stage?: number[] }>
-  grades: { blis: Record<DecisionFront, DecisionCaseGrade>; stage?: Record<DecisionFront, DecisionCaseGrade> }
 }
 
 /** The version a summary's shape follows: 5 reads as 3 plus `decisions`. */

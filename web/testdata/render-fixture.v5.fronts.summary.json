@@ -455,7 +455,7 @@
          },
          "serving": "aggregated",
          "spec_method": "none",
-         "label": "dp1 \u00b7 ep1 \u00b7 pp1 \u00b7 tp8 \u00b7 fp4",
+         "label": "dp1 · ep1 · pp1 · tp8 · fp4",
          "coverage": {
           "scored": 3,
           "total": 3
@@ -1011,7 +1011,7 @@
          },
          "serving": "aggregated",
          "spec_method": "mtp",
-         "label": "dp2 \u00b7 ep2 \u00b7 pp1 \u00b7 tp1 \u00b7 fp4 \u00b7 mtp",
+         "label": "dp2 · ep2 · pp1 · tp1 · fp4 · mtp",
          "coverage": {
           "scored": 1,
           "total": 1
@@ -1285,7 +1285,7 @@
          },
          "serving": "aggregated",
          "spec_method": "mtp",
-         "label": "dp1 \u00b7 ep1 \u00b7 pp1 \u00b7 tp4 \u00b7 fp4 \u00b7 mtp",
+         "label": "dp1 · ep1 · pp1 · tp4 · fp4 · mtp",
          "coverage": {
           "scored": 3,
           "total": 3
@@ -1719,7 +1719,7 @@
          },
          "serving": "aggregated",
          "spec_method": "mtp",
-         "label": "dp1 \u00b7 ep1 \u00b7 pp1 \u00b7 tp8 \u00b7 fp4 \u00b7 mtp",
+         "label": "dp1 · ep1 · pp1 · tp8 · fp4 · mtp",
          "coverage": {
           "scored": 1,
           "total": 1
@@ -2021,7 +2021,7 @@
          },
          "serving": "aggregated",
          "spec_method": "none",
-         "label": "dp1 \u00b7 ep1 \u00b7 pp1 \u00b7 tp8 \u00b7 fp8",
+         "label": "dp1 · ep1 · pp1 · tp8 · fp8",
          "coverage": {
           "scored": 1,
           "total": 1
@@ -3854,68 +3854,6 @@
        5
       ]
      }
-    },
-    "grades": {
-     "blis": {
-      "XI": {
-       "f1": 0.8,
-       "f1_all": 0.6,
-       "order": 0.7,
-       "pairs": 10,
-       "distance": 0.05
-      },
-      "XT": {
-       "f1": 0.8,
-       "f1_all": 0.6,
-       "order": 0.7,
-       "pairs": 10,
-       "distance": 0.05
-      },
-      "IT": {
-       "f1": 0.8,
-       "f1_all": 0.6,
-       "order": 0.7,
-       "pairs": 10,
-       "distance": 0.05
-      },
-      "XIT": {
-       "f1": 0.8,
-       "f1_all": 0.6,
-       "order": 0.7,
-       "pairs": 10,
-       "distance": 0.05
-      }
-     },
-     "stage": {
-      "XI": {
-       "f1": 0.9,
-       "f1_all": 0.6,
-       "order": 0.85,
-       "pairs": 10,
-       "distance": 0.0
-      },
-      "XT": {
-       "f1": 0.9,
-       "f1_all": 0.6,
-       "order": 0.85,
-       "pairs": 10,
-       "distance": null
-      },
-      "IT": {
-       "f1": 0.9,
-       "f1_all": 0.6,
-       "order": 0.85,
-       "pairs": 10,
-       "distance": 0.0
-      },
-      "XIT": {
-       "f1": 0.9,
-       "f1_all": 0.6,
-       "order": 0.85,
-       "pairs": 10,
-       "distance": 0.0
-      }
-     }
     }
    },
    {
@@ -4104,38 +4042,6 @@
        5,
        7
       ]
-     }
-    },
-    "grades": {
-     "blis": {
-      "XI": {
-       "f1": 0.8,
-       "f1_all": 0.6,
-       "order": 0.7,
-       "pairs": 10,
-       "distance": 0.05
-      },
-      "XT": {
-       "f1": 0.8,
-       "f1_all": 0.6,
-       "order": 0.7,
-       "pairs": 10,
-       "distance": 0.05
-      },
-      "IT": {
-       "f1": 0.8,
-       "f1_all": 0.6,
-       "order": 0.7,
-       "pairs": 10,
-       "distance": 0.05
-      },
-      "XIT": {
-       "f1": 0.8,
-       "f1_all": 0.6,
-       "order": 0.7,
-       "pairs": 10,
-       "distance": 0.05
-      }
      }
     }
    }

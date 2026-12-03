@@ -316,5 +316,5 @@ def test_a_case_view_names_front_members_by_position_and_agrees_with_the_grades(
     for f in dg.FRONTS:
         assert [pts[i]["name"] for i in view["fronts"][f]["measured"]] == g["variants"]["blis"][f]["measured_names"]
         assert [pts[i]["name"] for i in view["fronts"][f]["blis"]] == g["variants"]["blis"][f]["predicted_names"]
-        assert view["grades"]["blis"][f]["f1"] == g["variants"]["blis"][f]["f1"]
+    assert "grades" not in view      # a decision grade is published only as an aggregate (design 15.6)
     assert [(p["config"], p["conc"]) for p in view["points"]] == [(p["config"], p["conc"]) for p in pts]

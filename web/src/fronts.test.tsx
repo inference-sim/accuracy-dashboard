@@ -1,6 +1,6 @@
 /**
  * The fronts on the decision-grades page: a per-case figure of the measured front beside the front BLIS alone predicts and the
- * front it predicts with the decision stage, a per-case table of the three grades, the two aggregations, and the plain-words
+ * front it predicts with the decision stage, the two aggregations, and the plain-words
  * definitions. These read what a visitor reads (the page's text and the figure's marks), not its markup. The fixture holds two
  * cases: the first has both variants, the second only BLIS alone.
  */
@@ -33,7 +33,7 @@ describe('the definitions', () => {
     expect(t).toContain('no other point of the case beats by more than 5 percent on every objective')
     expect(t).toContain('precision 0.75, recall 0.75 and F1 0.75')
     expect(t).toContain('7 of 10 such pairs named correctly is 0.70')
-    expect(t).toContain('1000 over the P90 time per output token')
+    expect(t).toContain('output tokens per second per request: one over the P90 time per output token')
   })
 })
 
@@ -88,9 +88,8 @@ describe('the front figure', () => {
     expect((blis!.match(/tabindex="0"/g) ?? []).length).toBe(9)       // every point can be reached from the keyboard
   })
 
-  it('shows each variant its grades for the front', () => {
-    expect(text(blis!)).toContain('F1 0.80 · order 0.70 · distance 0.05')
-    expect(text(stage!)).toContain('F1 0.90 · order 0.85 · distance 0.00')
+  it('shows the predicted front of each variant but no grade of the case: a grade is published only as an aggregate', () => {
+    for (const panel of [blis!, stage!]) expect(text(panel)).not.toMatch(/F1|order \d|distance \d/)
   })
 
   it('offers the four fronts and the cases as controls', () => {
@@ -119,9 +118,9 @@ describe('configuration order under the minimum number of groups', () => {
   it('is not a headline in either aggregation: no cell of its table shows a figure', () => {
     for (const agg of ['mean over model-GPU groups', 'pooled over cases']) {
       const t = text(orderTable(agg))
-      expect(t).toContain('too few points')
+      expect(t).toContain('too few groups')
       expect(t).not.toMatch(/\b\d\.\d\d\b/)
-      expect((t.match(/too few points/g) ?? []).length).toBe(10)           // five rows, two variants
+      expect((t.match(/too few groups/g) ?? []).length).toBe(10)           // five rows, two variants
     }
   })
 
@@ -213,17 +212,13 @@ describe('when the stage answers fewer cases than BLIS alone is graded on', () =
   })
 })
 
-describe('the table of each case', () => {
-  it('has a row for each front of each case with the three grades of both variants, and a dash for a stage that did not answer', () => {
-    const d = decisions(html(validateSummary(raw())))
-    const table = d.slice(d.indexOf('aria-label="decision grades of each case"'))
-    expect((table.match(/<tr>/g) ?? []).length).toBe(1 + 8)                    // the header and four fronts of two cases
-    const t = text(table)
-    expect(t).toContain('qwen3.5 · h200 · fp8 · 1024→1024')
-    expect(t).toContain('gpt-oss-120b · h100 · fp4 · 8192→1024')
-    expect(t).toContain('0.80 / 0.90')
-    expect(t).toContain('0.80 / —')
-    expect(t).not.toMatch(/NaN|undefined|null/)
+describe('no grade of one case', () => {
+  it('is on the page: no table of the grades of each case, and the summary the page reads holds none', () => {
+    const doc = raw()
+    expect(doc.decisions.cases.every((c: Record<string, unknown>) => !('grades' in c))).toBe(true)
+    const d = decisions(html(validateSummary(doc)))
+    expect(d).not.toContain('decision grades of each case')
+    expect(text(d)).toContain('qwen3.5 · h200 · fp8 · 1024→1024')        // the cases themselves are still drawn
   })
 })
 
