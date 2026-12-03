@@ -139,7 +139,7 @@ The night keeps the dump lane's `decision_cases.json` with the lane's other resu
 
 ## The shared fixture
 
-`orchestrator/ingest/testdata/decision_cases/cases.json` holds hand-built decision cases with their answers worked out by hand. It is language-neutral, so that inference-sim's `blis front` tests can load the same cases and check their own code against the same answers.
+`orchestrator/ingest/testdata/decision_cases/cases.json` holds hand-built decision cases with their answers worked out by hand. It is language-neutral, so that inference-sim's `blis front` tests can load the same cases and check their own code against the same answers; inference-sim does not load it yet, so today only this repository's grader is checked against it. One case, `pairs_either_side_of_the_tolerance`, holds a pair 1.06 apart (outside the 5 percent tolerance) and a pair 1.04 apart (inside it), so a grader that moves the tolerance edge gives other fronts.
 
 ```
 {"schema": 1, "epsilon": 0.05, "note": "...",

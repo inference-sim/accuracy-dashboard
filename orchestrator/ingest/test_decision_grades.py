@@ -68,6 +68,16 @@ def test_fixture_has_the_cases_the_other_graders_need():
     assert a["stage"] and CASES["tie_and_unanswered_points"]["stage"]
 
 
+def test_the_fixture_holds_a_pair_on_each_side_of_the_tolerance_so_that_a_grader_that_moves_it_disagrees():
+    """a2 beats a1 by 1.06 (outside the 5 percent tolerance) and b2 beats b1 by only 1.04 (inside it): the measured front
+    holds a2 and both b points but not a1. A grader whose tolerance were 0.03 or 0.07 gives other fronts."""
+    case = CASES["pairs_either_side_of_the_tolerance"]
+    g = dg.grade_case(case, eps=DOC["epsilon"])["variants"]["blis"]["XI"]
+    assert g["measured_names"] == ["a2", "b1", "b2"]
+    for eps, front in ((0.03, ["a2", "b2"]), (0.07, ["a1", "a2", "b1", "b2"])):
+        assert dg.grade_case(case, eps=eps)["variants"]["blis"]["XI"]["measured_names"] == front
+
+
 # -------------------------------------------------------------------------------------------------- properties
 
 def test_a_constant_shift_of_the_predictions_leaves_every_grade_unchanged():
@@ -250,10 +260,10 @@ def test_aggregate_of_graded_fixture_cases_groups_by_model_and_chip():
         c = dict(c, key=f"model{i % 2}|chip|fp8|w{i}")
         cases.append(dg.grade_case(c))
     r = dg.aggregate(cases, min_groups=2)
-    assert r["counts"]["cases"] == 5 and r["counts"]["groups"] == 2
+    assert r["counts"]["cases"] == len(DOC["cases"]) and r["counts"]["groups"] == 2
     assert set(r["variants"]) == {"blis", "stage"}
     assert r["variants"]["stage"]["XI"]["f1"]["n_cases"] == 2   # the two cases that carry a stage block
-    assert r["variants"]["blis"]["XI"]["f1"]["n_cases"] == 5
+    assert r["variants"]["blis"]["XI"]["f1"]["n_cases"] == len(DOC["cases"])
 
 
 # ------------------------------------------------------------------------------------------------ the adapter
