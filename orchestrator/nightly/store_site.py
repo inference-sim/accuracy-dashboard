@@ -14,7 +14,8 @@ Discussion #207, 4.1 to 4.3. The layout under STORE/site/:
     current -> views/<id>     the only thing readers resolve; flipped by one rename(2)
     staging/<run_id>/         the view a night is building
     uploaded/<run_id>         this view's site-view artifact was uploaded
-    hold                      present while a rollback is in effect: promote does nothing, pending finds nothing
+    hold                      present while a rollback is in effect: promote does nothing, pending finds nothing,
+                              and seed does not refuse a night git lists but current lacks
 
 seed     deletes every other staging directory (there is one writer, so none is in progress), then builds staging/<run_id>
          from the current view, or with --from from a data directory (the first view, built from git's data/; its
@@ -23,7 +24,9 @@ seed     deletes every other staging directory (there is one writer, so none is 
          With --git, README.md, supplemental/ and legacy/ are then replaced by git's (they change by hand between nights,
          e.g. the configiq pair score-configiq.yml writes), so the store's older copies never revert them. Before any
          staging is deleted, a seed with --git is refused when git's index.json lists a snapshot the source view lacks
-         (a night publish pushed but promote never flipped), so that staging survives for its promote to be rerun.
+         (a night publish pushed but promote never flipped), so that staging survives for its promote to be rerun. Under
+         a hold promote never flips, so that check is skipped and the nights keep running; lifting the hold is the
+         rollback's job, which reconciles git's index with the current view.
 promote  checks staging with the publish job's validations (validate_view.py, dump snapshots against the current view,
          index.json listing exactly the snapshots staging holds),
          links each new snapshot into archive/ (an archived id with other bytes is refused), renames staging into views/,
@@ -141,7 +144,7 @@ class Site:
                 raise SystemExit("site: there is no current view to seed from; build the first one with --from")
             if (self.views / run_id).exists():
                 raise SystemExit(f"site: view {run_id} is already promoted; run promote to finish it instead of a new night")
-            if git and (ahead := unpromoted(git, src)):
+            if git and not self.hold.exists() and (ahead := unpromoted(git, src)):  # under a hold promote never flips
                 raise SystemExit(f"site: git's index lists {', '.join(ahead)}, which the current view lacks (a pushed night "
                                  "was never promoted); rerun its promote. Staging is kept for it.")
             if self.staging.is_dir():

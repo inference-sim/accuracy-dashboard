@@ -14,7 +14,7 @@ name: api-nightly
 # --store` keeps what GitHub and the API expire (artifact zips and listings, run commits, job-log archives, server logs) and
 # serves it back, and replaces the actions/cache artifact cache; the AgentX corpora, the replay parse cache and the dump extract
 # are kept there too. NIGHTLY_DOWNLOAD_WORKERS and NIGHTLY_DUMP_WORKERS raise the pull's and the dump lane's workers on a bigger
-# runner (unset: 4 and 2, sized for ubuntu-latest). Unset them all and the night runs exactly as before.
+# runner (unset: 4 and 2, sized for ubuntu-latest). Only a preview runs without NIGHTLY_STORE and NIGHTLY_RUNNER (below).
 # The published site lives in the store (discussion #207, 4.1 to 4.3; issue #214), so a night needs NIGHTLY_STORE: run-night
 # builds the night's view in staging/<run>-<attempt>, seeded from the store's current view (with git's README, supplemental/
 # and legacy/), the validate job runs promote's checks on it, publish runs its own gates and pushes to git, and only then does

@@ -242,6 +242,16 @@ def test_a_hold_stops_promote_and_pending(site):
     assert site.current_view().name == "100" and (site.staging / "200").is_dir()
 
 
+def test_under_a_hold_the_next_night_seeds_although_git_lists_the_unpromoted_one(site, tmp_path):
+    new = "2026-12-02_blis-v0.20.0_ix-api-2026-12-02"
+    stage = night(site, "200", new)  # publish pushed it; under the hold promote does nothing
+    site.hold.write_text("rollback")
+    assert site.promote("200") is None
+    git = tmp_path / "git-data"
+    shutil.copytree(stage, git, ignore=shutil.ignore_patterns("snapshots"))
+    assert site.seed("300", git=git).name == "300" and site.current_view().name == "100"
+
+
 def test_only_the_newest_seven_views_are_kept_and_history_is_not(site):
     for i in range(2, 11):
         sid = f"2026-12-{i:02d}_blis-v0.20.{i}_ix-api-2026-12-{i:02d}"
