@@ -72,6 +72,11 @@ FROZEN_FROM = "dump:server_logs"
 LANE_FRAMEWORKS = ("vllm", "sglang")
 EXCLUDED_HARDWARE_PREFIX = "mi"
 SELECTED_TYPE = "single_turn"
+# An agentic run's server log is in the dump like a single-turn run's, linked through benchmark_results.server_log_id (L3b: all 206
+# recent dsv4, dsv41flash and kimik3 agentic units have one), so the extractor reads it. The rows still reach the scorer as agentic
+# units, which asks the client's own record (the aiperf export) for what the dump lacks.
+AGENTIC_TYPE = "agentic_traces"
+SELECTED_TYPES = (SELECTED_TYPE, AGENTIC_TYPE)
 # Fields of manifest.json that say when or how the extract was cut, not what it holds: left out of the content hash.
 # base_models is not one of them: scoring reads it (a lookup_failed entry is a G5 refusal), so a re-cut whose hub lookups
 # differ from the pinned ones is another extract and must fail verify, not be cached under the pin.
@@ -445,7 +450,7 @@ def api_row(br: dict, cfg: dict, wr: dict) -> dict:
 # ---------------------------------------------------------------- the selection and the single pass
 def select_rule(row: dict) -> str | None:
     """None when the unit's kept row is in the lane, else why it is not."""
-    if row["benchmark_type"] != SELECTED_TYPE:
+    if row["benchmark_type"] not in SELECTED_TYPES:
         return "not_single_turn"
     if row["framework"] not in LANE_FRAMEWORKS:
         return "framework_not_scored"
@@ -504,6 +509,7 @@ class Slice:
         self.configs = {}
         self.runs = {}
         self.logs = {}              # server_log_id -> path of the log text
+        self.logs_complete = {}     # server_log_id -> whether the dump kept every file of the run's log (files_complete)
         self.selected = {}          # unit id -> kept record id
         self.skipped = Counter()
         self.max_id = 0
@@ -566,6 +572,9 @@ class Slice:
     def server_logs(self, a: Archive, entry: dict, tmp: Path):
         cols = columns(entry["copy"])
         i_log = cols.index("server_log")
+        # The dump says whether the run's log files were all kept (server_logs.files_complete). A log it kept in part
+        # cannot be read for what it does not print, so the flag travels with the frozen file (D5 of the signal audit).
+        i_complete = cols.index("files_complete") if "files_complete" in cols else None
         want = {self.full[r]["server_log_id"].encode(): r for r in self.selected.values()}
         tmp.mkdir(parents=True, exist_ok=True)
         for raw in rows(a, keep=lambda first: first in want):
@@ -574,6 +583,8 @@ class Slice:
             text = copy_value(f[i_log])
             (tmp / sid).write_bytes(text.encode("utf-8"))
             self.logs[sid] = tmp / sid
+            if i_complete is not None:
+                self.logs_complete[sid] = copy_value(f[i_complete]) in ("t", "true", "True")
             self.bytes_logs += len(text)
         self.counts["server_logs_kept"] = len(self.logs)
 
@@ -810,6 +821,9 @@ def freeze(sl: Slice, out: Path, git_dir: Path, workers: int) -> list[dict]:
             e = pl.freeze_point(pt, resolver=resolver, gh=gh, fetch=fetch, out=out, recipes=recipes, scoring=scoring)
             if "server_log" in e["files"]:
                 e["files"]["server_log"]["from"] = FROZEN_FROM
+                done_ = sl.logs_complete.get(sl.full[sl.selected[pt.point_id]]["server_log_id"])
+                if done_ is not None:
+                    e["files"]["server_log"]["complete"] = done_
         except Exception as ex_:  # noqa: BLE001
             e = {"point_id": uid, "identity": dict(pt.unit.identity), "row": pt.row, "records": pt.records,
                  "measurements": pt.measurements, "files": {}, "build": None, "reasons": [PULL_ERROR],

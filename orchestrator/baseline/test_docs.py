@@ -106,7 +106,7 @@ def test_the_comparability_page_names_every_difference_the_scorer_can_name():
     for f in ("inferencex_client.py", "replay.py", "score.py", "pd.py", "result.py"):
         text = (ROOT / "orchestrator" / "ingest" / f).read_text()
         subjects |= set(re.findall(r'"kind": "client_difference",\s*"subject": "(\w+)"', text))
-    assert {"send_gap", "benchmark_client", "sent_prompt_lengths", "client_flags", "client_build", "failed_requests", "client_saturation", "client_release"} == subjects, subjects
+    assert {"send_gap", "benchmark_client", "sent_prompt_lengths", "client_flags", "client_build", "failed_requests", "client_saturation", "client_release", "output_length"} == subjects, subjects
     text = (DOCS / "comparability.md").read_text()
     for sub in sorted(subjects):
         assert f"`{sub}`" in text, sub
