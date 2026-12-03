@@ -1,6 +1,6 @@
-"""Stated vLLM settings the engine's field list models or approximates, and the one the run states under another name:
-cpu_offload_gb (inference-sim#2732), moe_backend (inference-sim#2394, an `approximates` entry), and `--kv-offloading-size`, which
-vLLM itself turns into a KV transfer config (vllm/config/vllm.py:1262-1291 at 0fda86a35419).
+"""Stated vLLM settings the engine's field list models or approximates: cpu_offload_gb (inference-sim#2732) and moe_backend
+(inference-sim#2394, an `approximates` entry). A stated `kv_offloading_size` is read from the field list like any other: the
+pinned list marks it not_modelled with no estimation rule, so the point is refused (test_sglang_exact_translations.py).
 
 Every test asserts the observable effect on a decided point: what the scenario is handed, the substitutions it names and the
 reasons it is refused for.
@@ -20,8 +20,6 @@ sys.path.insert(0, str(HERE))
 import fields as fl  # noqa: E402
 import settings as st  # noqa: E402
 import stand_in_facts as sif  # noqa: E402
-
-GIB = 1 << 30
 
 
 def _list(*rows):
@@ -79,39 +77,3 @@ def test_a_stated_moe_backend_is_priced_as_the_field_left_unset_and_named_where_
         assert sub["kind"] == "execution_mode" and sub["subject"] == "moe_backend" and "ramp" in sub["detail"]
     else:
         assert c.reasons == ["field_not_modelled:moe_backend"] and c.substitutions == []
-
-
-# ---------------------------------------------------------------- --kv-offloading-size
-
-OFFLOAD_FIELDS = _list(
-    _row("kv_transfer_config.kv_connector", "modelled"), _row("kv_transfer_config.kv_connector_extra_config", "modelled"),
-    _row("kv_transfer_config.kv_role", "modelled"), _row("kv_offloading_size", "not_modelled"),
-    _row("kv_offloading_backend", "not_modelled", {"rule": "leave_unset"}),
-    _row("VLLM_USE_SIMPLE_KV_OFFLOAD", "not_modelled", source="env"))
-
-
-def test_kv_offloading_size_is_gib_and_becomes_the_connector_vllm_resolves_it_to():
-    c = _decide(OFFLOAD_FIELDS, kv_offloading_size=550.0, kv_offloading_backend="native")
-    assert c.reasons == []
-    assert c.mapped["offload.connector"][1] == "OffloadingConnector"
-    assert c.mapped["offload.tiers.cpu_dram"][1] == 550 * GIB != 550 * 10 ** 9       # GiB, not the decimal GB a metric reports
-    (sub,) = c.substitutions
-    assert sub["kind"] == "resolved_differs" and sub["subject"] == "kv_transfer_config.kv_connector"
-    assert "kv_offloading_size=550.0" in sub["detail"] and "2**30" in sub["detail"]
-
-
-def test_the_simple_offload_variable_selects_the_simple_connector():
-    c = _decide(OFFLOAD_FIELDS, kv_offloading_size=512.0, env__VLLM_USE_SIMPLE_KV_OFFLOAD="1")
-    assert c.mapped["offload.connector"][1] == "SimpleCPUOffloadConnector"
-
-
-def test_the_runs_own_byte_count_wins_over_the_size_and_a_size_it_cannot_read_is_refused():
-    c = _decide(OFFLOAD_FIELDS, kv_offloading_size=550.0, kv_transfer_config__kv_connector="SimpleCPUOffloadConnector",
-                kv_transfer_config__kv_connector_extra_config__cpu_bytes_to_use=549755813888)
-    assert c.mapped["offload.tiers.cpu_dram"][1] == 549755813888
-    assert c.reasons == ["field_not_modelled:kv_offloading_size"] and c.substitutions == []
-
-
-def test_the_lmcache_backend_states_no_bytes_so_the_size_is_not_translated():
-    c = _decide(OFFLOAD_FIELDS, kv_offloading_size=550.0, kv_offloading_backend="lmcache")
-    assert "offload.connector" not in c.mapped and "field_not_modelled:kv_offloading_size" in c.reasons

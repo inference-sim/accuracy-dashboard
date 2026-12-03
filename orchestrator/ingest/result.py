@@ -346,8 +346,7 @@ def _realised_text(realised) -> str:
     if not realised:
         return "; the server log reports no mean acceptance length"
     return (f"; the server log reports mean acceptance length {realised['mean_acceptance_length']} "
-            f"over {realised['log_lines']} interval(s)"
-            + (f", {realised['drafted_tokens']} drafted tokens" if realised.get("drafted_tokens") is not None else ""))
+            f"over {realised['log_lines']} interval(s), {realised['drafted_tokens']} drafted tokens")
 
 
 def acceptance_substitution(doc: dict | None, realised=False) -> dict:

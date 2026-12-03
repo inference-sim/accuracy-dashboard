@@ -455,29 +455,19 @@ VALUE_RENAMES = (
                "(layers/attention/attention_registry.py:166-176 at 297e54fd), and 1.0 removed the alias (REMOVED_CHOICES "
                "nsa: dsa, c4af57ff93f3). Before the rename `nsa` was the name of the same code",
     },
-    {
-        "fields": ("attention_backend", "decode_attention_backend", "prefill_attention_backend",
-                   "speculative_draft_attention_backend"),
-        "from": "compressed", "to": "dsv4", "renamed_in": "0.5.12", "removed_in": "1.0.0",
-        "source": {"file": "python/sglang/srt/arg_groups/choices.py", "table": "REMOVED_CHOICES", "commit": "c4af57ff93f301846fa1da4c31f8523c08c7510d"},
-        "why": "`compressed` was never a different backend: DeepSeek V4's own commit (#23882, 35870d55aca, in v0.5.12) lists it in "
-               "the attention-backend choices as `\"compressed\",  # Deprecated alias for \"dsv4\"` and rewrites a stated "
-               "--attention-backend=compressed to dsv4 in ServerArgs (server_args.py at 35870d55aca: \"Deprecated attention-backend "
-               "alias: compressed -> dsv4\"; later in arg_groups/serving_hook.py `aliases = {\"compressed\": \"dsv4\"}`), so a "
-               "run that stated it ran dsv4; 1.0 removed the alias (REMOVED_CHOICES compressed: dsv4, "
-               "_REMOVED_ATTENTION_BACKENDS at choices.py:117-124, c4af57ff93f3)",
-    },
 )
 
 # What SGLang's REMOVED_CHOICES also removes, and why each is not read as a rename: the backends differ, or the value was
 # removed because it did not work. check_value_renames.py fails on an entry of the table that is in neither list.
 NOT_RENAMES = {
+    ("attention_backend", "compressed"): "dsv4 is a different backend, not shown to be the same implementation",
     ("attention_backend", "tokenspeed_mla"): "cutedsl_mla is a different kernel and also needs a KV dtype and a speculative mode",
     ("moe_a2a_backend", "flashinfer"): "flashinfer_nvlink_one_sided is a different all-to-all",
     ("tool_call_parser", "qwen25"): "a parser name, not a backend; not priced",
     ("tool_call_parser", "glm45"): "a parser name, not a backend; not priced",
 }
 for _f in ("decode_attention_backend", "prefill_attention_backend", "speculative_draft_attention_backend"):
+    NOT_RENAMES[(_f, "compressed")] = NOT_RENAMES[("attention_backend", "compressed")]
     NOT_RENAMES[(_f, "tokenspeed_mla")] = NOT_RENAMES[("attention_backend", "tokenspeed_mla")]
 NOT_RENAMES[("speculative_moe_a2a_backend", "flashinfer")] = NOT_RENAMES[("moe_a2a_backend", "flashinfer")]
 
@@ -521,7 +511,7 @@ def make_names(decl: dict, run_release: str | None = None, modelled_release: str
         return f"engine.{path}" if path in decl["fields"] else None
     return st.Names(roles=ROLES, pool_role={}, derived=("frontend.router",), frontend_env=None, location=location,
                     translations=TRANSLATIONS, value_renames=VALUE_RENAMES, run_release=run_release,
-                    modelled_release=modelled_release, engine="sglang",
+                    modelled_release=modelled_release,
                     layout={"ep_size": expert_parallel_layout})
 
 
