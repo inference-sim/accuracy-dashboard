@@ -12,6 +12,7 @@ import { PointsTable } from './components/PointsTable'
 import { SummaryTable } from './components/SummaryTable'
 import { Dropdown } from './components/Dropdown'
 import { Compare } from './components/Compare'
+import { NoiseFloorTable } from './components/NoiseFloor'
 import { Headline } from './components/Headline'
 import { Slices } from './components/Slices'
 import { gateHeadline, MIN_ROLE_KEYS } from './slice'
@@ -366,6 +367,8 @@ function Overview({
         split={summary.schema_version === 2 ? headlineSplit : null}
         graded={summary.headline ? gateHeadline(summary.headline, headlinePoints, summary.min_points ?? MIN_ROLE_KEYS) : null}
       />
+
+      {summary.schema_version === 3 && summary.noise_floor && <NoiseFloorTable floor={summary.noise_floor} />}
 
       {summary.schema_version === 3 && (
         <Slices

@@ -43,6 +43,7 @@ import build_summary as v1  # noqa: E402
 import contract  # noqa: E402
 import grade as gr  # noqa: E402
 import headline as hl  # noqa: E402
+import noise_floor as nf  # noqa: E402
 
 SCHEMA_VERSION = 3
 BACKLOG_TOP = 10
@@ -366,6 +367,13 @@ def build(directory: Path, *, generated_at: str, evaluator_commit: str) -> dict:
     rows, runs = merge_repeats(rows, facets, fidelity)
     sweeps = enrich(rows, facets)
     flat = [p for pts in sweeps.values() for p in pts]
+    nf_runs = nf.read_runs(directory)
+    nf_units = nf.by_unit(nf_runs)
+    for p in flat:
+        # A unit in a replicate group carries its group's run-to-run spread (mean of the two objectives' median ape, percent);
+        # a unit with no replicate keeps None, which v1 aggregates to its documented fallback.
+        fl = list(nf_units.get(p["point_id"], {}).values())
+        p["noise_floor_pct"] = sum(fl) / len(fl) if fl else None
     for p in flat:
         if p["point_id"] in runs:
             p["_repeats"] = runs[p["point_id"]]
@@ -426,6 +434,7 @@ def build(directory: Path, *, generated_at: str, evaluator_commit: str) -> dict:
         "totals": totals,
         "matrix": matrix,
         "scope": {"measured_exclusions": [], "vllm_version_filter": "all"},
+        "noise_floor": {**nf.block_of(nf_runs), "units_in_groups": len(nf_units)},
         "not_scored": not_scored,
         "failed": failed,
     }

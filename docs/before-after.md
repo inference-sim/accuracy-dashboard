@@ -5,7 +5,7 @@
 ## The sections, in order
 
 1. **The label and the identities.** *In-sample* says no point is held out. The harness commit, the SHA-256 of the units file, of the pull manifest and of the sorted point ids, and the point count; then the simulator, the field-list hash, and whether the figures are experimental.
-2. **Headline.** MAPE and shape of TTFT and TPOT over every scored point (G1 to G4), each with n. The noise floor is the documented fallback (1.6 percent); summary v3 measures none per point.
+2. **Headline.** MAPE and shape of TTFT and TPOT over every scored point (G1 to G4), each with n. The run-to-run noise floor of replicate runs is published beside it ([noise floor](noise-floor.md)).
 3. **Accuracy apart from coverage.** Four rows: points scored in both runs (before and after) and the points scored in one run only. Read this first: more points scored cannot hide a loss of accuracy on the points that were already scored, and a gain of accuracy on a few points cannot hide a loss of coverage.
 4. **By grade.** For each of G1 to G5: points, share of all and of graded, and accuracy of that grade on its own. A share over fewer than ten points reads *too few points*.
 5. **By serving.** The same per grade, apart for aggregated and disaggregated points (so a change in prefill/decode modelling shows).
