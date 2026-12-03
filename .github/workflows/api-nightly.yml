@@ -664,7 +664,8 @@ jobs:
   # current and uploads the view as site-view for pages.yml (discussion #207, 4.2 item 8 and 5.2). A night publish refused or
   # did not push is never promoted, so it never reaches a later view or Pages, and the next night's seed clears its staging.
   # Otherwise (or on a rerun whose staging is already in views/) it finishes an earlier promote whose upload never happened.
-  # If this job fails after a push, rerun it before the next night: that night's seed clears the staging it would promote.
+  # If this job fails after a push, the next night's seed sees git's index list a snapshot current lacks and refuses, keeping
+  # the staging; rerun this job, then the night.
   promote:
     needs: [run-night, publish]
     if: ${{ !cancelled() && needs.publish.result == 'success' && inputs.sim_commit == '' && !inputs.dry_run }}

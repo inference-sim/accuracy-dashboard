@@ -120,6 +120,19 @@ def test_a_seed_with_git_takes_the_hand_maintained_files_from_git_not_the_store(
     assert json.loads((site.current_view() / "supplemental" / "classes" / "configiq.json").read_text()) == {"c": 1}
 
 
+def test_a_seed_is_refused_while_git_lists_a_pushed_night_that_was_never_promoted(site, tmp_path):
+    new = "2026-12-02_blis-v0.20.0_ix-api-2026-12-02"
+    stage = night(site, "200", new)  # publish pushed this night's data/, then promote never ran
+    git = tmp_path / "git-data"
+    shutil.copytree(stage, git, ignore=shutil.ignore_patterns("snapshots"))  # .gitignore keeps snapshots out of git
+    before = tree_bytes(stage)
+    with pytest.raises(SystemExit, match=f"git's index lists {new}, which the current view lacks"):
+        site.seed("300", git=git)
+    assert [p.name for p in site.staging.iterdir()] == ["200"] and tree_bytes(stage) == before
+    site.promote("200")  # the rerun the refusal asks for
+    assert site.seed("300", git=git).name == "300"
+
+
 def test_an_index_that_does_not_list_exactly_the_held_snapshots_is_refused(site):
     stage = night(site, "200")
     doc = json.loads((stage / "index.json").read_text())

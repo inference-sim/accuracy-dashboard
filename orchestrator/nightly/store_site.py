@@ -21,7 +21,9 @@ seed     deletes every other staging directory (there is one writer, so none is 
          snapshots were copied into archive/ by hand once, issue #214). index.json, latest/, supplemental/ and legacy/ are real copies, since a night rewrites them;
          every snapshot is a hardlink to archive/, and a snapshot the archive does not hold byte for byte is refused.
          With --git, README.md, supplemental/ and legacy/ are then replaced by git's (they change by hand between nights,
-         e.g. the configiq pair score-configiq.yml writes), so the store's older copies never revert them.
+         e.g. the configiq pair score-configiq.yml writes), so the store's older copies never revert them. Before any
+         staging is deleted, a seed with --git is refused when git's index.json lists a snapshot the source view lacks
+         (a night publish pushed but promote never flipped), so that staging survives for its promote to be rerun.
 promote  checks staging with the publish job's validations (validate_view.py, dump snapshots against the current view,
          index.json listing exactly the snapshots staging holds),
          links each new snapshot into archive/ (an archived id with other bytes is refused), renames staging into views/,
@@ -88,6 +90,17 @@ def index_problems(view: Path) -> list[str]:
             + [f"{p} is not listed in index.json" for p in sorted(held - listed)])
 
 
+def unpromoted(git: Path, view: Path) -> list[str]:
+    """Snapshot ids git's index.json lists that VIEW does not hold: a night publish pushed but promote never flipped."""
+    if not (git / "index.json").is_file():
+        return []
+    index, err = validate_view._load(git / "index.json")
+    if err:
+        raise SystemExit(f"site: git's index.json: {err}")
+    listed = {r.get("snapshot_id") for r in index.get("runs") or []}
+    return sorted(sid for sid in listed if sid and not (view / "snapshots" / sid).is_dir())
+
+
 def view_problems(view: Path, current: Path | None) -> list[str]:
     """promote's checks: the publish job's validations, the dump snapshots against CURRENT, and the index against snapshots/."""
     return validate_view.problems(view, current) + index_problems(view)
@@ -128,6 +141,9 @@ class Site:
                 raise SystemExit("site: there is no current view to seed from; build the first one with --from")
             if (self.views / run_id).exists():
                 raise SystemExit(f"site: view {run_id} is already promoted; run promote to finish it instead of a new night")
+            if git and (ahead := unpromoted(git, src)):
+                raise SystemExit(f"site: git's index lists {', '.join(ahead)}, which the current view lacks (a pushed night "
+                                 "was never promoted); rerun its promote. Staging is kept for it.")
             if self.staging.is_dir():
                 for old in self.staging.iterdir():
                     shutil.rmtree(old)
