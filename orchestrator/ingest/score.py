@@ -921,7 +921,8 @@ def score_point(entry: dict, pull_dir: Path, work: Path, env: Env, *, simulate: 
             # The printout resolves every field, so only the launch command says which the run set (sglang_settings).
             o.reasons.append(f"required_setting_missing:{ss.LAUNCH_COMMAND_SUBJECT}")
     else:
-        readings, problems = st.read_all(log, launch)
+        # A log the dump kept in part (files_complete false) is not read for the backends it may have lost (D5).
+        readings, problems = st.read_all(log, launch, (entry["files"].get("server_log") or {}).get("complete", True) is not False)
     # The API row's router is its own source: it states the frontend, nothing about the engine.
     rm = row.get("metrics") or {}
     if rm.get("router_name") and "frontend.router" not in readings["launch_config"].values:
