@@ -340,6 +340,27 @@ export interface HeadlineBlock {
   grades: Record<GradedGrade, { points: number; share: number | TooFew; ttft: Figure; tpot: Figure }>
 }
 
+/** One stratum and objective of the run-to-run noise floor (orchestrator/noise_floor.py). Figures are null, and label is
+ *  'no replicates', where the stratum holds no replicate group. */
+export interface NoiseFloorRow {
+  stratum_kind: string
+  stratum: string
+  objective: Metric
+  groups: number
+  units: number
+  mape: number | null
+  mdape: number | null
+  median_abs_log: number | null
+  label: string
+}
+
+export interface NoiseFloor {
+  definition: string
+  reference: string
+  units_in_groups?: number
+  strata: NoiseFloorRow[]
+}
+
 export interface Summary {
   schema_version: 1 | 2 | 3
   snapshot_id: string
@@ -359,6 +380,7 @@ export interface Summary {
   /** v2 and v3. */
   not_scored?: NotScoredPoint[]
   /** v3 only. */
+  noise_floor?: NoiseFloor
   min_points?: number
   headline?: HeadlineBlock
   backlog?: { top: { reason: string; points: number }[] }
