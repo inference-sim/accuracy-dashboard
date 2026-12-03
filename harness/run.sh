@@ -22,7 +22,8 @@
 #                       recorded runs.
 #
 # It clones inference-sim at the ref, builds blis, and runs the scorer
-# (orchestrator/ingest/cli.py score), which writes the per-point records and aggregates to --out.
+# (orchestrator/ingest/cli.py score), which writes the per-point records and aggregates to --out, and the decision cases
+# with the decision stage's answers (decision_cases.json) beside them.
 # The scorer reads the engine's field list (COV-3) from --fields: the fields.json of the pinned
 # blis-vllm release (stack.json names the module and its commit), which must be for the engine
 # release the build runs. TEMPORARY until the M2 substrate release lets the build print its own
@@ -195,6 +196,8 @@ for r in ${engine_reports[@]+"${engine_reports[@]}"}; do args+=(--engine-report 
 [ -z "$sglang_fields" ] || args+=(--sglang-fields "$sglang_fields")
 [ -z "$sglang_declarations" ] || args+=(--sglang-declarations "$sglang_declarations")
 [ "$resolve_builds" = 0 ] || args+=(--resolve-builds)
+# The decision grades (design v5.0.0, section 15.6): `blis front` of the build just made runs over each decision case.
+args+=(--decisions)
 # The clone and the build take minutes: look at the harness again just before it runs.
 if is_checkout; then
   [ "$(git -C "$root" rev-parse HEAD)" = "$head_commit" ] || refuse "the harness checkout moved from $head_commit while the simulator was built"

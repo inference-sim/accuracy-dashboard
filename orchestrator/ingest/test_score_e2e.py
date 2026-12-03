@@ -691,6 +691,17 @@ def test_a_point_blis_refuses_is_listed_as_failed_not_graded():
         shutil.rmtree(tmp)
 
 
+def test_a_benchmark_kind_the_harness_has_not_seen_is_refused_by_name_and_not_scored_as_single_turn():
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        entry, env = _setup(tmp, benchmark_type="multi_turn")
+        o, _ = _score(tmp, entry, env, tmp / "c1")
+        assert o.fidelity is None
+        assert "value_not_recorded:benchmark_type:multi_turn" in o.reasons
+    finally:
+        shutil.rmtree(tmp)
+
+
 def _agentic(tmp: Path):
     sys.path.insert(0, str(HERE))
     from test_extract import _export

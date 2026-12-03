@@ -6,7 +6,7 @@
 VIEW is a data directory as the site reads it (index.json, latest/, snapshots/). The checks, any of which refuses it:
   * index.json and latest/summary.json are well-formed JSON (a truncated upload);
   * latest/summary.json passes validate_summary_v2.py;
-  * COV-7: the summary publishes its coverage and is schema v3, and latest/backlog.json is the backlog of that summary;
+  * COV-7: the summary publishes its coverage and is schema v3 or v5, and latest/backlog.json is the backlog of that summary;
   * the summary is not experimental (design 11.7, X8);
   * with --dumps-from, every database-dump snapshot under DIR/snapshots is byte-identical in VIEW (a night never touches
     one, so its absence or change means a bad night). `promote` compares against the store's current view (discussion
@@ -71,7 +71,7 @@ def problems(view: Path, dumps_from: Path | None = None) -> list[str]:
         return out + [err]
     out += schema_problems(view / "latest" / "summary.json")
     missing = [k for k in COVERAGE_KEYS if k not in (s.get("coverage") or {})]
-    if s.get("schema_version") != 3 or missing:
+    if s.get("schema_version") not in (3, 5) or missing:
         out.append(f"the summary publishes no coverage {missing or ''} (schema_version {s.get('schema_version')}) (COV-7)")
     b, err = _load(view / "latest" / "backlog.json")
     if err:

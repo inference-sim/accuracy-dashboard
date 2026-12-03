@@ -1,0 +1,1386 @@
+{
+ "schema": 1,
+ "epsilon": 0.05,
+ "note": "Hand-built decision cases with answers worked out by hand (the arithmetic is in each case's note). A point has a configuration key, a concurrency, measured x (throughput per GPU), i (interactivity), t (p90 TTFT, seconds) and predicted values or null. Fronts XI, XT, IT, XIT use oriented logs (log x, log i, -log t); a point is better by more than e = ln(1+epsilon) on every objective to beat another. 'blis' is the simulator alone, 'stage' uses the stage block (membership flags and pair probabilities). A conforming grader must reproduce every expected value to 1e-9; a null distance means an empty predicted front.",
+ "cases": [
+  {
+   "name": "three_configs_two_concurrencies",
+   "note": "Six points, configurations c1 c2 c3, concurrency 8 and 32. Tolerance e = ln 1.05 = 0.0488, so 'better' means a ratio above 1.05 on every objective of the front. Ratios of 2 or more are used, so no pair sits near the edge. Measured XI front: a1 (100,40) and a2 (200,20) and b1 (400,20) are unbeaten; a3 is beaten by a1; b2 by b1; b3 by a2. Measured XT front: a1, b1, b2 (a2 is beaten by b2: 300>210 and 1<1.9). IT: a1 and b2. XIT: a1, a2, b1, b2. The simulator names the point with the larger sum of oriented logs, which compares products: x*i for XI, x/t for XT, i/t for IT, x*i/t for XIT. Predicted b2 x*i = 2700 is below b3 x*i = 2945, so XI gets 4 of 5; predicted b1 x/t = 140 is below b3 x/t = 258, so XT gets 3 of 4. Predicted XI front: a1 and b1 (b1 (350,24) beats a2 (180,22.5): 350>189, 24>23.6); F1 = 0.8 (precision 1, recall 2/3). Predicted XT front b1 b2 b3 shares two members with the measured one: F1 = 2/3. The stage block places b1 alone on XT, so XT distance is the gap from a1 (100,1) to b1 (400,2): max(ln(100/400), ln(2/1)) = ln 2; its XT F1 is 0.5. Stage XI: 4 placed, 3 right: F1 = 6/7. Stage names: XI 3 of 5 (one tie, one missing pair), XT 2 of 4, IT 5 of 5, XIT 0 of 4 (no probabilities).",
+   "points": [
+    {
+     "name": "a1",
+     "config": "c1",
+     "conc": 8,
+     "measured": {
+      "x": 100,
+      "i": 40,
+      "t": 1.0
+     },
+     "predicted": {
+      "x": 110,
+      "i": 36,
+      "t": 1.1
+     }
+    },
+    {
+     "name": "a2",
+     "config": "c2",
+     "conc": 8,
+     "measured": {
+      "x": 200,
+      "i": 20,
+      "t": 2.0
+     },
+     "predicted": {
+      "x": 180,
+      "i": 22.5,
+      "t": 1.8
+     }
+    },
+    {
+     "name": "a3",
+     "config": "c3",
+     "conc": 8,
+     "measured": {
+      "x": 50,
+      "i": 10,
+      "t": 4.0
+     },
+     "predicted": {
+      "x": 60,
+      "i": 12,
+      "t": 3.0
+     }
+    },
+    {
+     "name": "b1",
+     "config": "c1",
+     "conc": 32,
+     "measured": {
+      "x": 400,
+      "i": 20,
+      "t": 2.0
+     },
+     "predicted": {
+      "x": 350,
+      "i": 24,
+      "t": 2.5
+     }
+    },
+    {
+     "name": "b2",
+     "config": "c2",
+     "conc": 32,
+     "measured": {
+      "x": 300,
+      "i": 10,
+      "t": 1.0
+     },
+     "predicted": {
+      "x": 300,
+      "i": 9,
+      "t": 0.9
+     }
+    },
+    {
+     "name": "b3",
+     "config": "c3",
+     "conc": 32,
+     "measured": {
+      "x": 100,
+      "i": 5,
+      "t": 8.0
+     },
+     "predicted": {
+      "x": 310,
+      "i": 9.5,
+      "t": 1.2
+     }
+    }
+   ],
+   "stage": {
+    "on_front": {
+     "XI": [
+      "a1",
+      "a2",
+      "b1",
+      "b2"
+     ],
+     "XT": [
+      "b1"
+     ],
+     "IT": [
+      "a1",
+      "b2"
+     ],
+     "XIT": [
+      "a1",
+      "a2",
+      "b1",
+      "b2",
+      "b3"
+     ]
+    },
+    "p": {
+     "XI": [
+      {
+       "a": "a1",
+       "b": "a3",
+       "p_a_dominates_b": 0.9,
+       "p_b_dominates_a": 0.05
+      },
+      {
+       "a": "a2",
+       "b": "a3",
+       "p_a_dominates_b": 0.8,
+       "p_b_dominates_a": 0.1
+      },
+      {
+       "a": "b2",
+       "b": "b1",
+       "p_a_dominates_b": 0.2,
+       "p_b_dominates_a": 0.7
+      },
+      {
+       "a": "b1",
+       "b": "b3",
+       "p_a_dominates_b": 0.5,
+       "p_b_dominates_a": 0.5
+      }
+     ],
+     "XT": [
+      {
+       "a": "a3",
+       "b": "a1",
+       "p_a_dominates_b": 0.6,
+       "p_b_dominates_a": 0.3
+      },
+      {
+       "a": "a2",
+       "b": "a3",
+       "p_a_dominates_b": 0.7,
+       "p_b_dominates_a": 0.2
+      },
+      {
+       "a": "b1",
+       "b": "b3",
+       "p_a_dominates_b": 0.45,
+       "p_b_dominates_a": 0.4
+      },
+      {
+       "a": "b2",
+       "b": "b3",
+       "p_a_dominates_b": 0.3,
+       "p_b_dominates_a": 0.6
+      }
+     ],
+     "IT": [
+      {
+       "a": "a1",
+       "b": "a2",
+       "p_a_dominates_b": 0.6,
+       "p_b_dominates_a": 0.2
+      },
+      {
+       "a": "a1",
+       "b": "a3",
+       "p_a_dominates_b": 0.9,
+       "p_b_dominates_a": 0.0
+      },
+      {
+       "a": "a2",
+       "b": "a3",
+       "p_a_dominates_b": 0.5,
+       "p_b_dominates_a": 0.4
+      },
+      {
+       "a": "b1",
+       "b": "b3",
+       "p_a_dominates_b": 0.7,
+       "p_b_dominates_a": 0.1
+      },
+      {
+       "a": "b2",
+       "b": "b3",
+       "p_a_dominates_b": 0.8,
+       "p_b_dominates_a": 0.1
+      },
+      {
+       "a": "b1",
+       "b": "b2",
+       "p_a_dominates_b": 0.1,
+       "p_b_dominates_a": 0.8
+      }
+     ],
+     "XIT": []
+    }
+   },
+   "expected": {
+    "measured_front": {
+     "XI": [
+      "a1",
+      "a2",
+      "b1"
+     ],
+     "XT": [
+      "a1",
+      "b1",
+      "b2"
+     ],
+     "IT": [
+      "a1",
+      "b2"
+     ],
+     "XIT": [
+      "a1",
+      "a2",
+      "b1",
+      "b2"
+     ]
+    },
+    "predicted_front": {
+     "blis": {
+      "XI": [
+       "a1",
+       "b1"
+      ],
+      "XT": [
+       "b1",
+       "b2",
+       "b3"
+      ],
+      "IT": [
+       "a1",
+       "b2"
+      ],
+      "XIT": [
+       "a1",
+       "a2",
+       "b1",
+       "b2",
+       "b3"
+      ]
+     },
+     "stage": {
+      "XI": [
+       "a1",
+       "a2",
+       "b1",
+       "b2"
+      ],
+      "XT": [
+       "b1"
+      ],
+      "IT": [
+       "a1",
+       "b2"
+      ],
+      "XIT": [
+       "a1",
+       "a2",
+       "b1",
+       "b2",
+       "b3"
+      ]
+     }
+    },
+    "eligible_pairs": {
+     "XI": [
+      {
+       "winner": "a1",
+       "loser": "a3"
+      },
+      {
+       "winner": "a2",
+       "loser": "a3"
+      },
+      {
+       "winner": "b1",
+       "loser": "b2"
+      },
+      {
+       "winner": "b1",
+       "loser": "b3"
+      },
+      {
+       "winner": "b2",
+       "loser": "b3"
+      }
+     ],
+     "XT": [
+      {
+       "winner": "a1",
+       "loser": "a3"
+      },
+      {
+       "winner": "a2",
+       "loser": "a3"
+      },
+      {
+       "winner": "b1",
+       "loser": "b3"
+      },
+      {
+       "winner": "b2",
+       "loser": "b3"
+      }
+     ],
+     "IT": [
+      {
+       "winner": "a1",
+       "loser": "a2"
+      },
+      {
+       "winner": "a1",
+       "loser": "a3"
+      },
+      {
+       "winner": "a2",
+       "loser": "a3"
+      },
+      {
+       "winner": "b1",
+       "loser": "b3"
+      },
+      {
+       "winner": "b2",
+       "loser": "b3"
+      }
+     ],
+     "XIT": [
+      {
+       "winner": "a1",
+       "loser": "a3"
+      },
+      {
+       "winner": "a2",
+       "loser": "a3"
+      },
+      {
+       "winner": "b1",
+       "loser": "b3"
+      },
+      {
+       "winner": "b2",
+       "loser": "b3"
+      }
+     ]
+    },
+    "order": {
+     "blis": {
+      "XI": {
+       "correct": 4,
+       "eligible": 5
+      },
+      "XT": {
+       "correct": 3,
+       "eligible": 4
+      },
+      "IT": {
+       "correct": 5,
+       "eligible": 5
+      },
+      "XIT": {
+       "correct": 4,
+       "eligible": 4
+      }
+     },
+     "stage": {
+      "XI": {
+       "correct": 3,
+       "eligible": 5
+      },
+      "XT": {
+       "correct": 2,
+       "eligible": 4
+      },
+      "IT": {
+       "correct": 5,
+       "eligible": 5
+      },
+      "XIT": {
+       "correct": 0,
+       "eligible": 4
+      }
+     }
+    },
+    "distance": {
+     "blis": {
+      "XI": 0.0,
+      "XT": 0.0,
+      "IT": 0.0,
+      "XIT": 0.0
+     },
+     "stage": {
+      "XI": 0.0,
+      "XT": 0.6931471805599453,
+      "IT": 0.0,
+      "XIT": 0.0
+     }
+    },
+    "f1": {
+     "blis": {
+      "XI": 0.8,
+      "XT": 0.6666666666666666,
+      "IT": 1.0,
+      "XIT": 0.8888888888888888
+     },
+     "stage": {
+      "XI": 0.8571428571428571,
+      "XT": 0.5,
+      "IT": 1.0,
+      "XIT": 0.8888888888888888
+     }
+    }
+   }
+  },
+  {
+   "name": "empty_predicted_front",
+   "note": "Three points, no prediction at all. The predicted front is empty on every front: precision 0, recall 0, F1 0, distance null. Measured XI front is p2 alone (p2 beats p1 and p3 by 2x and 4x or more). On XT, IT and XIT the three points trade off or tie on T, so all three are on the measured front. f1_all = 2b/(1+b) with b = 1/3 for XI gives 0.5, and b = 1 gives 1. Only p1 and p2 share a concurrency and differ in configuration: on XI p2 dominates p1, so one eligible pair and none named; on the other fronts that pair is a trade-off or a tie, so no eligible pair and the share is null.",
+   "points": [
+    {
+     "name": "p1",
+     "config": "c1",
+     "conc": 4,
+     "measured": {
+      "x": 100,
+      "i": 10,
+      "t": 1.0
+     },
+     "predicted": null
+    },
+    {
+     "name": "p2",
+     "config": "c2",
+     "conc": 4,
+     "measured": {
+      "x": 200,
+      "i": 20,
+      "t": 2.0
+     },
+     "predicted": null
+    },
+    {
+     "name": "p3",
+     "config": "c1",
+     "conc": 8,
+     "measured": {
+      "x": 50,
+      "i": 5,
+      "t": 1.0
+     },
+     "predicted": null
+    }
+   ],
+   "stage": null,
+   "expected": {
+    "measured_front": {
+     "XI": [
+      "p2"
+     ],
+     "XT": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "IT": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "XIT": [
+      "p1",
+      "p2",
+      "p3"
+     ]
+    },
+    "predicted_front": {
+     "blis": {
+      "XI": [],
+      "XT": [],
+      "IT": [],
+      "XIT": []
+     },
+     "stage": {}
+    },
+    "eligible_pairs": {
+     "XI": [
+      {
+       "winner": "p2",
+       "loser": "p1"
+      }
+     ],
+     "XT": [],
+     "IT": [],
+     "XIT": []
+    },
+    "order": {
+     "blis": {
+      "XI": {
+       "correct": 0,
+       "eligible": 1
+      },
+      "XT": {
+       "correct": 0,
+       "eligible": 0
+      },
+      "IT": {
+       "correct": 0,
+       "eligible": 0
+      },
+      "XIT": {
+       "correct": 0,
+       "eligible": 0
+      }
+     },
+     "stage": {}
+    },
+    "distance": {
+     "blis": {
+      "XI": null,
+      "XT": null,
+      "IT": null,
+      "XIT": null
+     },
+     "stage": {}
+    },
+    "f1": {
+     "blis": {
+      "XI": 0.0,
+      "XT": 0.0,
+      "IT": 0.0,
+      "XIT": 0.0
+     },
+     "stage": {}
+    }
+   }
+  },
+  {
+   "name": "tie_and_unanswered_points",
+   "note": "Five points. q3 is unanswered (predicted null); q5 lacks a predicted T, so it is answered on XI only. Measured, q3 beats everyone by 2x or more on every objective, so every measured front is {q3}. At concurrency 1 (q1 < q2 < q3, each 2x better) and concurrency 2 (q5 beats q4) there are four eligible pairs on every front: q2>q1, q3>q1, q3>q2, q5>q4. Simulator alone: q3 is unanswered so its two pairs are not named; q5>q4 is named on XI only (q5 unanswered on XT, IT, XIT). q2 against q1: predicted x*i is 50*20 = 1000 and 100*10 = 1000 (tie, not named on XI), x/t is 50/0.5 = 100 and 100/1 = 100 (tie on XT), i/t is 40 against 10 (named on IT), x*i/t is 2000 against 1000 (named on XIT). So order is 1, 0, 1, 1 of 4. Predicted fronts: XI {q5} (q5 beats q1, q2, q4); XT {q1,q2,q4} (q2 trades x for t); IT {q2}; XIT {q1,q2,q4}. None holds q3, so F1 is 0. Distances at measured values from q3: XI to q5 (300,30): max(ln(400/300), ln(40/30)) = ln(4/3); XT, IT, XIT to q2 (200,20,0.5): ln 2 on every objective. f1_all = 2b/(1+b) with b = 1/5 gives 1/3. Stage: on_front XI q3,q5 (F1 2/3), XT q3 (1), IT q3,q2 (2/3), XIT q3,q5 (2/3); distance 0 each. Stage names: XI 3 of 4 (q2,q1 tied at 0.4 and 0.4, so not named), XT 0 of 4 (no probabilities), IT 4 of 4, XIT 2 of 4 (q2,q1 given the wrong way, q3,q2 missing).",
+   "points": [
+    {
+     "name": "q1",
+     "config": "A",
+     "conc": 1,
+     "measured": {
+      "x": 100,
+      "i": 10,
+      "t": 1.0
+     },
+     "predicted": {
+      "x": 100,
+      "i": 10,
+      "t": 1.0
+     }
+    },
+    {
+     "name": "q2",
+     "config": "B",
+     "conc": 1,
+     "measured": {
+      "x": 200,
+      "i": 20,
+      "t": 0.5
+     },
+     "predicted": {
+      "x": 50,
+      "i": 20,
+      "t": 0.5
+     }
+    },
+    {
+     "name": "q3",
+     "config": "C",
+     "conc": 1,
+     "measured": {
+      "x": 400,
+      "i": 40,
+      "t": 0.25
+     },
+     "predicted": null
+    },
+    {
+     "name": "q4",
+     "config": "A",
+     "conc": 2,
+     "measured": {
+      "x": 100,
+      "i": 10,
+      "t": 1.0
+     },
+     "predicted": {
+      "x": 100,
+      "i": 10,
+      "t": 1.0
+     }
+    },
+    {
+     "name": "q5",
+     "config": "B",
+     "conc": 2,
+     "measured": {
+      "x": 300,
+      "i": 30,
+      "t": 0.5
+     },
+     "predicted": {
+      "x": 300,
+      "i": 30,
+      "t": null
+     }
+    }
+   ],
+   "stage": {
+    "on_front": {
+     "XI": [
+      "q3",
+      "q5"
+     ],
+     "XT": [
+      "q3"
+     ],
+     "IT": [
+      "q3",
+      "q2"
+     ],
+     "XIT": [
+      "q3",
+      "q5"
+     ]
+    },
+    "p": {
+     "XI": [
+      {
+       "a": "q3",
+       "b": "q1",
+       "p_a_dominates_b": 0.9,
+       "p_b_dominates_a": 0.05
+      },
+      {
+       "a": "q3",
+       "b": "q2",
+       "p_a_dominates_b": 0.8,
+       "p_b_dominates_a": 0.1
+      },
+      {
+       "a": "q2",
+       "b": "q1",
+       "p_a_dominates_b": 0.4,
+       "p_b_dominates_a": 0.4
+      },
+      {
+       "a": "q4",
+       "b": "q5",
+       "p_a_dominates_b": 0.1,
+       "p_b_dominates_a": 0.7
+      }
+     ],
+     "XT": [],
+     "IT": [
+      {
+       "a": "q2",
+       "b": "q1",
+       "p_a_dominates_b": 0.5,
+       "p_b_dominates_a": 0.3
+      },
+      {
+       "a": "q3",
+       "b": "q1",
+       "p_a_dominates_b": 0.9,
+       "p_b_dominates_a": 0.0
+      },
+      {
+       "a": "q3",
+       "b": "q2",
+       "p_a_dominates_b": 0.6,
+       "p_b_dominates_a": 0.2
+      },
+      {
+       "a": "q4",
+       "b": "q5",
+       "p_a_dominates_b": 0.2,
+       "p_b_dominates_a": 0.6
+      }
+     ],
+     "XIT": [
+      {
+       "a": "q3",
+       "b": "q1",
+       "p_a_dominates_b": 0.7,
+       "p_b_dominates_a": 0.1
+      },
+      {
+       "a": "q2",
+       "b": "q1",
+       "p_a_dominates_b": 0.2,
+       "p_b_dominates_a": 0.3
+      },
+      {
+       "a": "q4",
+       "b": "q5",
+       "p_a_dominates_b": 0.1,
+       "p_b_dominates_a": 0.5
+      }
+     ]
+    }
+   },
+   "expected": {
+    "measured_front": {
+     "XI": [
+      "q3"
+     ],
+     "XT": [
+      "q3"
+     ],
+     "IT": [
+      "q3"
+     ],
+     "XIT": [
+      "q3"
+     ]
+    },
+    "predicted_front": {
+     "blis": {
+      "XI": [
+       "q5"
+      ],
+      "XT": [
+       "q1",
+       "q2",
+       "q4"
+      ],
+      "IT": [
+       "q2"
+      ],
+      "XIT": [
+       "q1",
+       "q2",
+       "q4"
+      ]
+     },
+     "stage": {
+      "XI": [
+       "q3",
+       "q5"
+      ],
+      "XT": [
+       "q3"
+      ],
+      "IT": [
+       "q2",
+       "q3"
+      ],
+      "XIT": [
+       "q3",
+       "q5"
+      ]
+     }
+    },
+    "eligible_pairs": {
+     "XI": [
+      {
+       "winner": "q2",
+       "loser": "q1"
+      },
+      {
+       "winner": "q3",
+       "loser": "q1"
+      },
+      {
+       "winner": "q3",
+       "loser": "q2"
+      },
+      {
+       "winner": "q5",
+       "loser": "q4"
+      }
+     ],
+     "XT": [
+      {
+       "winner": "q2",
+       "loser": "q1"
+      },
+      {
+       "winner": "q3",
+       "loser": "q1"
+      },
+      {
+       "winner": "q3",
+       "loser": "q2"
+      },
+      {
+       "winner": "q5",
+       "loser": "q4"
+      }
+     ],
+     "IT": [
+      {
+       "winner": "q2",
+       "loser": "q1"
+      },
+      {
+       "winner": "q3",
+       "loser": "q1"
+      },
+      {
+       "winner": "q3",
+       "loser": "q2"
+      },
+      {
+       "winner": "q5",
+       "loser": "q4"
+      }
+     ],
+     "XIT": [
+      {
+       "winner": "q2",
+       "loser": "q1"
+      },
+      {
+       "winner": "q3",
+       "loser": "q1"
+      },
+      {
+       "winner": "q3",
+       "loser": "q2"
+      },
+      {
+       "winner": "q5",
+       "loser": "q4"
+      }
+     ]
+    },
+    "order": {
+     "blis": {
+      "XI": {
+       "correct": 1,
+       "eligible": 4
+      },
+      "XT": {
+       "correct": 0,
+       "eligible": 4
+      },
+      "IT": {
+       "correct": 1,
+       "eligible": 4
+      },
+      "XIT": {
+       "correct": 1,
+       "eligible": 4
+      }
+     },
+     "stage": {
+      "XI": {
+       "correct": 3,
+       "eligible": 4
+      },
+      "XT": {
+       "correct": 0,
+       "eligible": 4
+      },
+      "IT": {
+       "correct": 4,
+       "eligible": 4
+      },
+      "XIT": {
+       "correct": 2,
+       "eligible": 4
+      }
+     }
+    },
+    "distance": {
+     "blis": {
+      "XI": 0.2876820724517809,
+      "XT": 0.6931471805599453,
+      "IT": 0.6931471805599453,
+      "XIT": 0.6931471805599453
+     },
+     "stage": {
+      "XI": 0.0,
+      "XT": 0.0,
+      "IT": 0.0,
+      "XIT": 0.0
+     }
+    },
+    "f1": {
+     "blis": {
+      "XI": 0.0,
+      "XT": 0.0,
+      "IT": 0.0,
+      "XIT": 0.0
+     },
+     "stage": {
+      "XI": 0.6666666666666666,
+      "XT": 1.0,
+      "IT": 0.6666666666666666,
+      "XIT": 0.6666666666666666
+     }
+    }
+   }
+  },
+  {
+   "name": "predicted_front_misses_a_point",
+   "note": "Three points of different configurations at one concurrency, T equal at 1.0 everywhere. With T equal nobody beats anybody on any front that includes T, so XT, IT and XIT hold all three points, measured and predicted, F1 1, distance 0. On XI the points u (400,10), v (100,40), w (300,30) trade off, so all three are measured front points and no pair is eligible (order share null). The simulator predicts w at (60,12), which v beats (100>63, 40>12.6), so the predicted XI front is {u,v}: precision 1, recall 2/3, F1 0.8, f1_all = 1 (b = 1). Distance: w to u is max(ln(300/400), ln(30/10)) = ln 3; w to v is max(ln(300/100), ln(30/40)) = ln 3; u and v are covered by themselves at 0; the maximum over the measured front is ln 3.",
+   "points": [
+    {
+     "name": "u",
+     "config": "A",
+     "conc": 1,
+     "measured": {
+      "x": 400,
+      "i": 10,
+      "t": 1.0
+     },
+     "predicted": {
+      "x": 400,
+      "i": 10,
+      "t": 1.0
+     }
+    },
+    {
+     "name": "v",
+     "config": "B",
+     "conc": 1,
+     "measured": {
+      "x": 100,
+      "i": 40,
+      "t": 1.0
+     },
+     "predicted": {
+      "x": 100,
+      "i": 40,
+      "t": 1.0
+     }
+    },
+    {
+     "name": "w",
+     "config": "C",
+     "conc": 1,
+     "measured": {
+      "x": 300,
+      "i": 30,
+      "t": 1.0
+     },
+     "predicted": {
+      "x": 60,
+      "i": 12,
+      "t": 1.0
+     }
+    }
+   ],
+   "stage": null,
+   "expected": {
+    "measured_front": {
+     "XI": [
+      "u",
+      "v",
+      "w"
+     ],
+     "XT": [
+      "u",
+      "v",
+      "w"
+     ],
+     "IT": [
+      "u",
+      "v",
+      "w"
+     ],
+     "XIT": [
+      "u",
+      "v",
+      "w"
+     ]
+    },
+    "predicted_front": {
+     "blis": {
+      "XI": [
+       "u",
+       "v"
+      ],
+      "XT": [
+       "u",
+       "v",
+       "w"
+      ],
+      "IT": [
+       "u",
+       "v",
+       "w"
+      ],
+      "XIT": [
+       "u",
+       "v",
+       "w"
+      ]
+     },
+     "stage": {}
+    },
+    "eligible_pairs": {
+     "XI": [],
+     "XT": [],
+     "IT": [],
+     "XIT": []
+    },
+    "order": {
+     "blis": {
+      "XI": {
+       "correct": 0,
+       "eligible": 0
+      },
+      "XT": {
+       "correct": 0,
+       "eligible": 0
+      },
+      "IT": {
+       "correct": 0,
+       "eligible": 0
+      },
+      "XIT": {
+       "correct": 0,
+       "eligible": 0
+      }
+     },
+     "stage": {}
+    },
+    "distance": {
+     "blis": {
+      "XI": 1.0986122886681098,
+      "XT": 0.0,
+      "IT": 0.0,
+      "XIT": 0.0
+     },
+     "stage": {}
+    },
+    "f1": {
+     "blis": {
+      "XI": 0.8,
+      "XT": 1.0,
+      "IT": 1.0,
+      "XIT": 1.0
+     },
+     "stage": {}
+    }
+   }
+  },
+  {
+   "name": "one_configuration_perfect_prediction",
+   "note": "One configuration at concurrency 1, 2, 4, each point 2x better than the last on every objective, predicted equal to measured. The last point is the only measured front point on every front, and the predicted front is the same: F1 1, distance 0, f1_all with b = 1/3 is 0.5. No two points differ in configuration, so there is no eligible pair and the order share is null.",
+   "points": [
+    {
+     "name": "e1",
+     "config": "c",
+     "conc": 1,
+     "measured": {
+      "x": 100,
+      "i": 10,
+      "t": 1.0
+     },
+     "predicted": {
+      "x": 100,
+      "i": 10,
+      "t": 1.0
+     }
+    },
+    {
+     "name": "e2",
+     "config": "c",
+     "conc": 2,
+     "measured": {
+      "x": 200,
+      "i": 20,
+      "t": 0.5
+     },
+     "predicted": {
+      "x": 200,
+      "i": 20,
+      "t": 0.5
+     }
+    },
+    {
+     "name": "e3",
+     "config": "c",
+     "conc": 4,
+     "measured": {
+      "x": 400,
+      "i": 40,
+      "t": 0.25
+     },
+     "predicted": {
+      "x": 400,
+      "i": 40,
+      "t": 0.25
+     }
+    }
+   ],
+   "stage": null,
+   "expected": {
+    "measured_front": {
+     "XI": [
+      "e3"
+     ],
+     "XT": [
+      "e3"
+     ],
+     "IT": [
+      "e3"
+     ],
+     "XIT": [
+      "e3"
+     ]
+    },
+    "predicted_front": {
+     "blis": {
+      "XI": [
+       "e3"
+      ],
+      "XT": [
+       "e3"
+      ],
+      "IT": [
+       "e3"
+      ],
+      "XIT": [
+       "e3"
+      ]
+     },
+     "stage": {}
+    },
+    "eligible_pairs": {
+     "XI": [],
+     "XT": [],
+     "IT": [],
+     "XIT": []
+    },
+    "order": {
+     "blis": {
+      "XI": {
+       "correct": 0,
+       "eligible": 0
+      },
+      "XT": {
+       "correct": 0,
+       "eligible": 0
+      },
+      "IT": {
+       "correct": 0,
+       "eligible": 0
+      },
+      "XIT": {
+       "correct": 0,
+       "eligible": 0
+      }
+     },
+     "stage": {}
+    },
+    "distance": {
+     "blis": {
+      "XI": 0.0,
+      "XT": 0.0,
+      "IT": 0.0,
+      "XIT": 0.0
+     },
+     "stage": {}
+    },
+    "f1": {
+     "blis": {
+      "XI": 1.0,
+      "XT": 1.0,
+      "IT": 1.0,
+      "XIT": 1.0
+     },
+     "stage": {}
+    }
+   }
+  },
+  {
+   "name": "pairs_either_side_of_the_tolerance",
+   "note": "Four points at concurrency 8, one configuration each (c1 to c4), tolerance e = ln 1.05, so 'better' means a ratio above 1.05 on every objective of the front. a2 is 1.06 better than a1 on all three objectives (x 106 over 100, i 10.6 over 10, t 0.9434 under 1.0): outside the tolerance, so a2 beats a1. b2 is 1.04 better than b1 on all three (x 10.4 over 10, i 104 over 100, t 0.9615 under 1.0): inside it, so neither beats the other. The a points have the high throughput and the low interactivity and the b points the reverse, so no a point beats a b point on X and I, or on I and T, and none is beaten that way. Measured XI front: a2, b1, b2 (a1 is beaten by a2). XT: a2 beats a1 (1.06, 1.06) and b1 (x 10.6, t 1.06) but not b2 (t 1.019), so the front is a2 and b2. IT: a2, b1, b2 (b1 and b2 do not beat a1 on t: 1.0 and 1.04). XIT: a2, b1, b2. Eligible pairs: (a2, a1) on every front, and (a2, b1) on XT. Predicted: a2 is only 1.04 better than a1 on every objective (x 104, i 10.4, t 0.9615), the other points as measured, so no point beats another within the tolerance and every front is all four points. Front F1: XI, IT, XIT precision 3/4 and recall 1, F1 = 6/7; XT precision 2/4 and recall 1, F1 = 2/3. The simulator names the larger sum of oriented logs, and a2's sum exceeds a1's by 2 ln 1.04 on XI, IT and XIT, and a2's exceeds b1's on XT, so every eligible pair is named: 1 of 1, and 2 of 2 on XT. Front distance: every measured front point is itself a predicted front point, and the point a2 is covered by nothing better, so the largest of the covering gaps is 0 on every front.",
+   "points": [
+    {
+     "name": "a1",
+     "config": "c1",
+     "conc": 8,
+     "measured": {
+      "x": 100,
+      "i": 10,
+      "t": 1.0
+     },
+     "predicted": {
+      "x": 100,
+      "i": 10,
+      "t": 1.0
+     }
+    },
+    {
+     "name": "a2",
+     "config": "c2",
+     "conc": 8,
+     "measured": {
+      "x": 106,
+      "i": 10.6,
+      "t": 0.9434
+     },
+     "predicted": {
+      "x": 104,
+      "i": 10.4,
+      "t": 0.9615
+     }
+    },
+    {
+     "name": "b1",
+     "config": "c3",
+     "conc": 8,
+     "measured": {
+      "x": 10,
+      "i": 100,
+      "t": 1.0
+     },
+     "predicted": {
+      "x": 10,
+      "i": 100,
+      "t": 1.0
+     }
+    },
+    {
+     "name": "b2",
+     "config": "c4",
+     "conc": 8,
+     "measured": {
+      "x": 10.4,
+      "i": 104,
+      "t": 0.9615
+     },
+     "predicted": {
+      "x": 10.4,
+      "i": 104,
+      "t": 0.9615
+     }
+    }
+   ],
+   "stage": null,
+   "expected": {
+    "measured_front": {
+     "XI": [
+      "a2",
+      "b1",
+      "b2"
+     ],
+     "XT": [
+      "a2",
+      "b2"
+     ],
+     "IT": [
+      "a2",
+      "b1",
+      "b2"
+     ],
+     "XIT": [
+      "a2",
+      "b1",
+      "b2"
+     ]
+    },
+    "predicted_front": {
+     "blis": {
+      "XI": [
+       "a1",
+       "a2",
+       "b1",
+       "b2"
+      ],
+      "XT": [
+       "a1",
+       "a2",
+       "b1",
+       "b2"
+      ],
+      "IT": [
+       "a1",
+       "a2",
+       "b1",
+       "b2"
+      ],
+      "XIT": [
+       "a1",
+       "a2",
+       "b1",
+       "b2"
+      ]
+     },
+     "stage": {}
+    },
+    "eligible_pairs": {
+     "XI": [
+      {
+       "winner": "a2",
+       "loser": "a1"
+      }
+     ],
+     "XT": [
+      {
+       "winner": "a2",
+       "loser": "a1"
+      },
+      {
+       "winner": "a2",
+       "loser": "b1"
+      }
+     ],
+     "IT": [
+      {
+       "winner": "a2",
+       "loser": "a1"
+      }
+     ],
+     "XIT": [
+      {
+       "winner": "a2",
+       "loser": "a1"
+      }
+     ]
+    },
+    "order": {
+     "blis": {
+      "XI": {
+       "correct": 1,
+       "eligible": 1
+      },
+      "XT": {
+       "correct": 2,
+       "eligible": 2
+      },
+      "IT": {
+       "correct": 1,
+       "eligible": 1
+      },
+      "XIT": {
+       "correct": 1,
+       "eligible": 1
+      }
+     },
+     "stage": {}
+    },
+    "distance": {
+     "blis": {
+      "XI": 0.0,
+      "XT": 0.0,
+      "IT": 0.0,
+      "XIT": 0.0
+     },
+     "stage": {}
+    },
+    "f1": {
+     "blis": {
+      "XI": 0.8571428571428571,
+      "XT": 0.6666666666666666,
+      "IT": 0.8571428571428571,
+      "XIT": 0.8571428571428571
+     },
+     "stage": {}
+    }
+   }
+  }
+ ]
+}

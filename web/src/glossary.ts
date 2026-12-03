@@ -71,6 +71,31 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
 
 
 
+  decisionF1: {
+    label: 'front F1',
+    definition:
+      'How well the front BLIS predicts matches the front that was measured. The front is the set of points that no other point beats on every objective. F1 is 1 when the two fronts are the same set and 0 when they share nothing. Higher is better. “all points” beside it is the F1 of the rule that calls every point a front point, the bar to clear.',
+  },
+  decisionOrder: {
+    label: 'configuration order',
+    definition:
+      'Of the pairs of configurations where the measurements show one clearly ahead of the other, the share where BLIS names that one as ahead. 1 means every such pair is ordered correctly. Higher is better.',
+  },
+  decisionDistance: {
+    label: 'front distance',
+    definition:
+      'How far the measured front reaches beyond the predicted one, in log units of the objectives (an additive epsilon indicator). 0 means the predicted front covers the measured front. Lower is better. It has no value for a case where the predicted front is empty, and those cases are counted apart.',
+  },
+  decisionFront: {
+    label: 'front',
+    definition:
+      'The objectives a front trades off, from throughput per GPU (X), interactivity (I) and time to first token (T). XI weighs throughput against interactivity, XT throughput against TTFT, IT interactivity against TTFT, and XIT all three. The last row is the mean of the four.',
+  },
+  decisionStage: {
+    label: 'with decision stage',
+    definition:
+      'BLIS together with its decision stage, the step that picks the front and orders configurations from BLIS’s predictions. “BLIS alone” is the simulator’s own predictions, with no decision stage.',
+  },
   diff: {
     label: 'Δ (newer − older)',
     definition: 'The newer run minus the older run, over the points both runs scored. Green means the newer run is more accurate; red means it got worse.',

@@ -1,4 +1,4 @@
-// Browser smoke for a v2 or v3 snapshot: load the site in headless Chromium and fail on any
+// Browser smoke for a v2, v3 or v5 snapshot: load the site in headless Chromium and fail on any
 // console error / page error / failed request, then drive the v2 parts: drill down to a
 // deployment, check the measured-date column and a provenance mark per point, open a provenance
 // tooltip by keyboard focus and check its content, and confirm not-scored points never render.
@@ -47,8 +47,8 @@ const shot = async (name) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.
 let version = null
 try {
   const summary = await (await fetch(`${BASE}/data/latest/summary.json`)).json()
-  if (summary.schema_version !== 2 && summary.schema_version !== 3)
-    throw new Error(`staged summary is schema_version ${summary.schema_version}, not 2 or 3`)
+  if (![2, 3, 5].includes(summary.schema_version))
+    throw new Error(`staged summary is schema_version ${summary.schema_version}, not 2, 3 or 5`)
   version = summary.schema_version
 
   await page.goto(`${BASE}/#/?grade=all`, { waitUntil: 'networkidle', timeout: 30000 })

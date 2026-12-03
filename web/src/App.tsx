@@ -12,6 +12,7 @@ import { PointsTable } from './components/PointsTable'
 import { SummaryTable } from './components/SummaryTable'
 import { Dropdown } from './components/Dropdown'
 import { Compare } from './components/Compare'
+import { DecisionGrades } from './components/Decisions'
 import { Headline } from './components/Headline'
 import { Slices } from './components/Slices'
 import { gateHeadline, MIN_ROLE_KEYS } from './slice'
@@ -26,7 +27,7 @@ import type { RunIndex, RunRef } from './load'
 import { DEFAULT_ROUTE, GRADE_FILTERS, parseRoute, routeToHash, type RouteState } from './route'
 import { buildRows } from './tree'
 import { nextSort, sortModelKeys, type SortKey, type SortSpec } from './sort'
-import { isEstimated, type GroundTruthSource, type Summary, type TierKey } from './types'
+import { hasV3Shape, isEstimated, type GroundTruthSource, type Summary, type TierKey } from './types'
 
 interface Picker {
   index: RunIndex | null
@@ -367,7 +368,9 @@ function Overview({
         graded={summary.headline ? gateHeadline(summary.headline, headlinePoints, summary.min_points ?? MIN_ROLE_KEYS) : null}
       />
 
-      {summary.schema_version === 3 && (
+      {summary.decisions && <DecisionGrades d={summary.decisions} />}
+
+      {hasV3Shape(summary) && (
         <Slices
           points={sliceable}
           by={route.by}
@@ -410,7 +413,7 @@ function Overview({
         points={selectedPoints}
         title={pointsTitle}
         selMissing={selMissing}
-        minRoleKeys={summary.schema_version === 3 ? minRoleKeys : undefined}
+        minRoleKeys={hasV3Shape(summary) ? minRoleKeys : undefined}
       />
 
       {/* Every number on this page, per point, with what each one was compared against. */}
@@ -431,7 +434,7 @@ function Overview({
         <span>
           models <b>{formatCount(summary.matrix.length)}</b>
         </span>
-        {summary.schema_version === 3 ? (
+        {hasV3Shape(summary) ? (
           <span>
             <Term name="coverage">points graded</Term> <b>{formatCount(cov.graded)}</b> of{' '}
             {formatCount(cov.points)}
@@ -450,7 +453,7 @@ function Overview({
             excluded (measured) <b>{formatCount(cov.measured_excluded)}</b>
           </span>
         )}
-        {summary.schema_version === 3 && cov.failed > 0 && (
+        {hasV3Shape(summary) && cov.failed > 0 && (
           <span>
             failed <b>{formatCount(cov.failed)}</b>
           </span>

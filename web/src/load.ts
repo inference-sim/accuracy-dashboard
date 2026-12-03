@@ -9,9 +9,12 @@
  * run for the explicit A-vs-B Compare view (RFC discussion #2 point 3).
  */
 import { expandInterned } from './interned'
-import type { Summary } from './types'
+import { DECISION_FRONTS, DECISION_GRADES, hasV3Shape, type Summary } from './types'
 
 export class SummaryLoadError extends Error {}
+
+/** The summary versions this build renders. Version 5 is version 3 plus the optional `decisions` block. */
+export const ACCEPTED_SCHEMA_VERSIONS: readonly unknown[] = [1, 2, 3, 5]
 
 /** The current snapshot (CI keeps data/latest/ pointing at the newest run). */
 export const SUMMARY_URL = 'data/latest/summary.json'
@@ -53,11 +56,13 @@ export function validateSummary(raw: unknown): Summary {
     throw new SummaryLoadError(`summary.json: ${(e as Error).message}`)
   }
   const doc = raw as Record<string, unknown>
-  if (doc.schema_version !== 1 && doc.schema_version !== 2 && doc.schema_version !== 3) {
+  if (!ACCEPTED_SCHEMA_VERSIONS.includes(doc.schema_version)) {
     throw new SummaryLoadError(
-      `summary.json schema_version is ${JSON.stringify(doc.schema_version)}, this build renders versions 1, 2 and 3`,
+      `summary.json schema_version is ${JSON.stringify(doc.schema_version)}, this build renders versions ${ACCEPTED_SCHEMA_VERSIONS.join(', ')}`,
     )
   }
+  const version = doc.schema_version as number
+  const v3 = hasV3Shape({ schema_version: version })
   for (const key of ['snapshot_id', 'provenance', 'coverage', 'totals', 'matrix']) {
     if (!(key in doc)) throw new SummaryLoadError(`summary.json is missing required field "${key}"`)
   }
@@ -91,15 +96,15 @@ export function validateSummary(raw: unknown): Summary {
   }
   const totals = obj(doc.totals, 'totals')
   for (const tier of ['measured_or_resolved', 'all']) obj(totals[tier], `totals.${tier}`)
-  need(obj(doc.coverage, 'coverage'), doc.schema_version === 3 ? ['points', 'graded', 'not_scored', 'failed'] : ['scored', 'not_scored'], 'coverage')
-  if (doc.schema_version === 2 || doc.schema_version === 3) {
+  need(obj(doc.coverage, 'coverage'), v3 ? ['points', 'graded', 'not_scored', 'failed'] : ['scored', 'not_scored'], 'coverage')
+  if (version >= 2) {
     // v2 (#30): every point carries its identity and fidelity record, and the snapshot says it
     // came from the API ingest. v3 adds a grade on every record and the headline over the graded
     // points. Checked here so a half-v2 or half-v3 file fails loud, not mid-render.
-    const v = `v${doc.schema_version}`
+    const v = `v${version}`
     if (prov.ingest !== 'api') throw new SummaryLoadError(`summary.json ${v} "provenance.ingest" is not "api"`)
     if (!Array.isArray(doc.not_scored)) throw new SummaryLoadError(`summary.json ${v} "not_scored" is not an array`)
-    if (doc.schema_version === 3) {
+    if (v3) {
       const h = obj(doc.headline, 'headline')
       need(h, ['points', 'graded', 'headline', 'grades'], 'headline')
       for (const g of ['G1', 'G2', 'G3', 'G4']) obj((h.grades as Record<string, unknown>)[g], `headline.grades.${g}`)
@@ -110,13 +115,102 @@ export function validateSummary(raw: unknown): Summary {
         for (const k of ['point_id', 'identity', 'measured_date', 'fidelity']) {
           if (!(k in p)) throw new SummaryLoadError(`summary.json ${v} point is missing "${k}"`)
         }
-        if (doc.schema_version === 3 && !('grade' in (p.fidelity as Record<string, unknown>))) {
-          throw new SummaryLoadError('summary.json v3 point is missing "fidelity.grade"')
+        if (v3 && !('grade' in (p.fidelity as Record<string, unknown>))) {
+          throw new SummaryLoadError(`summary.json ${v} point is missing "fidelity.grade"`)
         }
       }
     }
   }
+  if ('decisions' in doc && doc.decisions !== undefined) validateDecisions(doc.decisions, obj, need)
   return doc as unknown as Summary
+}
+
+/** The `decisions` block: types only. A malformed one fails here, loud, never as a blank table. */
+function validateDecisions(
+  raw: unknown,
+  obj: (v: unknown, path: string) => Record<string, unknown>,
+  need: (o: Record<string, unknown>, keys: string[], path: string) => void,
+): void {
+  const bad = (path: string, what: string): never => {
+    throw new SummaryLoadError(`summary.json "${path}" ${what}`)
+  }
+  const num = (v: unknown, path: string, nullable = false) => {
+    if (v === null && nullable) return
+    if (typeof v !== 'number' || !Number.isFinite(v)) bad(path, nullable ? 'is not a number or null' : 'is not a number')
+  }
+  const d = obj(raw, 'decisions')
+  need(d, ['schema', 'epsilon', 'min_groups', 'case_rule', 'counts', 'artifact', 'variants'], 'decisions')
+  for (const k of ['schema', 'epsilon', 'min_groups']) num(d[k], `decisions.${k}`)
+  const rule = obj(d.case_rule, 'decisions.case_rule')
+  for (const k of ['min_configs', 'min_concurrencies']) num(rule[k], `decisions.case_rule.${k}`)
+  const counts = obj(d.counts, 'decisions.counts')
+  for (const k of ['cases', 'groups', 'points']) num(counts[k], `decisions.counts.${k}`)
+  if (d.artifact !== null) {
+    const a = obj(d.artifact, 'decisions.artifact')
+    for (const k of ['dir', 'training_data_hash', 'writer_commit']) {
+      if (typeof a[k] !== 'string') bad(`decisions.artifact.${k}`, 'is not a string')
+    }
+  }
+  validateVariants(obj(d.variants, 'decisions.variants'), 'decisions.variants', obj, need, num, bad)
+  if (d.pooled !== undefined) validateVariants(obj(d.pooled, 'decisions.pooled'), 'decisions.pooled', obj, need, num, bad)
+  if (d.order_descriptive !== undefined) {
+    const od = obj(d.order_descriptive, 'decisions.order_descriptive')
+    for (const v of ['blis', 'stage']) {
+      if (od[v] === undefined) continue
+      const fr = obj(od[v], `decisions.order_descriptive.${v}`)
+      for (const f of Object.keys(fr)) {
+        if (!(DECISION_FRONTS as readonly string[]).includes(f)) bad(`decisions.order_descriptive.${v}.${f}`, 'is not a front')
+        const b = obj(fr[f], `decisions.order_descriptive.${v}.${f}`)
+        need(b, ['mean', 'lo', 'hi', 'n_groups', 'n_cases', 'pairs', 'correct'], `decisions.order_descriptive.${v}.${f}`)
+        for (const k of ['mean', 'lo', 'hi', 'n_groups', 'n_cases', 'pairs', 'correct']) num(b[k], `decisions.order_descriptive.${v}.${f}.${k}`)
+      }
+    }
+  }
+  if (d.cases !== undefined) {
+    if (!Array.isArray(d.cases)) bad('decisions.cases', 'is not a list')
+    ;(d.cases as unknown[]).forEach((raw, n) => {
+      const path = `decisions.cases[${n}]`
+      const c = obj(raw, path)
+      need(c, ['key', 'model', 'chip', 'precision', 'isl', 'osl', 'points', 'fronts'], path)
+      if (!Array.isArray(c.points) || c.points.length === 0) bad(`${path}.points`, 'is not a list of points')
+      const fronts = obj(c.fronts, `${path}.fronts`)
+      for (const f of DECISION_FRONTS) {
+        const e = obj(fronts[f], `${path}.fronts.${f}`)
+        for (const k of ['measured', 'blis']) {
+          const list = e[k]
+          if (!Array.isArray(list) || list.some((i) => !Number.isInteger(i) || i < 0 || i >= (c.points as unknown[]).length)) {
+            bad(`${path}.fronts.${f}.${k}`, 'is not a list of positions of the case points')
+          }
+        }
+      }
+    })
+  }
+}
+
+function validateVariants(
+  variants: Record<string, unknown>,
+  where: string,
+  obj: (v: unknown, path: string) => Record<string, unknown>,
+  need: (o: Record<string, unknown>, keys: string[], path: string) => void,
+  num: (v: unknown, path: string, nullable?: boolean) => void,
+  bad: (path: string, what: string) => never,
+): void {
+  for (const name of ['blis', 'stage']) {
+    if (variants[name] === undefined) continue   // a variant is written only when some case gave it
+    const variant = obj(variants[name], `${where}.${name}`)
+    for (const row of [...DECISION_FRONTS, 'mean']) {
+      const r = obj(variant[row], `${where}.${name}.${row}`)
+      for (const g of DECISION_GRADES) {
+        const path = `${where}.${name}.${row}.${g}`
+        const b = obj(r[g], path)
+        need(b, ['mean', 'lo', 'hi', 'approximate', 'n_groups', 'n_cases', 'undefined'], path)
+        for (const k of ['mean', 'lo', 'hi']) num(b[k], `${path}.${k}`, true)
+        for (const k of ['n_groups', 'n_cases', 'undefined']) num(b[k], `${path}.${k}`)
+        if (typeof b.approximate !== 'boolean') bad(`${path}.approximate`, 'is not true or false')
+        if ('reason' in b && typeof b.reason !== 'string') bad(`${path}.reason`, 'is not a string')
+      }
+    }
+  }
 }
 
 async function fetchJson(url: string, fetchImpl: typeof fetch): Promise<unknown> {

@@ -507,3 +507,11 @@ def test_resolve_builds_is_a_flag_and_reaches_the_scorer_only_when_given(tmp_pat
     p, _, log, *_ = run_real(mk(tmp_path, "absent"), lambda c: "v0.16.0")
     assert p.returncode == 0, p.stderr
     assert "--resolve-builds" not in log.read_text().splitlines()
+
+
+def test_the_scorer_is_asked_for_the_decision_cases_and_writes_them_beside_the_contract(tmp_path):
+    p, out, log, *_ = run_real(mk(tmp_path, "decisions"), lambda c: "v0.16.0")
+    assert p.returncode == 0, p.stderr
+    assert "--decisions" in log.read_text().splitlines()
+    doc = json.loads((out / "decision_cases.json").read_text())
+    assert doc["schema"] == 1 and doc["epsilon"] == 0.05 and doc["groups"] == {} and doc["artifact"] is None

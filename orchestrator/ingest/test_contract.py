@@ -464,7 +464,9 @@ def test_the_frozen_v2_form_is_still_checked_after_retention_prunes_every_v2_sna
 def _v3() -> dict:
     sys.path.insert(0, str(REPO / "orchestrator"))
     import build_summary_v2 as b2
-    return b2.build(FIXTURE / "run-a", generated_at="2026-10-23T00:00:00Z", evaluator_commit="test")
+    # The builder now writes version 5, which is v3 plus an optional `decisions` block: with none, only the number differs. The v3
+    # schema is frozen (COV-8), and these tests keep holding a v3 document to it.
+    return {**b2.build(FIXTURE / "run-a", generated_at="2026-10-23T00:00:00Z", evaluator_commit="test"), "schema_version": 3}
 
 
 def _first_point(doc: dict) -> dict:

@@ -341,7 +341,8 @@ export interface HeadlineBlock {
 }
 
 export interface Summary {
-  schema_version: 1 | 2 | 3
+  /** 4 is v3 plus the optional `decisions` block. */
+  schema_version: 1 | 2 | 3 | 5
   snapshot_id: string
   generated_at: string
   provenance: Provenance
@@ -363,7 +364,92 @@ export interface Summary {
   headline?: HeadlineBlock
   backlog?: { top: { reason: string; points: number }[] }
   failed?: { point_id: string; faults: string[]; [k: string]: unknown }[]
+  /** v5 (and any later summary that carries it): the decision grades. Absent on older summaries. */
+  decisions?: Decisions
 }
+
+/** The six grades every decision block carries, in the order the page reads them. */
+export const DECISION_GRADES = ['f1', 'f1_all', 'precision', 'recall', 'order', 'distance'] as const
+export type DecisionGrade = (typeof DECISION_GRADES)[number]
+/** The four fronts, then the mean of the four. */
+export const DECISION_FRONTS = ['XI', 'XT', 'IT', 'XIT'] as const
+export type DecisionFront = (typeof DECISION_FRONTS)[number]
+export type DecisionRow = DecisionFront | 'mean'
+
+/** One grade over the groups: its mean, a bootstrap interval over groups, and what it covers. */
+export interface DecisionBlock {
+  mean: number | null
+  lo: number | null
+  hi: number | null
+  /** fewer than 30 groups: the interval is rough */
+  approximate: boolean
+  n_groups: number
+  n_cases: number
+  /** cases whose grade is undefined (a distance with an empty predicted front) */
+  undefined: number
+  reason?: string
+}
+
+export type DecisionVariant = Record<DecisionRow, Record<DecisionGrade, DecisionBlock>>
+
+export interface Decisions {
+  schema: number
+  epsilon: number
+  min_groups: number
+  case_rule: { min_configs: number; min_concurrencies: number }
+  counts: { cases: number; groups: number; points: number; stage_cases?: number; [k: string]: unknown }
+  artifact: { dir: string; training_data_hash: string; role_counts: Record<string, number>; writer_commit: string; features: number } | null
+  /** `blis` is BLIS alone; `stage` is BLIS with its decision stage. */
+  variants: { blis?: DecisionVariant; stage?: DecisionVariant }
+  /** The same grades pooled over cases (front F1 the mean over cases, order over all ordered pairs together). */
+  pooled?: { blis?: DecisionVariant; stage?: DecisionVariant }
+  /** Configuration order where its headline figure is withheld: descriptive, with its groups and ordered pairs. */
+  order_descriptive?: { blis?: Partial<Record<DecisionFront, DescriptiveOrder>>; stage?: Partial<Record<DecisionFront, DescriptiveOrder>> }
+  /** Every decision case, for the front figure and the per-case table. */
+  cases?: DecisionCase[]
+}
+
+export interface DescriptiveOrder {
+  mean: number
+  lo: number
+  hi: number
+  n_groups: number
+  n_cases: number
+  /** ordered pairs the share rests on, and those named right */
+  pairs: number
+  correct: number
+}
+
+export interface DecisionObjectives {
+  /** throughput per GPU */
+  x: number
+  /** interactivity: 1000 over the P90 time per output token, per second */
+  i: number
+  /** P90 time to first token, seconds */
+  t: number
+}
+
+export interface DecisionCasePoint {
+  config: string
+  conc: number
+  measured: DecisionObjectives
+  predicted: DecisionObjectives | null
+}
+
+/** One decision case. Points are named by position in `points`; `fronts` lists positions. */
+export interface DecisionCase {
+  key: string
+  model: string
+  chip: string
+  precision: string
+  isl: number
+  osl: number
+  points: DecisionCasePoint[]
+  fronts: Record<DecisionFront, { measured: number[]; blis: number[]; stage?: number[] }>
+}
+
+/** The version a summary's shape follows: 5 reads as 3 plus `decisions`. */
+export const hasV3Shape = (s: { schema_version: number }): boolean => s.schema_version >= 3
 
 /** Whether a point is below the strict tier: on v3 any grade but G1, on v2 an approximate
  *  status. A v1 point has no record and is never "estimated". */

@@ -71,3 +71,15 @@ export function formatVersion(v: string | null | undefined): string {
   const bare = v.replace(/^v/, '')
   return /^\d+\.\d+/.test(bare) ? `v${bare}` : v
 }
+
+/** A score that is not a percentage (front F1, configuration order, front distance), at fixed precision. null/non-finite → em dash. */
+export function formatScore(value: number | null | undefined, digits = 2): string {
+  if (value == null || !Number.isFinite(value)) return EM_DASH
+  return value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })
+}
+
+/** The first `n` characters of a hash or commit, without a "sha256:" prefix. */
+export function shortHash(value: string | null | undefined, n = 8): string {
+  if (!value) return EM_DASH
+  return value.replace(/^[a-z0-9]+:/i, '').slice(0, n)
+}

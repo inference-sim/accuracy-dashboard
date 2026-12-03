@@ -56,6 +56,10 @@ GO_IMPORTS = {
 # (file, function) pairs that build a path inside a BLIS data checkout, and the command whose
 # absence keeps each.
 DATA_READS = {
+    ("orchestrator/ingest/decision_run.py", "model_figures"):
+        "TEMPORARY until blis ships a command that prints a catalog model's total and active parameter counts: `blis front "
+        "--context` takes them (m_tot, m_act) for a model the stage's artifact does not hold, and the dashboard counts them "
+        "from the model's graph (models/<name>/graph.yaml) the way the training table does",
     ("orchestrator/gate/partition.py", "load_config"):
         "TEMPORARY until blis-substrate ships a command that assigns ledger roles from a seed read from the environment "
         "(its ledger/assign.go does so in-process): the whole-run gate job re-derives the roles of the held units from "

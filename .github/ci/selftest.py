@@ -19,6 +19,7 @@ CASES = [
     ("web source", ["web/src/App.tsx"], {W}),
     ("web fixture", ["web/testdata/render-fixture.v3.summary.json"], {O, W}),
     ("schema", ["schemas/summary.v3.json"], {O, S}),
+    ("schema, the decision grades", ["schemas/summary.v5.json"], {O, S}),
     ("committed snapshot", ["data/latest/summary.json"], {O, W, N}),
     ("state", ["state/last-run.json"], {O}),
     ("simulator pin", [".github/stack-pins.env"], {S}),
