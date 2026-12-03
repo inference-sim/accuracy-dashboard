@@ -97,8 +97,8 @@ def unpromoted(git: Path, view: Path) -> list[str]:
     index, err = validate_view._load(git / "index.json")
     if err:
         raise SystemExit(f"site: git's index.json: {err}")
-    listed = {r.get("snapshot_id") for r in index.get("runs") or []}
-    return sorted(sid for sid in listed if sid and not (view / "snapshots" / sid).is_dir())
+    paths = {r.get("path") for r in index.get("runs") or []}  # keyed like index_problems; snapshot_id can differ from the dir
+    return sorted(Path(p).parent.name for p in paths if p and not (view / p).is_file())
 
 
 def view_problems(view: Path, current: Path | None) -> list[str]:
