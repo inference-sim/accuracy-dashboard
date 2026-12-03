@@ -932,15 +932,6 @@ def decide(settings: dict[str, Setting], field_list, part: str | None = None, fa
             # A setting the run made under an earlier release's name is the run's own setting in this release's field: a
             # resolved_differs (G2). other_release is the grade's own band for the ENGINE release (grade.grade names it).
             d.substitutions.append({"kind": "resolved_differs", "subject": path, "detail": st.translated})
-        if st.requested and path in _THINKING_PATHS and path.startswith("default_chat_template_kwargs."):
-            # The chat template's thinking switch changes what the model writes, not what the replay asks of it: the
-            # simulated requests carry the workload's own output lengths, and the one place a thinking mode is priced (a
-            # speculative run's acceptance profile) reads it from recorded_thinking, below. Inert, with its reason.
-            d.args.append({**rec, "blis": None, "match": "inert",
-                           "note": "the chat template's thinking mode changes the output's content; the simulated requests take their "
-                                   "output lengths from the workload, and a speculative run's acceptance profile reads the mode from "
-                                   "the recorded value (recorded_thinking)"})
-            continue
         if st.requested:
             dec = fl.decide(field_list, path, set_by_run=True)
             if dec.g5:

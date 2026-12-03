@@ -116,15 +116,13 @@ def test_cpu_offload_gb_is_stated_as_the_engines_own_field():
     assert c.reasons == [] and c.mapped["engine.cpu_offload_gb"][1] == 26.0
 
 
-def test_the_thinking_switch_of_the_chat_template_is_inert_with_its_reason_and_is_still_read_as_the_workloads_mode():
+def test_the_thinking_switch_of_the_chat_template_stays_the_engines_refusal_until_the_engine_classifies_it():
     path = "default_chat_template_kwargs.thinking_mode"
     r = st.Reading()
     r.add(path, "enabled")
     c = st.decide(st.merge({"launch_config": r}, {}), KW_FIELDS, "h100")
-    assert c.reasons == []
-    row = next(a for a in c.args if a["arg"] == path)
-    assert row["match"] == "inert" and "output lengths" in row["note"]
-    assert st.recorded_thinking(c.settings) == "on"
+    assert c.reasons == [f"field_not_modelled:{path}"]          # the dashboard does not reclassify an engine field (COV-3)
+    assert st.recorded_thinking(c.settings) == "on"             # the mode is still read as the workload's, for a speculative run's acceptance
 
 
 def test_another_chat_template_kwarg_still_names_a_refusal():
