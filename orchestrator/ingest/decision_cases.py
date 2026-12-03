@@ -14,7 +14,7 @@ Three steps, in three places:
                   and concurrency supersede an earlier one, count what is left out. Gives the document decision_cases.json holds.
   select()        apply the case rule to such a document: the case inputs of decision_grades.grade_case, with their counts.
 
-decision_cases.json is `{"schema": 1, "epsilon", "artifact", "scored", "excluded": {reason: n}, "groups": {case key: {"points":
+decision_cases.json is `{"schema": 1, "epsilon", "artifact", "scored", "excluded": {point name: reason}, "groups": {case key: {"points":
 [...], "stage": null | {...}}}}`. `groups` holds every case key that has at least one point, whether or not it is a decision
 case, so that two lanes' documents can be merged before the rule is applied (merge()). `stage` is filled by decision_run.py.
 The measured side of a record is the mean over the unit's measurements, as score.measured gives it.
@@ -190,7 +190,7 @@ def document_problems(doc) -> list[str]:
     if not _positive(doc.get("epsilon")):
         out.append("epsilon is not a positive number")
     if not isinstance(doc.get("scored"), int) or not isinstance(doc.get("excluded"), dict) or \
-            not all(isinstance(n, int) and n > 0 for n in doc["excluded"].values()):
+            not all(isinstance(k, str) and isinstance(r, str) and r for k, r in doc["excluded"].items()):
         out.append("scored or excluded is malformed")
     groups = doc.get("groups")
     if not isinstance(groups, dict):
@@ -217,20 +217,23 @@ def _order_key(p: dict):
     return (p["date"], p["row_id"], p["name"])
 
 
-def supersede(points: list[dict]) -> tuple[list[dict], int]:
+def supersede(points: list[dict]) -> tuple[list[dict], list[str]]:
     """One point per configuration and concurrency: the later measurement (date, then row id, then name) supersedes an
-    earlier one. Returns the kept points, sorted by name, and how many were superseded."""
+    earlier one. Returns the kept points, sorted by name, and the names of those superseded."""
     best: dict = {}
     for p in points:
         k = (p["config"], p["conc"])
         if k not in best or _order_key(p) > _order_key(best[k]):
             best[k] = p
-    return sorted(best.values(), key=lambda p: p["name"]), len(points) - len(best)
+    kept = {p["name"] for p in best.values()}
+    return sorted(best.values(), key=lambda p: p["name"]), sorted(p["name"] for p in points if p["name"] not in kept)
 
 
-def _doc(groups: dict, excluded: Counter, scored: int, epsilon: float, artifact) -> dict:
+def _doc(groups: dict, excluded: dict[str, str], scored: int, epsilon: float, artifact) -> dict:
+    """`excluded` names each scored point that is in no group and the reason, so that a point leaving the window takes its
+    exclusion with it (reconcile)."""
     return {"schema": SCHEMA, "epsilon": epsilon, "artifact": artifact, "scored": scored,
-            "excluded": {k: n for k, n in sorted(excluded.items()) if n},
+            "excluded": dict(sorted(excluded.items())),
             "groups": {k: groups[k] for k in sorted(groups)}}
 
 
@@ -240,29 +243,28 @@ def collect(facets: dict, grades: dict | None = None, epsilon: float = DEFAULT_E
     facets  facets.json, by point id. grades  the points' grades by id (points.csv): a point not graded G1 to G4 is counted
     under NOT_GRADED (a scored point always is graded; the check is the case rule's own)."""
     by_case: dict[str, list[dict]] = {}
-    excluded: Counter = Counter()
+    excluded: dict[str, str] = {}
     for pid, f in sorted(facets.items()):
         rec = f.get("decision")
         if grades is not None and grades.get(pid) not in ("G1", "G2", "G3", "G4"):
-            excluded[NOT_GRADED] += 1
+            excluded[pid] = NOT_GRADED
         elif (f.get("identity") or {}).get("benchmark_type") == "agentic_traces" or f.get("workload") == "agentx":
-            excluded[AGENTIC] += 1
+            excluded[pid] = AGENTIC
         elif (f.get("identity") or {}).get("benchmark_type") != SINGLE_TURN:
             # Only a single-turn run is graded (the dump lane and the P/D path require it too): any other kind, or none stated, is
             # counted under its own name rather than entering a case as if it were single turn.
-            excluded[f"benchmark_type_{(f.get('identity') or {}).get('benchmark_type') or 'not_stated'}"] += 1
+            excluded[pid] = f"benchmark_type_{(f.get('identity') or {}).get('benchmark_type') or 'not_stated'}"
         elif rec is None:
-            excluded[NO_RECORD] += 1
+            excluded[pid] = NO_RECORD
         elif "excluded" in rec:
-            excluded[rec["excluded"]] += 1
+            excluded[pid] = rec["excluded"]
         else:
             by_case.setdefault(rec["case"], []).append({"name": pid, **rec})
-    groups, dropped = {}, 0
+    groups = {}
     for key, pts in by_case.items():
-        kept, n = supersede(pts)
-        dropped += n
+        kept, dropped = supersede(pts)
+        excluded.update({n: SUPERSEDED for n in dropped})
         groups[key] = {"points": kept, "stage": None}
-    excluded[SUPERSEDED] += dropped
     return _doc(groups, excluded, len(facets), epsilon, None)
 
 
@@ -277,17 +279,16 @@ def merge(a: dict, b: dict) -> dict:
     arts = [d["artifact"] for d in (a, b) if d["artifact"] is not None]
     if len(arts) == 2 and arts[0] != arts[1]:
         raise DecisionCasesError("the lanes ran different decision stage artifacts")
-    groups, dropped = {}, 0
+    groups = {}
+    excluded = {**a["excluded"], **b["excluded"]}
     for key in sorted(set(a["groups"]) | set(b["groups"])):
         both = [d["groups"][key] for d in (a, b) if key in d["groups"]]
         if len(both) == 1:
             groups[key] = both[0]
             continue
-        kept, n = supersede([p for g in both for p in g["points"]])
-        dropped += n
+        kept, dropped = supersede([p for g in both for p in g["points"]])
+        excluded.update({n: SUPERSEDED for n in dropped})
         groups[key] = {"points": kept, "stage": None}
-    excluded = Counter(a["excluded"]) + Counter(b["excluded"])
-    excluded[SUPERSEDED] += dropped
     return _doc(groups, excluded, a["scored"] + b["scored"], a["epsilon"], arts[0] if arts else None)
 
 
@@ -298,7 +299,7 @@ def select(doc: dict) -> tuple[list[dict], dict]:
     MIN_CONCURRENCIES or more distinct concurrencies. counts: {"scored", "with_record", "points", "cases", "groups",
     "excluded": {reason: n}} where "excluded" holds every scored point not in a case, by reason, and the counts add up:
     scored = points + the sum of excluded."""
-    excluded = Counter(doc["excluded"])
+    excluded = Counter(doc["excluded"].values())
     cases, with_record = [], 0
     for key in sorted(doc["groups"]):
         g = doc["groups"][key]
@@ -314,6 +315,9 @@ def select(doc: dict) -> tuple[list[dict], dict]:
         excluded[THIN_CONFIGURATION] += len(g["points"]) - len(pts)
         cases.append({"key": key, "points": pts, "stage": g["stage"]})
     in_cases = sum(len(c["points"]) for c in cases)
+    if in_cases + sum(excluded.values()) != doc["scored"]:
+        raise DecisionCasesError(f"the document scores {doc['scored']} points, and accounts for {in_cases} in cases and "
+                                 f"{sum(excluded.values())} excluded: a stale or malformed document")
     counts = {"scored": doc["scored"], "with_record": with_record, "points": in_cases, "cases": len(cases),
               "groups": len({dg.group_of(c["key"]) for c in cases}),
               "excluded": {k: n for k, n in sorted(excluded.items()) if n}}
@@ -321,18 +325,18 @@ def select(doc: dict) -> tuple[list[dict], dict]:
 
 
 def reconcile(doc: dict, facets: dict) -> dict:
-    """The document of the points a summary holds. A point of a group that the contract does not hold (it left the window) is
-    dropped. A scored point the document does not account for (the contract was rebuilt from a published summary, which keeps
-    no decision record) is counted under NO_RECORD, so that `scored` is the contract's count."""
+    """The document of the points a summary holds. A point the contract does not hold (it left the window) is dropped, whether it
+    was in a case or excluded, and a case that lost a point loses its stage (the stage ran on the points it had). A scored point
+    the document does not account for (the contract was rebuilt from a published summary, which keeps no decision record) is
+    excluded under NO_RECORD, so that `scored` is the contract's count."""
     groups = {}
     for key, g in doc["groups"].items():
         pts = [p for p in g["points"] if p["name"] in facets]
         if pts:
             groups[key] = {"points": pts, "stage": g["stage"] if len(pts) == len(g["points"]) else None}
-    excluded = Counter(doc["excluded"])
-    left = len(facets) - sum(len(g["points"]) for g in groups.values()) - sum(excluded.values())
-    if left > 0:
-        excluded[NO_RECORD] += left
+    excluded = {n: r for n, r in doc["excluded"].items() if n in facets}
+    known = {p["name"] for g in groups.values() for p in g["points"]} | set(excluded)
+    excluded.update({n: NO_RECORD for n in facets if n not in known})
     return _doc(groups, excluded, len(facets), doc["epsilon"], doc["artifact"])
 
 

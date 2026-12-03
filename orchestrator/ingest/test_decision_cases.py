@@ -215,6 +215,33 @@ def staged(doc, key):
     return doc
 
 
+def test_a_point_that_leaves_the_window_takes_its_exclusion_with_it_and_the_counts_still_add_up():
+    f = facets_of(GRID)
+    f["agentic"] = {"identity": {"benchmark_type": "agentic_traces"}, "workload": "agentx"}
+    doc = dcs.collect(f)
+    window = {k: v for k, v in f.items() if k != "agentic"}
+    _, counts = dcs.select(dcs.reconcile(doc, window))
+    assert counts["scored"] == 9 == counts["points"] + sum(counts["excluded"].values()) and counts["excluded"] == {}
+
+
+def test_a_case_that_loses_a_point_to_the_window_loses_its_stage_and_is_still_graded():
+    key = "qwen3.5|h100|fp8|8192x1024"
+    f = facets_of(GRID)
+    doc = staged(dcs.collect(f), key)
+    gone = next(k for k in f if k.startswith("u-8-64-"))
+    out = dcs.reconcile(doc, {k: v for k, v in f.items() if k != gone})
+    assert out["groups"][key]["stage"] is None
+    block = dcs.summary_block(out)
+    assert block["counts"]["stage_cases"] == 0 and block["counts"]["scored"] == 8
+
+
+def test_a_document_whose_scored_count_exceeds_what_it_accounts_for_is_refused_by_the_selection():
+    doc = dcs.collect(facets_of(GRID))
+    doc["scored"] += 5
+    with pytest.raises(dcs.DecisionCasesError, match="stale or malformed"):
+        dcs.select(doc)
+
+
 def test_merging_two_lanes_keeps_each_lanes_cases_and_adds_the_counts():
     a = dcs.collect(facets_of(GRID))
     b = dcs.collect({k + "-dump": v for k, v in facets_of(GRID, hardware="h200").items()})
@@ -257,7 +284,7 @@ def test_reconcile_counts_a_scored_point_the_document_does_not_account_for():
     doc = dcs.collect(f)
     f["rebuilt-from-a-summary"] = {"identity": {"benchmark_type": "single_turn"}}
     out = dcs.reconcile(doc, f)
-    assert out["scored"] == 10 and out["excluded"] == {dcs.NO_RECORD: 1}
+    assert out["scored"] == 10 and out["excluded"] == {"rebuilt-from-a-summary": dcs.NO_RECORD}
     gone = dcs.reconcile(doc, dict(list(f.items())[:8]))        # a point left the window: it is not counted, its case is thinner
     assert sum(len(g["points"]) for g in gone["groups"].values()) == 8
 

@@ -650,13 +650,12 @@ def _overlay_delta(base: Path, delta_dir: Path, window_ids: set) -> None:
         (base / name).write_text("".join(contract.canonical_dumps(kept[k]) + "\n" for k in sorted(kept)))
         counts += len(kept)
 
-    # decision_cases.json: the delta's, less the points that left the window. The prior summary keeps no decision record, so the
-    # reconstructed base has none (cli.carries_api_decisions makes a night that would lose some rescore the window).
+    # decision_cases.json: the delta's. The points that left the window, and the stage of a case that lost one, are dropped by
+    # dcs.reconcile (decisions_of) against the merged facets, which can see the thinning only while the points are still there.
+    # The prior summary keeps no decision record, so the reconstructed base has none (cli.carries_api_decisions makes a night
+    # that would lose some rescore the window).
     if (delta_dir / dcs.FILE).is_file():
-        doc = dcs.load(delta_dir / dcs.FILE)
-        doc["groups"] = {k: {**g, "points": [p for p in g["points"] if p["name"] in bfac]} for k, g in doc["groups"].items()}
-        doc["groups"] = {k: g for k, g in doc["groups"].items() if g["points"]}
-        (base / dcs.FILE).write_text(contract.canonical_dumps(doc) + "\n")
+        (base / dcs.FILE).write_text(contract.canonical_dumps(dcs.load(delta_dir / dcs.FILE)) + "\n")
     else:
         (base / dcs.FILE).unlink(missing_ok=True)
 

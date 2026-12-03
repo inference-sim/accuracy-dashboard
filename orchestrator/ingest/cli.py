@@ -30,6 +30,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 import urllib.error
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -588,7 +589,6 @@ def cmd_decide(a) -> int:
     cases, counts = dcs.select(doc)
     _log(f"decide: {counts['scored']} scored points, {counts['points']} in {counts['cases']} decision cases "
          f"of {counts['groups']} model-chip groups; left out {counts['excluded']}")
-    import tempfile
     try:
         with tempfile.TemporaryDirectory(prefix="decide-") as scratch:
             doc = drun.run(doc, Path(a.work), str(Path(a.blis).resolve()), scratch=Path(scratch),
@@ -970,7 +970,7 @@ def main(argv=None) -> int:
     dp.add_argument("--contract", required=True, help="the scored contract directory")
     dp.add_argument("--work", required=True, help="the scorer's work directory, where it kept each point's Result")
     dp.add_argument("--blis", required=True, help="the blis binary (see score --blis); its `blis front` is run")
-    dp.add_argument("--catalog", help="the catalog the scorer read: chip bandwidth and FP8 rate are given to the stage from it")
+    dp.add_argument("--catalog", help="the catalog the scorer read: the parameter counts of a model the stage's artifact does not hold are counted from its graph")
     dp.add_argument("--out", help="the file to write (default: decision_cases.json in the contract directory)")
     dp.add_argument("--epsilon", type=float, default=dcs.DEFAULT_EPSILON)
 
