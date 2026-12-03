@@ -3,7 +3,7 @@
 For each decision case this writes the case's Results, the files the scorer kept at work/single_turn/<unit>/result.json, to a
 directory under the name of the unit (a Result's name must be unique within the command and equal the point's name), runs
 
-    blis front <result files> --all-pairs --epsilon <epsilon> [--context FILE]
+    blis front <result files> --all-pairs --epsilon <epsilon>
 
 in the binary's directory, and turns the JSON FrontReport (schema version 2) into the case's stage block
 (decision_grades.stage_from_front_report). The Results are handed over as the scorer kept them: `blis front` reads interactivity
@@ -14,26 +14,15 @@ Cases run one at a time. A point `blis front` could not place is on no front. Th
 report; the reports must agree on it, and it is recorded. The dashboard grades with the artifact's epsilon (DEC-5): a report
 whose epsilon differs from the one asked for is refused, as is a command that fails or prints no report.
 
---context carries what the stage needs and `blis front` cannot find for itself (the seven case figures the stage was trained with,
-as the training table states them: m_tot and m_act, the logs of the model's total and active parameters in billions; c_hbm in GB,
-c_bw in TB/s and c_fp8 in dense FP8 PFLOP/s of the chip; lisl and losl, the logs of the input and output lengths in tokens).
-
-  * The model's and the chip's figures come from the artifact's `case_context`, by the Result's scenario model and cluster
-    hardware, and need no entry. An entry is made only for a model the artifact does not hold: its m_tot and m_act are counted
-    from the catalog's graph of the model the way the training table counts them (model_figures), which reproduces the table's
-    figure for every model the table holds.
-  * A chip the artifact does not hold cannot be given c_hbm, c_bw and c_fp8 as the table states them: the table's figures are
-    datasheet figures (B200 180 GB and 8.0 TB/s), the catalog's are measured or differ (178.35 GiB, 7.7 TB/s), and none is
-    derived from the other. The case is then not sent to the stage (its stage is None, the log says why), and is graded for BLIS
-    alone.
-  * lisl and losl are given for every case. A replayed Result states its workload as a trace, with no single length, and
-    `blis front` then leaves the lengths missing, which the stage's training rows of fixed-length workloads never were. The case's
-    input and output lengths are the ones of the InferenceX row (the case key's <isl>x<osl>).
+The stage's seven case figures are not given to `blis front`: it derives them from the catalog and the Result (inference-sim#2776, design
+SIM-19), the model's and the chip's from the catalog's entries and the request lengths from the Result's workload (a replayed Result
+states its trace, and `blis front` reads the lengths from the request records the Result holds, or from the trace file). There is no
+--context and no case that is withheld from the stage for want of a figure: a model or chip the catalog lacks makes `blis front` fail
+by name, and the case is then an error, not a silent grade of BLIS alone.
 """
 from __future__ import annotations
 
 import json
-import math
 import shutil
 import subprocess
 import sys
@@ -96,103 +85,23 @@ def write_results(case: dict, work: Path, directory: Path) -> tuple[list[str], d
     return files, scenario
 
 
-# ------------------------------------------------------------------------------------------------------ the case figures
-
-def artifact_case_context(blis: str) -> tuple[dict | None, str | None]:
-    """(the `case_context`, the `training_data_hash`) of the artifact shipped with the build, read from the tree the binary sits in
-    (substrate/decision/artifact/artifact.json), or (None, None) when it cannot be read: `blis front` then says what it lacks.
-    `blis` prints no such table, so this reads the file the binary embeds; run() checks the hash against the one every report
-    names, so a tree that is not the binary's own is refused rather than trusted."""
+def artifact_hash(blis: str) -> str | None:
+    """The `training_data_hash` of the artifact shipped with the build, read from the tree the binary sits in
+    (substrate/decision/artifact/artifact.json), or None when it cannot be read. run() checks it against the hash every report names, so a
+    tree that is not the binary's own is refused rather than trusted."""
     path = Path(blis).resolve().parent / "substrate" / "decision" / "artifact" / "artifact.json"
     try:
-        doc = json.loads(path.read_text())
+        return json.loads(path.read_text()).get("training_data_hash")
     except (OSError, ValueError):
-        return None, None
-    cc = doc.get("case_context")
-    if not (isinstance(cc, dict) and isinstance(cc.get("models"), dict) and isinstance(cc.get("chips"), dict)):
-        return None, None
-    return cc, doc.get("training_data_hash")
-
-
-def _entry(table: dict, name: str | None):
-    """The table's entry for a catalog name, by its key or by one of its `names`, as `blis front` looks it up."""
-    if name is None:
         return None
-    if name in table:
-        return table[name]
-    for entry in table.values():
-        if name in (entry.get("names") or []):
-            return entry
-    return None
-
-
-def model_figures(catalog: Path | None, model: str) -> dict | None:
-    """{"m_tot", "m_act"}, the logs of the total and active parameters in billions of a catalog model, counted from its graph
-    (models/<name>/graph.yaml) the way the training table counts them, or None when the catalog holds no graph of the model.
-
-    Total: every GEMM's n x k, three n x k matrices (gate, up and down) for each of a grouped GEMM's experts, the lm_head
-    (the head's GEMM), and the embedding table once (vocab size x hidden size), over the layers of the stack (its prologue, its
-    pattern repeated, its epilogue). Active: the same with a grouped GEMM's experts counted at top_k of experts and without the
-    input embedding table (a lookup). The count reproduces the figure of every model the training table holds (test_decision_run
-    checks it against the shipped artifact when the tree is given), for example 671.0 and 36.6 billion for DeepSeek-R1-0528."""
-    if catalog is None:
-        return None
-    import yaml
-    path = Path(catalog) / "models" / model / "graph.yaml"
-    if not path.is_file():
-        return None
-    g = yaml.safe_load(path.read_text()) or {}
-    try:
-        kinds = {k["id"]: k for k in g["layer_kinds"]}
-        st = g["stack"]
-        seq = [*st.get("prologue", []), *list(st["pattern"]) * int(st.get("repeat", 1)), *st.get("epilogue", [])]
-        total = active = 0.0
-        for node in [n for kid in seq for n in kinds[kid]["nodes"]] + list(g.get("head") or []):
-            if node["op"] == "GEMM":
-                w = float(node["n"]) * node["k"]
-                total, active = total + w, active + w
-            elif node["op"] == "GroupedGEMM":
-                w = 3.0 * node["n"] * node["k"] * node["experts"]
-                total, active = total + w, active + w * node["top_k"] / node["experts"]
-        total += float(g["global"]["vocab_size"]) * g["global"]["hidden_size"]
-    except (KeyError, TypeError, ValueError):
-        return None
-    if total <= 0 or active <= 0:
-        return None
-    return {"m_tot": math.log(total / 1e9), "m_act": math.log(active / 1e9)}
-
-
-def case_context(case: dict, scenario: dict, cc: dict | None, catalog: Path | None) -> tuple[dict | None, str | None]:
-    """(the `--context` document of a case, or None; why the case cannot be sent to the stage, or None). See the module docstring.
-
-    `case` holds the key (model|chip|precision|<isl>x<osl>); `scenario` each point's (scenario model, cluster hardware);
-    `cc` the artifact's case_context (None when it could not be read: then no model or chip is judged outside it)."""
-    ctx: dict = {}
-    try:
-        isl, osl = (int(x) for x in case["key"].split("|")[3].split("x"))
-        ctx["*"] = {"lisl": math.log(isl), "losl": math.log(osl)}
-    except (IndexError, ValueError):
-        return None, f"the case key {case['key']!r} states no input and output length"
-    if cc is None:
-        return ctx, None
-    for name, (model, chip) in scenario.items():
-        if _entry(cc["chips"], chip) is None:
-            return None, (f"the chip {chip!r} is not in the artifact's case context, and its figures as the training table states them "
-                          f"(datasheet memory and bandwidth) are not in the catalog")
-        if _entry(cc["models"], model) is None:
-            fig = model_figures(catalog, model) if model else None
-            if fig is None:
-                return None, f"the model {model!r} is not in the artifact's case context and the catalog holds no graph to count its parameters from"
-            ctx[name] = fig
-    return ctx, None
 
 
 def stage_of_case(case: dict, files: list[str], *, blis: str, runner: Runner, epsilon: float,
-                  context: Path | None = None) -> tuple[dict, dict]:
+                  catalog: Path | None = None) -> tuple[dict, dict]:
     """Run `blis front` on one case's files. Returns (stage block, the report's artifact block)."""
     argv = [blis, "front", *files, "--all-pairs", "--epsilon", repr(epsilon)]
-    if context is not None:
-        argv += ["--context", str(context)]
+    if catalog is not None:
+        argv += ["--catalog", str(catalog)]       # the catalog the scorer read: the model's and chip's figures are derived from it
     text = runner(argv, str(Path(blis).resolve().parent))
     try:
         report = json.loads(text)
@@ -212,8 +121,8 @@ def stage_of_case(case: dict, files: list[str], *, blis: str, runner: Runner, ep
     return stage, {k: art.get(k) for k in ARTIFACT_FIELDS}
 
 
-def run(doc: dict, work: Path, blis: str, *, scratch: Path, runner: Runner | None = None,
-        catalog: Path | None = None, log=lambda s: None) -> dict:
+def run(doc: dict, work: Path, blis: str, *, scratch: Path, runner: Runner | None = None, catalog: Path | None = None,
+        log=lambda s: None) -> dict:
     """Fill the stage of every decision case of the document `doc` (decision_cases.collect) and record the artifact. Returns a
     new document; `doc` is not changed. Cases are run one after another, each in a directory of `scratch` that is removed
     after it."""
@@ -222,19 +131,12 @@ def run(doc: dict, work: Path, blis: str, *, scratch: Path, runner: Runner | Non
     cases, _ = dc.select(doc)
     groups = {k: dict(g) for k, g in doc["groups"].items()}
     artifact = doc.get("artifact")
-    cc, file_hash = artifact_case_context(blis)
+    file_hash = artifact_hash(blis)
     for n, case in enumerate(cases, 1):
         d = Path(scratch) / "front-case"
-        files, scenario = write_results(case, Path(work), d / "results")
-        ctx, why = case_context(case, scenario, cc, catalog)
-        if why is not None:
-            shutil.rmtree(d, ignore_errors=True)
-            log(f"decide: case {n}/{len(cases)} {case['key']}: not sent to the stage: {why}")
-            continue
-        ctx_path = d / "context.json"
-        ctx_path.write_text(json.dumps(ctx))
+        files, _ = write_results(case, Path(work), d / "results")
         try:
-            stage, art = stage_of_case(case, files, blis=blis, runner=runner, epsilon=epsilon, context=ctx_path)
+            stage, art = stage_of_case(case, files, blis=blis, runner=runner, epsilon=epsilon, catalog=catalog)
         finally:
             shutil.rmtree(d, ignore_errors=True)
         if file_hash is not None and art["training_data_hash"] != file_hash:

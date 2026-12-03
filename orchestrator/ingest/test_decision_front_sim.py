@@ -2,7 +2,7 @@
 example scenarios of the pinned tree, then run through decision_run and graded by decision_grades.
 
 BLIS_BIN names the blis binary. BLIS_SUBSTRATE names the substrate directory of the pinned tree (default: substrate/ beside the
-binary): its catalog/ holds the chip files `--context` is derived from, and the example scenarios are in examplescenarios/ beside it
+binary): its catalog/ is the one `blis front --catalog` derives the case figures from, and the example scenarios are in examplescenarios/ beside it
 (or BLIS_EXAMPLES). Without BLIS_BIN every test here fails: a skipped test is not a passing one (X16).
 
 Run: BLIS_BIN=/path/to/blis python3 -m pytest orchestrator/ingest/test_decision_front_sim.py
@@ -157,16 +157,13 @@ def _front(blis: Path, files, *extra) -> dict:
 
 def test_the_dashboards_front_of_a_case_is_the_fronts_blis_front_answers_for_the_same_results(case, tmp_path):
     """The stage block of a case holds exactly the points `blis front` reports on each front, and the report is schema version 2
-    with a front score for each point; `--context` carries only the workload lengths for a model and a chip the artifact holds."""
+    with a front score for each point; the figures it was given are the ones `blis front` derives from the catalog and the Result."""
     root, doc = case
     blis = _blis()
     out = drun.run(doc, root / "work", str(blis), scratch=root / "scratch", catalog=_substrate(blis) / "catalog")
     (key, g), = out["groups"].items()
     files, _ = drun.write_results({"key": key, "points": g["points"]}, root / "work", tmp_path / "res")
-    lengths = key.split("|")[3].split("x")
-    ctx = tmp_path / "ctx.json"
-    ctx.write_text(json.dumps({"*": {"lisl": math.log(int(lengths[0])), "losl": math.log(int(lengths[1]))}}))
-    report = _front(blis, files, "--context", ctx)
+    report = _front(blis, files, "--catalog", _substrate(blis) / "catalog")
     assert report["schema_version"] == 2
     for front in ("XI", "XT", "IT", "XIT"):
         flagged = sorted(pt["name"] for pt in report["points"] if pt["fronts"][front]["on_front"])
@@ -186,10 +183,7 @@ def test_interactivity_is_one_thousand_over_the_p90_time_per_output_token_in_the
         assert p["predicted"]["i"] == pytest.approx(1000.0 / m["tpot_p90_ms"]["value"], rel=1e-9)
     files, _ = drun.write_results({"key": key, "points": g["points"][:3]}, root / "work", tmp_path / "res")
     docs = [json.loads(Path(f).read_text()) for f in files]
-    lengths = key.split("|")[3].split("x")
-    ctx = tmp_path / "ctx.json"
-    ctx.write_text(json.dumps({"*": {"lisl": math.log(int(lengths[0])), "losl": math.log(int(lengths[1]))}}))
-    report = _front(blis, files, "--context", ctx)
+    report = _front(blis, files, "--catalog", _substrate(blis) / "catalog")
     for d, pt in zip(docs, report["points"]):
         assert pt["basis"] == "simulated"
         assert pt["log_interactivity"] == pytest.approx(math.log(1000.0 / d["metrics"]["tpot_p90_ms"]["value"]), rel=1e-6)
@@ -197,25 +191,6 @@ def test_interactivity_is_one_thousand_over_the_p90_time_per_output_token_in_the
     for f, d in zip(files, docs):
         d["metrics"]["itl_p90_ms"]["value"] = 0
         Path(f).write_text(json.dumps(d))
-    again = _front(blis, files, "--context", ctx)
+    again = _front(blis, files, "--catalog", _substrate(blis) / "catalog")
     assert [pt["log_interactivity"] for pt in again["points"]] == [pt["log_interactivity"] for pt in report["points"]]
     assert all(pt["basis"] == "simulated" for pt in again["points"])
-
-
-def test_the_graph_count_is_the_training_tables_for_every_model_of_the_shipped_artifact():
-    """The count reproduces the shipped artifact's case_context for every catalog name it lists, a property of the count and not
-    of a toy graph."""
-    substrate = _substrate(_blis())
-    cc = json.loads((substrate / "decision/artifact/artifact.json").read_text())["case_context"]
-    checked = 0
-    for key, entry in cc["models"].items():
-        if entry["m_tot"] is None:
-            continue
-        for name in entry.get("names", []):
-            fig = drun.model_figures(substrate / "catalog", name)
-            if fig is None or name.endswith(("eagle3", "eagle3-gqa", "dspark")):      # a drafter's graph is not the model's
-                continue
-            assert fig["m_tot"] == pytest.approx(entry["m_tot"], abs=2e-4), name
-            assert fig["m_act"] == pytest.approx(entry["m_act"], abs=2e-3), name
-            checked += 1
-    assert checked >= 15

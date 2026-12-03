@@ -19,10 +19,6 @@ ART = {"dir": "the shipped artifact", "training_data_hash": "sha256:aa", "role_c
        "writer_commit": "c0ffee", "features": 29}
 
 
-CC = {"models": {"gptoss120b": {"m_tot": 4.76, "m_act": 1.64, "names": ["gpt-oss-120b"]}, "glm5.3": {"m_tot": None, "m_act": None, "names": ["glm-5.3"]}},
-      "chips": {"h100": {"c_hbm": 80.0, "c_bw": 3.35, "c_fp8": 1.98}}}
-
-
 class FakeBlis:
     """A stand-in for `blis front`: records each call, reads the Result files it is given, and reports every point simulated, the
     first two of the command line on every front (or whatever `place` says)."""
@@ -34,9 +30,7 @@ class FakeBlis:
         files = [a for a in argv[2:] if a.endswith(".json") and Path(a).parent.name == "results"]
         names = [json.loads(Path(f).read_text())["name"] for f in files]
         self.docs = [json.loads(Path(f).read_text()) for f in files]
-        ctx = argv[argv.index("--context") + 1] if "--context" in argv else None
-        self.calls.append({"argv": argv, "cwd": cwd, "names": names, "files": files,
-                           "context": json.loads(Path(ctx).read_text()) if ctx else None})
+        self.calls.append({"argv": argv, "cwd": cwd, "names": names, "files": files})
         if self.fail:
             raise drun.DecisionRunError(self.fail)
         on = self.place(names) if self.place else names[:2]
@@ -171,75 +165,35 @@ def test_a_result_kept_by_a_pool_worker_is_found(tmp_path):
     assert len(blis.calls[0]["names"]) == 9
 
 
-def tree(tmp_path, cc=CC, models=()):
-    """A tree for the binary to sit in: the shipped artifact's case_context, and the graphs of `models` (name -> graph)."""
+def tree(tmp_path, art_hash=ART["training_data_hash"]):
+    """A tree for the binary to sit in: the shipped artifact's training-data hash, which every report must name."""
     sub = tmp_path / "bin" / "substrate"
     (sub / "decision" / "artifact").mkdir(parents=True, exist_ok=True)
-    (sub / "decision" / "artifact" / "artifact.json").write_text(json.dumps({"case_context": cc, "training_data_hash": ART["training_data_hash"]}))
-    for name, graph in models:
-        d = sub / "catalog" / "models" / name
-        d.mkdir(parents=True, exist_ok=True)
-        (d / "graph.yaml").write_text(graph)
+    (sub / "decision" / "artifact" / "artifact.json").write_text(json.dumps({"training_data_hash": art_hash}))
     return tmp_path / "bin" / "blis", sub / "catalog"
 
 
-# A dense toy model: two layers of one attention GEMM (8 x 4) and an MLP (grouped over 2 experts, top 1: 3 x 6 x 4 x 2), a
-# head (16 x 4) and a 10-word embedding of 4: total = 2 * (32 + 144) + 64 + 40 = 456, active = 2 * (32 + 72) + 64 = 272.
-TOY = """kind: ModelGraph
-global: {hidden_size: 4, vocab_size: 10, tie_word_embeddings: false}
-layer_kinds:
-- id: moe
-  nodes:
-  - {op: GEMM, role: qkv_proj, n: 8, k: 4}
-  - {op: Attention, kind: gqa}
-  - {op: GroupedGEMM, role: experts, n: 6, k: 4, experts: 2, top_k: 1}
-stack: {pattern: [moe], repeat: 2}
-head:
-- {op: Elementwise, role: final_norm}
-- {op: GEMM, role: lm_head, n: 16, k: 4}
-"""
-
-
-def test_a_model_the_artifact_holds_and_a_chip_it_holds_need_no_figures_beyond_the_workload_lengths(tmp_path):
+def test_no_case_figure_is_given_to_blis_front_and_the_catalog_the_scorer_read_is(tmp_path):
+    """`blis front` derives the seven figures from the catalog and the Result (inference-sim#2776): the dashboard passes neither --context nor a
+    length, and names the catalog the scorer read so the model's and chip's figures come from it."""
     blis_path, cat = tree(tmp_path)
     doc, work = setup(tmp_path)
     blis = FakeBlis()
     drun.run(doc, work, str(blis_path), scratch=tmp_path / "s", runner=blis, catalog=cat)
-    ctx = blis.calls[0]["context"]
-    assert set(ctx) == {"*"} and set(ctx["*"]) == {"lisl", "losl"}               # nothing of the chip or the model is passed
-    assert ctx["*"]["lisl"] == pytest.approx(math.log(8192)) and ctx["*"]["losl"] == pytest.approx(math.log(1024))
-
-
-def test_a_model_the_artifact_lacks_is_given_its_parameter_counts_from_the_catalog_graph_and_only_for_its_own_points(tmp_path):
-    blis_path, cat = tree(tmp_path, models=[("toy", TOY)])
-    doc, work = setup(tmp_path)
-    keep_results(work, doc, model="toy")
+    argv = blis.calls[0]["argv"]
+    assert "--context" not in argv
+    assert argv[argv.index("--catalog") + 1] == str(cat)
     blis = FakeBlis()
-    drun.run(doc, work, str(blis_path), scratch=tmp_path / "s", runner=blis, catalog=cat)
-    ctx = blis.calls[0]["context"]
-    unit = blis.calls[0]["names"][0]
-    assert ctx[unit] == {"m_tot": pytest.approx(math.log(456 / 1e9)), "m_act": pytest.approx(math.log(272 / 1e9))}
-    assert set(ctx) == {"*", *blis.calls[0]["names"]} and "c_hbm" not in json.dumps(ctx)
+    drun.run(doc, work, str(blis_path), scratch=tmp_path / "s2", runner=blis)
+    assert "--catalog" not in blis.calls[0]["argv"]
 
 
-def test_a_model_with_a_null_size_in_the_artifact_is_not_given_one(tmp_path):
+def test_a_case_blis_front_cannot_fill_the_figures_of_is_an_error_not_a_grade_of_blis_alone(tmp_path):
     blis_path, cat = tree(tmp_path)
     doc, work = setup(tmp_path)
-    keep_results(work, doc, model="glm-5.3")
-    blis = FakeBlis()
-    drun.run(doc, work, str(blis_path), scratch=tmp_path / "s", runner=blis, catalog=cat)
-    assert set(blis.calls[0]["context"]) == {"*"}               # the trees were fitted with it missing; it stays missing
-
-
-def test_a_case_whose_chip_or_model_cannot_be_given_the_figures_is_not_sent_to_the_stage_and_is_logged(tmp_path):
-    blis_path, cat = tree(tmp_path)
-    doc, work = setup(tmp_path)
-    for model, chip, why in (("gpt-oss-120b", "a100-sxm", "chip 'a100-sxm'"), ("unlisted", "h100", "model 'unlisted'")):
-        keep_results(work, doc, model=model, chip=chip)
-        blis, log = FakeBlis(), []
-        out = drun.run(doc, work, str(blis_path), scratch=tmp_path / "s", runner=blis, catalog=cat, log=log.append)
-        assert blis.calls == [] and why in log[0] and "not sent to the stage" in log[0]
-        assert next(iter(out["groups"].values()))["stage"] is None and out["artifact"] is None
+    with pytest.raises(drun.DecisionRunError, match="the case figures m_tot"):
+        drun.run(doc, work, str(blis_path), scratch=tmp_path / "s", catalog=cat,
+                 runner=FakeBlis(fail="the case figures m_tot, m_act cannot be derived (model 'unlisted' is not in the catalog)"))
 
 
 def test_the_results_are_handed_over_as_the_scorer_kept_them(tmp_path):
@@ -252,9 +206,7 @@ def test_the_results_are_handed_over_as_the_scorer_kept_them(tmp_path):
 
 
 def test_a_tree_whose_artifact_is_not_the_one_the_binary_reports_is_refused(tmp_path):
-    blis_path, cat = tree(tmp_path)
-    (tmp_path / "bin" / "substrate" / "decision" / "artifact" / "artifact.json").write_text(
-        json.dumps({"case_context": CC, "training_data_hash": "sha256:other"}))
+    blis_path, cat = tree(tmp_path, art_hash="sha256:other")
     doc, work = setup(tmp_path)
     with pytest.raises(drun.DecisionRunError, match="not the binary's own"):
         drun.run(doc, work, str(blis_path), scratch=tmp_path / "s", runner=FakeBlis(), catalog=cat)
