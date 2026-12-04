@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://inference-sim.github.io/accuracy-dashboard/schemas/summary.v5.json",
   "title": "summary.json v5",
-  "description": "summary.json v3 (design §11.3 to §11.6) plus `decisions` (design v5.0.0 §15.6): the decision grades, front F1, configuration order and front distance, for the simulator alone and for the simulator with its decision stage, aggregated over decision cases and model-chip groups with 95 percent bootstrap intervals over groups. Anchor units only; nothing of one point or one case is published. The key is absent when the run computed no decision grades. Built by orchestrator/build_summary_v2.py from the contract (orchestrator/ingest/CONTRACT.md); docs/decision-grades.md says how to read the block. Published v2 and v3 snapshots keep schemas/summary.v2.json and summary.v3.json (COV-8). v4 (v3 plus coverage.by_source, the configiq source) is a separate schema that no builder writes; v5 does not contain it.",
+  "description": "summary.json v3 (design §11.3 to §11.6) plus `decisions` (design v5.0.0 §15.6): the decision grades, front F1, configuration order and front distance, for the simulator alone and for the simulator with its decision stage, aggregated over decision cases and model-chip groups with 95 percent bootstrap intervals over groups. Anchor units only. `decisions.cases` publishes each decision case's points (configuration, concurrency, measured and predicted objectives) and fronts for the page, with no unit id; no grade of one case is published. The key is absent when the run computed no decision grades. Built by orchestrator/build_summary_v2.py from the contract (orchestrator/ingest/CONTRACT.md); docs/decision-grades.md says how to read the block. Published v2 and v3 snapshots keep schemas/summary.v2.json and summary.v3.json (COV-8). v4 (v3 plus coverage.by_source, the configiq source) is a separate schema that no builder writes; v5 does not contain it.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -2562,7 +2562,7 @@
       }
     },
     "decisionCase": {
-      "description": "One decision case as the page draws it: its points in a fixed order (a point is named by its position in this list; no unit id is published), the positions on each front (the measured front, and the predicted front of each variant, `stage` only when the stage answered the case), and the grades of each variant on each front. x is throughput per GPU, i interactivity (1000 over the P90 time per output token, per second) and t the P90 time to first token in seconds; predicted is null where BLIS gave no answer. order is null when no pair is ordered by the measurements, distance is null when the predicted front is empty.",
+      "description": "One decision case as the page draws it: its points in a fixed order (a point is named by its position in this list; no unit id is published), the positions on each front (the measured front, and the predicted front of each variant, `stage` only when the stage answered the case). No grade of the case is in it: a decision grade is published only as an aggregate over cases and model-chip groups. x is throughput per GPU, i interactivity (1000 over the P90 time per output token, per second) and t the P90 time to first token in seconds; predicted is null where BLIS gave no answer.",
       "type": "object",
       "additionalProperties": false,
       "required": [
