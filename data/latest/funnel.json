@@ -110,27 +110,32 @@
     {
      "reason": "value_not_recorded",
      "stage": "g5",
-     "units": 1786
+     "units": 1791
     },
     {
      "reason": "field_not_modelled",
      "stage": "g5",
-     "units": 1402
+     "units": 844
+    },
+    {
+     "reason": "not_in_catalog",
+     "stage": "g5",
+     "units": 366
     },
     {
      "reason": "router_unsupported",
      "stage": "g5",
-     "units": 276
+     "units": 271
+    },
+    {
+     "reason": "field_not_in_release",
+     "stage": "g5",
+     "units": 184
     },
     {
      "reason": "value_conflict",
      "stage": "g5",
      "units": 69
-    },
-    {
-     "reason": "field_not_in_release",
-     "stage": "g5",
-     "units": 17
     },
     {
      "reason": "engine_unsupported",
@@ -160,12 +165,13 @@
    "g5": {
     "blis_refused": 3,
     "engine_unsupported": 6,
-    "field_not_in_release": 17,
-    "field_not_modelled": 1402,
+    "field_not_in_release": 184,
+    "field_not_modelled": 844,
     "measurement_contaminated": 5,
-    "router_unsupported": 276,
+    "not_in_catalog": 366,
+    "router_unsupported": 271,
     "value_conflict": 69,
-    "value_not_recorded": 1786
+    "value_not_recorded": 1791
    },
    "lanes": {
     "other": {
@@ -207,10 +213,11 @@
      },
      "failed": {},
      "g5": {
-      "field_not_in_release": 17,
-      "field_not_modelled": 1400,
-      "router_unsupported": 154,
-      "value_not_recorded": 1285
+      "field_not_in_release": 184,
+      "field_not_modelled": 842,
+      "not_in_catalog": 366,
+      "router_unsupported": 149,
+      "value_not_recorded": 1290
      },
      "no_outcome": {},
      "provisional": {
@@ -221,13 +228,13 @@
       "G1": 0,
       "G2": 0,
       "G3": 0,
-      "G4": 362
+      "G4": 387
      },
      "stages": {
       "in_scope": 3218,
       "recoverable": 614,
       "rows_held": 0,
-      "scored": 362,
+      "scored": 387,
       "units": 5403
      }
     },
@@ -287,14 +294,14 @@
     "G1": 0,
     "G2": 0,
     "G3": 0,
-    "G4": 5131
+    "G4": 5156
    },
    "source": "inferencex",
    "stages": {
     "in_scope": 8695,
     "recoverable": 1753,
     "rows_held": 85325,
-    "scored": 5131,
+    "scored": 5156,
     "units": 20364
    },
    "unresolved": {
@@ -308,8 +315,8 @@
  "problems": [],
  "scored": {
   "configiq": 0,
-  "inferencex": 5131
+  "inferencex": 5156
  },
- "snapshot_id": "2026-12-03_blis-v0.21.0_ix-api-2026-12-03",
+ "snapshot_id": "2026-12-04_blis-v0.22.0_ix-api-2026-12-04",
  "training": {}
 }

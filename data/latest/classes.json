@@ -40,13 +40,13 @@
     },
     "G4": {
      "tpot": {
-      "mape": 12.127433010569895,
-      "n": 5131,
+      "mape": 12.056047337277334,
+      "n": 5156,
       "signed_median": null
      },
      "ttft": {
-      "mape": 25.622650487597614,
-      "n": 5131,
+      "mape": 25.602852176755682,
+      "n": 5156,
       "signed_median": null
      }
     }
@@ -54,8 +54,8 @@
    "counts": {
     "failed": 0,
     "points": 20364,
-    "refused": 15233,
-    "scored": 5131,
+    "refused": 15208,
+    "scored": 5156,
     "withheld": 0
    },
    "engines": [
@@ -157,13 +157,13 @@
     },
     {
      "engine": "sglang",
-     "graded": 362,
+     "graded": 387,
      "grades": {
       "G1": 0,
       "G2": 0,
       "G3": 0,
-      "G4": 362,
-      "G5": 3876
+      "G4": 387,
+      "G5": 3851
      },
      "note": "Scored in this run. The final census also scored SGLang points in its own run, shown in the SGLang card; the two runs are counted apart and not added together.",
      "points": 4238
@@ -209,8 +209,8 @@
     "G1": 0,
     "G2": 0,
     "G3": 0,
-    "G4": 5131,
-    "G5": 15233
+    "G4": 5156,
+    "G5": 15208
    },
    "id": "inferencex",
    "interim": false,
@@ -220,24 +220,29 @@
    "provenance": {
     "command": "orchestrator/build_summary_v2.py (the nightly)",
     "heads": {
-     "snapshot_id": "2026-12-03_blis-v0.21.0_ix-api-2026-12-03"
+     "snapshot_id": "2026-12-04_blis-v0.22.0_ix-api-2026-12-04"
     },
-    "pulled_at": "2026-12-03T05:02:34Z"
+    "pulled_at": "2026-12-04T06:18:29Z"
    },
    "refusals": [
     {
      "code": "value_not_recorded",
-     "points": 12839,
+     "points": 12844,
      "subject": ""
     },
     {
      "code": "field_not_modelled",
-     "points": 1496,
+     "points": 938,
+     "subject": ""
+    },
+    {
+     "code": "not_in_catalog",
+     "points": 461,
      "subject": ""
     },
     {
      "code": "router_unsupported",
-     "points": 434,
+     "points": 429,
      "subject": ""
     },
     {
@@ -246,18 +251,13 @@
      "subject": ""
     },
     {
-     "code": "not_in_catalog",
-     "points": 95,
+     "code": "field_not_in_release",
+     "points": 184,
      "subject": ""
     },
     {
      "code": "value_conflict",
      "points": 69,
-     "subject": ""
-    },
-    {
-     "code": "field_not_in_release",
-     "points": 17,
      "subject": ""
     },
     {
@@ -1140,14 +1140,14 @@
     },
     "G4": {
      "itl": {
-      "mape": 25.7820876364397,
+      "mape": 22.720871554655677,
       "n": 267,
       "signed_median": -2.323856957862576
      },
      "tpot": {
-      "mape": 26.285337751412822,
+      "mape": 23.314997482602703,
       "n": 267,
-      "signed_median": 1.075196756734844
+      "signed_median": 1.0157612211510332
      }
     }
    },
@@ -1173,14 +1173,14 @@
     {
      "accuracy": {
       "itl": {
-       "mape": 67.90690425299431,
+       "mape": 45.202884979762786,
        "n": 36,
-       "signed_median": 49.1458812304811
+       "signed_median": 18.950582891115225
       },
       "tpot": {
-       "mape": 68.15203449561183,
+       "mape": 46.12201083527012,
        "n": 36,
-       "signed_median": 48.69013775972201
+       "signed_median": 27.650844499914122
       }
      },
      "gap": null,
@@ -1267,13 +1267,13 @@
     "command": "orchestrator/nightly/configiq_night.py: score_configiq.py over every configiq anchor unit, then build_classes.py derive-configiq",
     "dataset": "21cc6eb06b1934485a83b17a93e634ef38b5799e",
     "heads": {
-     "blis": "7eee6fd75b21915a7cdd95634f66c175298409d1",
-     "catalog": "7eee6fd75b21915a7cdd95634f66c175298409d1",
+     "blis": "3e95d7f80876d332f933ba42283cbcecd4d77fd3",
+     "catalog": "3e95d7f80876d332f933ba42283cbcecd4d77fd3",
      "dataset": "21cc6eb06b1934485a83b17a93e634ef38b5799e",
-     "harness": "9ec8e4508801a41510a7785ed7fd406092268fc5",
-     "registry": "7eee6fd75b21915a7cdd95634f66c175298409d1"
+     "harness": "9495802d6b419ee661917127c10d278862b3c0e5",
+     "registry": "3e95d7f80876d332f933ba42283cbcecd4d77fd3"
     },
-    "pulled_at": "2026-12-02",
+    "pulled_at": "2026-12-04",
     "split": "none (anchor-only, D9)"
    },
    "refusals": [],
@@ -1522,6 +1522,6 @@
   }
  ],
  "format": "classes-1",
- "generated_at": "2026-12-03T05:02:34Z",
- "snapshot_id": "2026-12-03_blis-v0.21.0_ix-api-2026-12-03"
+ "generated_at": "2026-12-04T06:18:29Z",
+ "snapshot_id": "2026-12-04_blis-v0.22.0_ix-api-2026-12-04"
 }
