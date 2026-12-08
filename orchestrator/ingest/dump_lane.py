@@ -8,7 +8,8 @@ source=dump, the dump revision and the BLIS release scored, and provenance.json 
   * decide()      a night reuses the last dump result only if the BLIS release, harness commit, catalog and registry versions, the
                   dump revision and the extract all match the result's; any change, or a forced rerun, scores the lane again.
   * gate()        the headline publishes only if both lanes were scored on one BLIS release and one harness commit.
-  * add_lane()    puts the lane's contract into the API lane's before the summary is built.
+  * add_lane()    puts the lane's contract into the API lane's before the summary is built, decision_cases.json included (the lane keeps
+                  its own with the rest of its result, and a night that reuses the result reuses it).
   * night_lane()  what cli.py nightly calls: verify the extract, take its units from the API lane, score or reuse, return the result.
 """
 from __future__ import annotations
@@ -25,21 +26,26 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import contract  # noqa: E402
+import decision_cases as dcs  # noqa: E402
 import dump_extract as dx  # noqa: E402
 
 LANE_JSON = "lane.json"
 SOURCE = "dump"
-KEY_FIELDS = ("blis_release", "harness_commit", "catalog_release", "registry_release", "dump_ref", "extract_sha256")
+KEY_FIELDS = ("blis_release", "harness_commit", "catalog_release", "registry_release", "dump_ref", "extract_sha256", "decisions")
 
 
 class LaneError(RuntimeError):
     pass
 
 
-def lane_key(*, blis_release: str, harness_commit: str, catalog_release: str, registry_release: str, pin: dict) -> dict:
-    """Everything a dump result depends on: the build that scored it, the harness that ran it, the data it read, the dump."""
+def lane_key(*, blis_release: str, harness_commit: str, catalog_release: str, registry_release: str, pin: dict,
+             decisions: int = 0) -> dict:
+    """Everything a dump result depends on: the build that scored it, the harness that ran it, the data it read, the dump, and
+    whether it holds decision_cases.json (`decisions`: the file's schema, 0 for a result scored without it). A result kept
+    from before the decision cases was scored cannot be given them later: the Results they need are not kept."""
     return {"blis_release": blis_release, "harness_commit": harness_commit, "catalog_release": catalog_release,
-            "registry_release": registry_release, "dump_ref": pin["ref"], "extract_sha256": pin["extract_sha256"]}
+            "registry_release": registry_release, "dump_ref": pin["ref"], "extract_sha256": pin["extract_sha256"],
+            "decisions": decisions}
 
 
 @dataclass
@@ -186,6 +192,14 @@ def add_lane(base: Path, lane: Path) -> None:
         _write_lines(base / contract.POINTRECORDS_JSONL,
                      _lines(base / contract.POINTRECORDS_JSONL) + _lines(lane / contract.POINTRECORDS_JSONL),
                      lambda r: str(r.get("point_id")))
+    # The decision cases of the two lanes, as one document: the lane's result keeps its own (decision_cases.py).
+    docs = [dcs.load(d / dcs.FILE) for d in (base, lane) if (d / dcs.FILE).is_file()]
+    if docs:
+        try:
+            both = docs[0] if len(docs) == 1 else dcs.merge(*docs)
+        except dcs.DecisionCasesError as e:
+            raise LaneError(f"the lanes' decision cases do not merge: {e}") from e
+        (base / dcs.FILE).write_text(contract.canonical_dumps(both) + "\n")
     bprov["points"] += lprov["points"]
     bprov["dump"] = lprov["dump"]
     (base / contract.PROVENANCE_JSON).write_text(contract.canonical_dumps(bprov) + "\n")

@@ -80,14 +80,7 @@ Nothing here holds a credential. The one secret is created by hand (step 3).
 
    Once a dry run is good, drop `dry_run` and let the schedule run.
 
-7. **Serve the site from the store** (discussion #207, 4.1 to 4.3; issue #214). This needs the archive seeded: `/store/site/archive/snapshots/` must hold every snapshot in git's `data/snapshots/` byte for byte, or the night's seed refuses. Set:
-
-   | Variable | Value | Unset |
-   |---|---|---|
-   | `NIGHTLY_SITE` | `true` | the night writes only git's `data/`; no staging, promote or `site-view` |
-   | `PAGES_DATA` | `site-view` | `pages.yml` builds from git's `data/` |
-
-   Set `NIGHTLY_SITE` first and dispatch `api-nightly.yml`. The night seeds `staging/<run>-<attempt>` from git's `data/`, the `promote` job makes it the first view (`/store/site/current`) and uploads it as the `site-view` artifact, and `publish` pushes to git as before. Then set `PAGES_DATA` and dispatch `pages.yml`. Git's `data/` is still published every night, so unsetting either variable goes back. If a bad `site-view` reaches `pages.yml`, its guards refuse it and the deploy fails, keeping the live site; unset `PAGES_DATA` and dispatch `pages.yml` to deploy from git's `data/`, or wait for the next valid night.
+7. **The site is served from the store** (discussion #207, 4.1 to 4.3; issue #214). Every snapshot lives only in `/store/site/archive/snapshots/`; git's `data/` holds the index, latest, supplemental and legacy files. Each night seeds `staging/<run>-<attempt>` from `/store/site/current` (taking `README.md`, `supplemental/` and `legacy/` from git, which can change them by hand), the `validate` job runs promote's checks on it, `publish` runs its gates and commits the rest of `data/` to git, and only then does the `promote` job make it the new current view and upload it as the `site-view` artifact, which `pages.yml` builds from. A night `publish` refuses is never promoted. If `promote` fails after the push, the next night's seed refuses (git's index lists a snapshot the current view lacks) and keeps that staging; rerun the failed `promote`, then the night. A night needs `NIGHTLY_STORE` and `NIGHTLY_RUNNER`; without them run-night stops at its staging step. If a bad `site-view` reaches `pages.yml`, its guards refuse it and the deploy fails, keeping the live site until the next valid night.
 
 ## Upgrading
 
@@ -95,10 +88,10 @@ Edit `runner-values.yaml` and run `helm upgrade blis-dashboard-nightly <same cha
 
 ## Rolling back to GitHub-hosted runners
 
-Delete the `NIGHTLY_*` repository variables. The next night runs on `ubuntu-latest` with the `actions/cache` artifact cache, exactly as before this change; nothing in git depends on the store. The PVC can stay (it keeps the data for a later return) or be removed with `helm uninstall blis-dashboard-nightly -n blis-accuracy` and `oc delete pvc -n blis-accuracy ix-store`, which deletes the kept data for good (reclaim policy `Delete`). The controller can be removed with `helm uninstall arc-blis-accuracy -n blis-accuracy` once no runner set is left.
+The snapshots are only in the store (step 7), so a hosted night has nothing to seed from. To go back, first restore `data/snapshots/` into git (from `/store/site/current/snapshots/`, or from git history before issue #214 removed it) and revert that change, then delete the `NIGHTLY_*` repository variables; the next night runs on `ubuntu-latest` with the `actions/cache` artifact cache. Never delete the PVC while git lacks the snapshots. Once they are back, the PVC can stay (it keeps the data for a later return) or be removed with `helm uninstall blis-dashboard-nightly -n blis-accuracy` and `oc delete pvc -n blis-accuracy ix-store`, which deletes the kept data for good (reclaim policy `Delete`). The controller can be removed with `helm uninstall arc-blis-accuracy -n blis-accuracy` once no runner set is left.
 
 ## What the store does not cover yet
 
 The store keeps raw upstream responses, not frozen points: every night still freezes the points it scores again (the log still says `pull: reuse 0 frozen`), but from local bytes, so the cost left is CPU rather than downloads. A frozen entry holds fields derived from that night's vLLM ref and code (the build's commit distance, recipe checkpoints, reasons), so reusing entries across a BLIS release would score against stale fields; discussion #207, revision 5.
 
-The rest of discussion #207 comes later: publishing snapshots from the store instead of git, the `nightly-trigger` CronJob and watchdog, rollback, and backup. Until the backup lands, the store is a cache plus the only copy of data upstream has deleted, so losing the PVC loses that data but nothing the site needs.
+The rest of discussion #207 comes later: the `nightly-trigger` CronJob and watchdog, rollback, and backup. Until the backup lands, the store holds the only live copy of the snapshots (git history keeps those committed before issue #214), so losing the PVC loses every snapshot since then.

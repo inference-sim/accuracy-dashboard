@@ -30,7 +30,8 @@ def summary(sid: str, **over) -> dict:
 def write_view(root: Path, latest: str = API, snaps=(API, DUMP)) -> Path:
     """A minimal data directory as the site reads it."""
     w = lambda p, doc: (root / p).parent.mkdir(parents=True, exist_ok=True) or (root / p).write_text(json.dumps(doc))  # noqa: E731
-    w("index.json", {"schema_version": 1, "latest": latest})
+    w("index.json", {"schema_version": 1, "latest": latest,
+                     "runs": [{"snapshot_id": sid, "path": f"snapshots/{sid}/summary.json"} for sid in snaps]})
     w("latest/summary.json", summary(latest))
     w("latest/backlog.json", {"kind": "Backlog", "snapshot_id": latest, "engines": {}})
     w("supplemental/classes/configiq.json", {"c": 1})
@@ -104,6 +105,44 @@ def test_a_night_publishes_its_new_snapshot_through_promote(site):
     assert site.pending() == "200"  # promoted, not yet uploaded
     site.mark_uploaded("200")
     assert site.pending() is None
+
+
+def test_a_seed_with_git_takes_the_hand_maintained_files_from_git_not_the_store(site, tmp_path):
+    git = tmp_path / "git-data"
+    (git / "supplemental" / "classes").mkdir(parents=True)
+    (git / "supplemental" / "classes" / "configiq.json").write_text('{"c": 2}')  # a by-hand commit (score-configiq.yml)
+    (git / "README.md").write_text("git's readme")
+    stage = site.seed("200", git=git)
+    assert (stage / "supplemental" / "classes" / "configiq.json").read_text() == '{"c": 2}'
+    assert (stage / "README.md").read_text() == "git's readme"
+    assert not (stage / "legacy").exists()  # git dropped it, so the store's copy is not kept either
+    assert (stage / "index.json").read_bytes() == (site.current_view() / "index.json").read_bytes()
+    assert json.loads((site.current_view() / "supplemental" / "classes" / "configiq.json").read_text()) == {"c": 1}
+
+
+def test_a_seed_is_refused_while_git_lists_a_pushed_night_that_was_never_promoted(site, tmp_path):
+    new = "2026-12-02_blis-v0.20.0_ix-api-2026-12-02"
+    stage = night(site, "200", new)  # publish pushed this night's data/, then promote never ran
+    git = tmp_path / "git-data"
+    shutil.copytree(stage, git, ignore=shutil.ignore_patterns("snapshots"))  # .gitignore keeps snapshots out of git
+    before = tree_bytes(stage)
+    with pytest.raises(SystemExit, match=f"git's index lists {new}, which the current view lacks"):
+        site.seed("300", git=git)
+    assert [p.name for p in site.staging.iterdir()] == ["200"] and tree_bytes(stage) == before
+    site.promote("200")  # the rerun the refusal asks for
+    assert site.seed("300", git=git).name == "300"
+
+
+def test_an_index_that_does_not_list_exactly_the_held_snapshots_is_refused(site):
+    stage = night(site, "200")
+    doc = json.loads((stage / "index.json").read_text())
+    doc["runs"] = [r for r in doc["runs"] if r["snapshot_id"] != DUMP] + [{"path": "snapshots/gone/summary.json"}]
+    (stage / "index.json").write_text(json.dumps(doc))
+    assert ss.index_problems(stage) == ["index.json lists snapshots/gone/summary.json, which the view does not hold",
+                                        f"snapshots/{DUMP}/summary.json is not listed in index.json"]
+    with pytest.raises(SystemExit, match="not listed in index.json"):
+        site.promote("200")
+    assert site.current_view().name == "100"
 
 
 def test_a_rerun_of_a_promoted_night_is_refused_before_it_seeds(site):
@@ -203,6 +242,52 @@ def test_a_hold_stops_promote_and_pending(site):
     assert site.current_view().name == "100" and (site.staging / "200").is_dir()
 
 
+def test_under_a_hold_the_held_nights_carry_forward_and_are_promoted_together_once_it_lifts(site, tmp_path):
+    git = tmp_path / "git-data"
+
+    def push(stage):  # what publish commits: the night's data/ without snapshots (.gitignore)
+        shutil.rmtree(git, ignore_errors=True)
+        shutil.copytree(stage, git, ignore=shutil.ignore_patterns("snapshots"))
+
+    def held_night(run_id, sid):  # run-night under the hold: seed --git, then score
+        stage = site.seed(run_id, git=git)
+        atomic_write.write_text(stage / "snapshots" / sid / "summary.json", json.dumps(summary(sid)))
+        update_index.main(["--data-dir", str(stage), "--keep-api", "5"])
+        return stage
+
+    a, b = "2026-12-02_blis-v0.20.0_ix-api-2026-12-02", "2026-12-03_blis-v0.20.1_ix-api-2026-12-03"
+    site.hold.write_text("rollback")
+    push(night(site, "200", a))
+    assert site.promote("200") is None  # under the hold promote does nothing
+    failed = held_night("300", b)  # seeded from staging/200, then publish refused it: nothing pushed
+    assert (failed / "snapshots" / a / "summary.json").is_file()
+    stage = held_night("400", b)  # staging/200 survived the failed night, so this one still has a
+    assert sorted(p.name for p in site.staging.iterdir()) == ["200", "400"]
+    assert os.stat(stage / "snapshots" / a / "summary.json").st_ino == os.stat(site.staging / "200" / "snapshots" / a / "summary.json").st_ino
+    push(stage)
+    held_night("500", "2026-12-04_blis-v0.20.2_ix-api-2026-12-04")  # git matches 400, so 200 goes; a lives on in 400
+    assert sorted(p.name for p in site.staging.iterdir()) == ["400", "500"]
+    assert site.current_view().name == "100" and not (site.archive / a).exists()
+    site.hold.unlink()
+    with pytest.raises(SystemExit, match="rerun promote --run-id 400"):
+        site.seed("600", git=git)
+    site.promote("400")
+    assert (site.archive / a).is_dir() and (site.archive / b).is_dir()
+    assert {r["path"] for r in json.loads((site.current_view() / "index.json").read_text())["runs"]} >= {
+        f"snapshots/{a}/summary.json", f"snapshots/{b}/summary.json"}
+    assert site.seed("600", git=git).name == "600"
+
+
+def test_under_a_hold_a_seed_is_refused_when_no_staging_holds_the_pushed_night(site, tmp_path):
+    git = tmp_path / "git-data"
+    shutil.copytree(night(site, "200", "2026-12-02_blis-v0.20.0_ix-api-2026-12-02"), git,
+                    ignore=shutil.ignore_patterns("snapshots"))
+    shutil.rmtree(site.staging / "200")
+    site.hold.write_text("rollback")
+    with pytest.raises(SystemExit, match="no staging holds the night publish pushed"):
+        site.seed("300", git=git)
+
+
 def test_only_the_newest_seven_views_are_kept_and_history_is_not(site):
     for i in range(2, 11):
         sid = f"2026-12-{i:02d}_blis-v0.20.{i}_ix-api-2026-12-{i:02d}"
@@ -216,7 +301,7 @@ def test_only_the_newest_seven_views_are_kept_and_history_is_not(site):
 
 def test_the_committed_data_passes_the_publish_validations(monkeypatch):
     monkeypatch.undo()  # run the real validate_summary_v2.py
-    assert vv.problems(REPO / "data", REPO / "data") == []
+    assert vv.problems(REPO / "data") == []  # git holds no snapshots (issue #214); promote checks the dump ones
 
 
 def test_each_validation_names_its_problem(tmp_path):
@@ -237,7 +322,7 @@ def test_the_cli_runs_each_subcommand_the_workflow_calls(tmp_path, capsys):
     data = write_view(tmp_path / "data")
     shutil.copytree(data / "snapshots", tmp_path / "store" / ss.ARCHIVE)
     store = ["--store", str(tmp_path / "store")]
-    assert ss.main(["seed", *store, "--run-id", "100", "--from", str(data)]) == 0
+    assert ss.main(["seed", *store, "--run-id", "100", "--from", str(data), "--git", str(data)]) == 0
     assert ss.main(["check", *store, "--run-id", "100"]) == 0
     assert ss.main(["promote", *store, "--run-id", "100"]) == 0
     capsys.readouterr()

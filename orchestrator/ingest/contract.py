@@ -1,7 +1,7 @@
 """The extractor-to-summary contract (Discussion #28; orchestrator/ingest/CONTRACT.md).
 
 Shared by both sides: the extractor (#29) writes a contract directory and the summary builder
-(build_summary_v2.py, which writes summary v3) reads one. This module holds only what both must
+(build_summary_v2.py, which writes summary v5) reads one. This module holds only what both must
 agree on byte-for-byte: the point identity, the canonical JSON encoding, the file names, and a
 validator for a contract directory. It runs nothing in the nightly pipeline.
 """
@@ -19,6 +19,7 @@ from build_summary import EXPECTED_HEADER  # noqa: E402
 
 INGEST_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(INGEST_DIR))
+import decision_cases as dcs  # noqa: E402
 import grade as gr  # noqa: E402
 import interned  # noqa: E402
 
@@ -352,7 +353,22 @@ def validate_dir(directory: str | Path) -> list[str]:
                 problems.append(f"{POINTS_CSV}:{r['_line']}: measured_date disagrees with its identity")
             if str(ident["conc"]) != r["concurrency"]:
                 problems.append(f"{POINTS_CSV}:{r['_line']}: concurrency disagrees with its identity")
+            if "decision" in f:
+                bad = dcs.record_problems(f["decision"])
+                problems += [f"{FACETS_JSON}: {pid[:12]} decision: {b}" for b in bad]
+                rec = f["decision"]
+                if not bad and "excluded" not in rec and (rec["conc"] != ident["conc"] or rec["date"] != ident["measured_date"]):
+                    problems.append(f"{FACETS_JSON}: {pid[:12]} decision disagrees with the point's identity (conc or date)")
         problems += _sweep_problems(facets, point_rows)
+
+    # ---- decision_cases.json (optional: written by the decide step)
+    if (d / dcs.FILE).is_file():
+        try:
+            cases_doc = json.loads((d / dcs.FILE).read_text())
+        except ValueError as e:
+            problems.append(f"{dcs.FILE}: not JSON ({e})")
+        else:
+            problems += [f"{dcs.FILE}: {b}" for b in dcs.document_problems(cases_doc)]
 
     # ---- fidelity.jsonl
     fid_lines = _read_jsonl(d / FIDELITY_JSONL, problems)

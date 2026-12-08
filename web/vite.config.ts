@@ -7,7 +7,7 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   base: './',
   plugins: [react()],
-  // The committed snapshots live in ../data, a sibling of web/, above the Vite root.
+  // The local data/ (a sibling of web/, above the Vite root) holds the index and latest; snapshots are only in the store.
   publicDir: 'public',
   server: { fs: { allow: ['..'] } },
   test: {

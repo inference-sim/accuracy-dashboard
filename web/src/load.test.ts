@@ -25,7 +25,7 @@ describe('validateSummary rejects malformed input loudly', () => {
     expect(() => validateSummary(42)).toThrow(SummaryLoadError)
   })
   it('throws on wrong schema_version', () => {
-    const d = clone(); d.schema_version = 4
+    const d = clone(); d.schema_version = 9
     expect(() => validateSummary(d)).toThrow(/schema_version/)
   })
   it('accepts the v3 fixture, and refuses a v3 body without its headline or a point without its grade', () => {

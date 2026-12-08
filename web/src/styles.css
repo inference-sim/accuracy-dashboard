@@ -398,3 +398,49 @@ table.gradetbl tbody th[scope=row]{font-weight:600;background:var(--panel)}
 table.gradetbl tbody th[scope=row] .facet,table.gradetbl tbody th[scope=row] .stat-hint{font-weight:400;color:var(--muted);margin-left:4px}
 table.gradetbl td.toofew{color:var(--muted);font-size:11.5px}
 table.gradetbl tbody tr:last-child th,table.gradetbl tbody tr:last-child td{border-bottom:none}
+
+/* ---- decision grades: three small tables under the headline, the same table style as the grade split ---- */
+.decisions{margin:0 0 34px}
+.decisions .context{font-size:13px;color:var(--muted);margin:0 0 10px;max-width:880px}
+.decisions .dec-pin code{font-family:var(--font-mono);font-size:12px}
+.decisions .dec-box{max-width:760px;margin-top:14px}
+table.dectbl caption.dec-cap{caption-side:top;text-align:left;font-weight:600;font-size:13px;padding:8px 9px;background:var(--panel);border-bottom:1px solid var(--line)}
+table.dectbl caption .stat-hint{font-weight:400;margin-left:6px}
+table.dectbl td{white-space:normal;line-height:1.4}
+table.dectbl .dec-mean{font-weight:600}
+table.dectbl .dec-counts,table.dectbl .dec-interval{font-size:11.5px}
+table.dectbl .dec-approx{color:var(--muted);font-style:italic}
+table.dectbl td.toofew{font-size:11.5px}
+
+/* ---- decision grades: definitions, the two aggregations and the front figure ---- */
+.decisions .dec-h3{font-size:14px;font-weight:600;margin:22px 0 6px}
+.decisions .dec-defs dl{margin:0;max-width:880px;font-size:13px}
+.decisions .dec-defs dt{font-weight:600;margin-top:8px}
+.decisions .dec-defs dd{margin:2px 0 0;color:var(--muted)}
+.decisions .dec-controls{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:8px 0 12px}
+.decisions .dec-fronts{display:inline-flex;border:1px solid var(--line-strong);border-radius:4px;overflow:hidden}
+.decisions .dec-fbtn{all:unset;cursor:pointer;padding:5px 12px;font-family:var(--font-mono);font-size:12px;background:var(--panel);color:var(--ink);border-right:1px solid var(--line)}
+.decisions .dec-fbtn:last-child{border-right:none}
+.decisions .dec-fbtn.on{background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
+.decisions .dec-fbtn:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.decisions .dec-panels{display:flex;flex-wrap:wrap;gap:14px}
+.decisions .dec-panel{margin:0;flex:1 1 280px;max-width:340px}
+.decisions .dec-panel figcaption{font-size:12.5px;margin-bottom:4px}
+.decisions .dec-svg{width:100%;height:auto;background:var(--panel);border:1px solid var(--line)}
+.decisions .dec-plot{fill:none;stroke:var(--line-strong)}
+.decisions .dec-axis{stroke:var(--line-strong)}
+.decisions .dec-tick,.decisions .dec-axlabel{font-size:9.5px;fill:var(--muted);font-family:var(--font-sans)}
+.decisions .dec-mark{outline:none;transform-box:fill-box;transform-origin:center}
+.decisions .dec-ring{fill:none;stroke:none}
+.decisions .dec-mark:focus .dec-ring{stroke:var(--accent-ink);stroke-width:2}
+.decisions .dec-mark:hover,.decisions .dec-mark:focus{transform:scale(1.5)}
+.decisions .dec-mark:hover .dec-ring{stroke:var(--accent-ink);stroke-width:1}
+.decisions .dec-readout{min-height:3em;font-size:13px;margin:10px 0;padding:8px 10px;background:var(--panel);border:1px solid var(--line);max-width:880px}
+.decisions .dec-points{margin:10px 0}
+.decisions .dec-points summary{cursor:pointer;font-size:13px}
+.decisions .dec-points summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.decisions .dec-both circle:not(.dec-ring){fill:var(--accent);stroke:var(--accent-ink)}
+.decisions .dec-none circle:not(.dec-ring){fill:var(--muted);stroke:none}
+.decisions .dec-extra path{stroke:var(--over-ink);stroke-width:2;fill:none}
+.decisions .dec-missed circle:not(.dec-ring){fill:none;stroke:var(--warn-ink);stroke-width:2}
+table.dectbl .dec-descriptive{font-weight:600;color:var(--warn-ink);background:var(--warn-bg);border:1px solid var(--warn-line);padding:1px 6px;border-radius:3px;margin-left:6px;font-size:12px}

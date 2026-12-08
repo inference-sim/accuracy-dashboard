@@ -9,6 +9,7 @@ The dashboard asks one question of every InferenceX benchmark point it can read:
 | [Agentic anchors in the local loop](agentic-fast-loop.md) | Freezing agentic units and scoring them with the same scorer the nightly uses. |
 | [Closeness grades](closeness-grades.md) | G1 to G5 in prose: each condition, each G5 reason and how it is removed, what an unevaluated condition is, what the Result must carry. |
 | [The grade tables, generated](grades.md) | The same grades and reasons, generated from `grade.py` (do not edit). |
+| [Decision grades](decision-grades.md) | Whether BLIS picks the right configurations: front F1, configuration order and front distance on four fronts, for BLIS alone and with its decision stage; how a case is formed, what is published, how to read it, the limits. |
 | [Coverage accounting](coverage-accounting.md) | Reasons, blocks, alone and demotes; in scope and out of scope; the field-list gate; the label-record rule; estimation rules. |
 | [The evaluation protocol](m2/evaluation-protocol.md) | The development split, selection, the evaluation log, ranking metrics. |
 | [The evaluation log](m2/evaluation-log.md) | Every evaluation of a test set. |
@@ -52,5 +53,6 @@ The dashboard asks one question of every InferenceX benchmark point it can read:
 | [configiq scored by simulation](m3/configiq/README.md) | Why no configiq point reached the simulator, how a dataset row becomes a scenario and a workload, what is refused by name, and the command. |
 | [The classes page](m3/classes/README.md) | The three classes of points the dashboard counts apart (regular InferenceX, InferenceX reconstructed recipe at G4, configiq), where each class's numbers come from, and how a derived file is refreshed. |
 | [The whole-run held-out gate](m3/gate/README.md) | M3.2: the rule that every accuracy change lands through one held-out evaluation, the pre-registration format, the budget ledger, what the gate job may print, and the maintainer steps. |
+| [The local run behind the decision grades](m3/decision-run/README.md) | The runner, the unit lists and the commands that reproduce the decision-grade numbers, and the unit ids of the published night they are compared with. |
 
 Design terms (D7, COV-2, X8, X19 and the like) are the numbered rules of the BLIS design document; the pages say what each one means where it is used.

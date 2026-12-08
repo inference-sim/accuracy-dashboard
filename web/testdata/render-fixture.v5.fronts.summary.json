@@ -1,0 +1,4119 @@
+{
+ "schema_version": 5,
+ "snapshot_id": "2026-10-23_blis-v0.12.0_ix-api-2026-10-23",
+ "generated_at": "2026-10-23T00:00:00Z",
+ "provenance": {
+  "blis": {
+   "catalog": "0.3.0",
+   "commit_sha": "f199223d701d96dddeb1c314509bed003515b599",
+   "extractor_version": "blis-latency-kernel@v0.3.0",
+   "registry": "v0.2.0",
+   "release": "v0.12.0"
+  },
+  "simulator": {
+   "build": "v0.12.0",
+   "engine": {
+    "kind": "vllm",
+    "version": "0.31.0"
+   },
+   "harness_commit": "0123456789abcdef0123456789abcdef01234567"
+  },
+  "harness_commit": "0123456789abcdef0123456789abcdef01234567",
+  "experimental": false,
+  "units": null,
+  "engine": {
+   "kind": "vllm",
+   "version": "0.31.0"
+  },
+  "ground_truth": {
+   "source": "SemiAnalysis InferenceX API",
+   "source_url": "https://inferencex.semianalysis.com/api/v1/",
+   "release_tag": "api-2026-10-23",
+   "measurement_date_through": "2026-10-21",
+   "measurement_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+   "sources": [
+    {
+     "id": "api",
+     "name": "SemiAnalysis InferenceX API",
+     "ref": "api-2026-10-23",
+     "ref_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+     "measurement_date_from": "2026-09-03",
+     "measurement_date_through": "2026-10-21",
+     "pulled_at": "2026-10-23T00:00:00Z"
+    }
+   ]
+  },
+  "evaluator_commit": "local",
+  "scorer": "orchestrator/ingest/score.py",
+  "ingest": "api",
+  "vllm_ref": "v0.31.0",
+  "vllm_max_distance": 2000,
+  "fields_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+  "pulled_at": "2026-10-23T00:00:00Z",
+  "corpora": [
+   {
+    "alias": "semianalysis_cc_traces_weka_062126",
+    "dataset": "semianalysisai/cc-traces-weka-062126",
+    "revision": "23f152f6f0f9399a85901b89a6458def0ef16729",
+    "sha256": "29b6a19e751ff5230771519aab755f80a0f43a4ba9cf96b72d3a6a437ec99276",
+    "workload": "agentx-mvp-uncapped"
+   },
+   {
+    "alias": "semianalysis_cc_traces_weka_062126_256k",
+    "dataset": "semianalysisai/cc-traces-weka-062126-256k",
+    "revision": "8fecd2fc56694469f758f0afbbb6335ad3043740",
+    "sha256": "e39cd2ff3eba21d4a3664be51da743ac3d2149a1933898cafc7bfeac8147eeef",
+    "workload": "agentx-mvp"
+   }
+  ]
+ },
+ "min_points": 10,
+ "headline": {
+  "points": 14,
+  "graded": 9,
+  "not_scored": 5,
+  "headline": {
+   "ttft": {
+    "mape": "too few points",
+    "n": 9
+   },
+   "tpot": {
+    "mape": "too few points",
+    "n": 9
+   }
+  },
+  "grades": {
+   "G1": {
+    "points": 0,
+    "share": "too few points",
+    "ttft": {
+     "mape": "too few points",
+     "n": 0
+    },
+    "tpot": {
+     "mape": "too few points",
+     "n": 0
+    }
+   },
+   "G2": {
+    "points": 6,
+    "share": "too few points",
+    "ttft": {
+     "mape": "too few points",
+     "n": 6
+    },
+    "tpot": {
+     "mape": "too few points",
+     "n": 6
+    }
+   },
+   "G3": {
+    "points": 0,
+    "share": "too few points",
+    "ttft": {
+     "mape": "too few points",
+     "n": 0
+    },
+    "tpot": {
+     "mape": "too few points",
+     "n": 0
+    }
+   },
+   "G4": {
+    "points": 3,
+    "share": "too few points",
+    "ttft": {
+     "mape": "too few points",
+     "n": 3
+    },
+    "tpot": {
+     "mape": "too few points",
+     "n": 3
+    }
+   }
+  }
+ },
+ "coverage": {
+  "points": 14,
+  "graded": 9,
+  "not_scored": 5,
+  "failed": 0,
+  "share_graded": 0.6428571428571429,
+  "left_out_records": 3,
+  "repeat_runs_folded": 0,
+  "by_engine": {
+   "vllm": {
+    "points": 14,
+    "graded": 9,
+    "grades": {
+     "G1": 0,
+     "G2": 6,
+     "G3": 0,
+     "G4": 3,
+     "G5": 5
+    }
+   }
+  },
+  "by_engine_release": {
+   "vllm 0.25.0": {
+    "points": 1,
+    "graded": 1,
+    "grades": {
+     "G1": 0,
+     "G2": 0,
+     "G3": 0,
+     "G4": 1,
+     "G5": 0
+    }
+   },
+   "vllm 0.31.0": {
+    "points": 7,
+    "graded": 6,
+    "grades": {
+     "G1": 0,
+     "G2": 6,
+     "G3": 0,
+     "G4": 0,
+     "G5": 1
+    }
+   },
+   "vllm nightly or custom": {
+    "points": 6,
+    "graded": 2,
+    "grades": {
+     "G1": 0,
+     "G2": 0,
+     "G3": 0,
+     "G4": 2,
+     "G5": 4
+    }
+   }
+  },
+  "by_chip": {
+   "b200": {
+    "points": 6,
+    "graded": 4,
+    "grades": {
+     "G1": 0,
+     "G2": 3,
+     "G3": 0,
+     "G4": 1,
+     "G5": 2
+    }
+   },
+   "b300": {
+    "points": 1,
+    "graded": 0,
+    "grades": {
+     "G1": 0,
+     "G2": 0,
+     "G3": 0,
+     "G4": 0,
+     "G5": 1
+    }
+   },
+   "h100": {
+    "points": 1,
+    "graded": 0,
+    "grades": {
+     "G1": 0,
+     "G2": 0,
+     "G3": 0,
+     "G4": 0,
+     "G5": 1
+    }
+   },
+   "h200": {
+    "points": 6,
+    "graded": 5,
+    "grades": {
+     "G1": 0,
+     "G2": 3,
+     "G3": 0,
+     "G4": 2,
+     "G5": 1
+    }
+   }
+  },
+  "by_grade": {
+   "G1": 0,
+   "G2": 6,
+   "G3": 0,
+   "G4": 3,
+   "G5": 5
+  },
+  "g5_reasons": {
+   "field_not_modelled": 2,
+   "not_in_catalog": 2,
+   "router_unsupported": 1
+  }
+ },
+ "backlog": {
+  "top": [
+   {
+    "reason": "unevaluated: coefficient_range",
+    "points": 9
+   },
+   {
+    "reason": "unevaluated: kernel_hash",
+    "points": 9
+   },
+   {
+    "reason": "unevaluated: resolved_differs",
+    "points": 9
+   },
+   {
+    "reason": "unevaluated: value_class",
+    "points": 9
+   },
+   {
+    "reason": "client_difference: send_gap",
+    "points": 3
+   },
+   {
+    "reason": "G5 not_in_catalog: eagle3",
+    "points": 2
+   },
+   {
+    "reason": "nightly_or_custom: engine build",
+    "points": 2
+   },
+   {
+    "reason": "G5 field_not_modelled: kv_transfer_config.kv_connector",
+    "points": 1
+   },
+   {
+    "reason": "G5 field_not_modelled: prefill_schedule_interval",
+    "points": 1
+   },
+   {
+    "reason": "G5 not_in_catalog",
+    "points": 1
+   }
+  ]
+ },
+ "new_refusal_codes": [],
+ "known_artefacts": [],
+ "metrics": [
+  "ttft",
+  "tpot"
+ ],
+ "metricscore_comparison": null,
+ "totals": {
+  "measured_or_resolved": {
+   "mape": {
+    "ttft": "too few points",
+    "tpot": "too few points",
+    "n": 0
+   },
+   "shape": {
+    "ttft": "too few points",
+    "tpot": "too few points",
+    "n": 0
+   },
+   "noise_floor_pct": 1.6
+  },
+  "all": {
+   "mape": {
+    "ttft": "too few points",
+    "tpot": "too few points",
+    "n": 9
+   },
+   "shape": {
+    "ttft": "too few points",
+    "tpot": "too few points",
+    "n": 4
+   },
+   "noise_floor_pct": 1.6
+  }
+ },
+ "matrix": [
+  {
+   "level": "model",
+   "model": "deepseek-v4-pro",
+   "source": "inferencex",
+   "vllm_version": "0.31.0",
+   "coverage": {
+    "scored": 3,
+    "total": 3
+   },
+   "metrics": {
+    "measured_or_resolved": {
+     "mape": {
+      "ttft": "too few points",
+      "tpot": "too few points",
+      "n": 0
+     },
+     "shape": {
+      "ttft": "too few points",
+      "tpot": "too few points",
+      "n": 0
+     },
+     "noise_floor_pct": 1.6
+    },
+    "all": {
+     "mape": {
+      "ttft": "too few points",
+      "tpot": "too few points",
+      "n": 3
+     },
+     "shape": {
+      "ttft": "too few points",
+      "tpot": "too few points",
+      "n": 2
+     },
+     "noise_floor_pct": 1.6
+    }
+   },
+   "rows": [
+    {
+     "level": "workload",
+     "label": "8192:1024",
+     "isl": 8192,
+     "osl": 1024,
+     "coverage": {
+      "scored": 3,
+      "total": 3
+     },
+     "metrics": {
+      "measured_or_resolved": {
+       "mape": {
+        "ttft": "too few points",
+        "tpot": "too few points",
+        "n": 0
+       },
+       "shape": {
+        "ttft": "too few points",
+        "tpot": "too few points",
+        "n": 0
+       },
+       "noise_floor_pct": 1.6
+      },
+      "all": {
+       "mape": {
+        "ttft": "too few points",
+        "tpot": "too few points",
+        "n": 3
+       },
+       "shape": {
+        "ttft": "too few points",
+        "tpot": "too few points",
+        "n": 2
+       },
+       "noise_floor_pct": 1.6
+      }
+     },
+     "rows": [
+      {
+       "level": "gpu",
+       "label": "b200",
+       "precision": "fp4",
+       "coverage": {
+        "scored": 3,
+        "total": 3
+       },
+       "metrics": {
+        "measured_or_resolved": {
+         "mape": {
+          "ttft": "too few points",
+          "tpot": "too few points",
+          "n": 0
+         },
+         "shape": {
+          "ttft": "too few points",
+          "tpot": "too few points",
+          "n": 0
+         },
+         "noise_floor_pct": 1.6
+        },
+        "all": {
+         "mape": {
+          "ttft": "too few points",
+          "tpot": "too few points",
+          "n": 3
+         },
+         "shape": {
+          "ttft": "too few points",
+          "tpot": "too few points",
+          "n": 2
+         },
+         "noise_floor_pct": 1.6
+        }
+       },
+       "rows": [
+        {
+         "level": "topology",
+         "framework": "vllm",
+         "engine_version": "0.31.0",
+         "precision": "fp4",
+         "is_multinode": false,
+         "parallelism": {
+          "dp": 1,
+          "ep": 1,
+          "pp": 1,
+          "tp": 8
+         },
+         "serving": "aggregated",
+         "spec_method": "none",
+         "label": "dp1 · ep1 · pp1 · tp8 · fp4",
+         "coverage": {
+          "scored": 3,
+          "total": 3
+         },
+         "metrics": {
+          "measured_or_resolved": {
+           "mape": {
+            "ttft": "too few points",
+            "tpot": "too few points",
+            "n": 0
+           },
+           "shape": {
+            "ttft": "too few points",
+            "tpot": "too few points",
+            "n": 0
+           },
+           "noise_floor_pct": 1.6
+          },
+          "all": {
+           "mape": {
+            "ttft": "too few points",
+            "tpot": "too few points",
+            "n": 3
+           },
+           "shape": {
+            "ttft": "too few points",
+            "tpot": "too few points",
+            "n": 2
+           },
+           "noise_floor_pct": 1.6
+          }
+         },
+         "rows": [
+          {
+           "level": "point",
+           "concurrency": 1,
+           "tier": "all",
+           "measured": {
+            "ttft_ms": 410.0,
+            "tpot_ms": 21.5
+           },
+           "predicted": {
+            "ttft_ms": 380.0,
+            "tpot_ms": 20.1
+           },
+           "error_pct": {
+            "ttft": -7.3171,
+            "tpot": -6.5116
+           },
+           "shape": {
+            "ttft": null,
+            "tpot": null
+           },
+           "point_id": "151265f6a3a9b4d5945acafa7a9b744d4a5bbae6a396d9d59b794d4ebadc431d",
+           "identity": {
+            "benchmark_run": 2301,
+            "benchmark_type": "single_turn",
+            "conc": 1,
+            "configuration_hash": "c76f7af78430ef58c12310e44b3529d8af0dc45061af5125b494d0a7d9d94972",
+            "framework": "vllm",
+            "hardware": "b200",
+            "measured_date": "2026-09-03",
+            "model": "dsv4",
+            "precision": "fp4",
+            "recipe_fingerprint": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+            "source": "inferencex"
+           },
+           "sweep_id": "2301|deepseek-v4-pro-b200-fp4-vllm-tp8.yaml|8k1k",
+           "measured_date": "2026-09-03",
+           "fidelity": {
+            "args": [
+             {
+              "arg": "block_size",
+              "blis": 256,
+              "match": "exact",
+              "measured": 256,
+              "source": "args"
+             },
+             {
+              "arg": "enable_prefix_caching",
+              "blis": false,
+              "match": "exact",
+              "measured": false,
+              "source": "args"
+             },
+             {
+              "arg": "max_model_len",
+              "blis": 9472,
+              "match": "exact",
+              "measured": 9472,
+              "source": "args"
+             },
+             {
+              "arg": "max_num_batched_tokens",
+              "blis": 8192,
+              "match": "exact",
+              "measured": 8192,
+              "source": "args"
+             }
+            ],
+            "blis_kernel_provenance": null,
+            "build": {
+             "commit": "3c0a1b2d4e5f60718293a4b5c6d7e8f901234567",
+             "distance": 0,
+             "image": "vllm/vllm-openai:v0.31.0",
+             "match": "exact",
+             "ref": "v0.31.0",
+             "source": "release_tag"
+            },
+            "grade": "G2",
+            "requests": {
+             "client": "inferencex benchmark_serving.py",
+             "copies": 0,
+             "count": 10,
+             "differences": [
+              {
+               "detail": "the simulator admits the next request at the step that emitted the previous request's last token; the client sends it after the response stream closes, an interval not modelled",
+               "kind": "client_difference",
+               "subject": "send_gap"
+              }
+             ],
+             "start": "cold"
+            },
+            "resolved": [],
+            "run_release": "0.31.0",
+            "simulator": {
+             "build": "v0.12.0",
+             "engine": {
+              "kind": "vllm",
+              "version": "0.31.0"
+             },
+             "harness_commit": "0123456789abcdef0123456789abcdef01234567"
+            },
+            "substitutions": [
+             {
+              "detail": "the simulator admits the next request at the step that emitted the previous request's last token; the client sends it after the response stream closes, an interval not modelled",
+              "kind": "client_difference",
+              "subject": "send_gap"
+             },
+             {
+              "detail": "coefficient_range is unevaluated",
+              "kind": "unevaluated",
+              "subject": "coefficient_range"
+             },
+             {
+              "detail": "kernel_hash is unevaluated",
+              "kind": "unevaluated",
+              "subject": "kernel_hash"
+             },
+             {
+              "detail": "resolved_differs is unevaluated",
+              "kind": "unevaluated",
+              "subject": "resolved_differs"
+             },
+             {
+              "detail": "value_class is unevaluated",
+              "kind": "unevaluated",
+              "subject": "value_class"
+             }
+            ]
+           }
+          },
+          {
+           "level": "point",
+           "concurrency": 4,
+           "tier": "all",
+           "measured": {
+            "ttft_ms": 620.0,
+            "tpot_ms": 23.8
+           },
+           "predicted": {
+            "ttft_ms": 590.0,
+            "tpot_ms": 22.9
+           },
+           "error_pct": {
+            "ttft": -4.8387,
+            "tpot": -3.7815
+           },
+           "shape": {
+            "ttft": 2.674,
+            "tpot": 2.9203
+           },
+           "point_id": "f0f7e62ad6ea9e09f53396e6aa452ca358b726b6e473ce26f67ed39a9a00f5ce",
+           "identity": {
+            "benchmark_run": 2301,
+            "benchmark_type": "single_turn",
+            "conc": 4,
+            "configuration_hash": "c76f7af78430ef58c12310e44b3529d8af0dc45061af5125b494d0a7d9d94972",
+            "framework": "vllm",
+            "hardware": "b200",
+            "measured_date": "2026-09-03",
+            "model": "dsv4",
+            "precision": "fp4",
+            "recipe_fingerprint": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+            "source": "inferencex"
+           },
+           "sweep_id": "2301|deepseek-v4-pro-b200-fp4-vllm-tp8.yaml|8k1k",
+           "measured_date": "2026-09-03",
+           "fidelity": {
+            "args": [
+             {
+              "arg": "block_size",
+              "blis": 256,
+              "match": "exact",
+              "measured": 256,
+              "source": "args"
+             },
+             {
+              "arg": "enable_prefix_caching",
+              "blis": false,
+              "match": "exact",
+              "measured": false,
+              "source": "args"
+             },
+             {
+              "arg": "max_model_len",
+              "blis": 9472,
+              "match": "exact",
+              "measured": 9472,
+              "source": "args"
+             },
+             {
+              "arg": "max_num_batched_tokens",
+              "blis": 8192,
+              "match": "exact",
+              "measured": 8192,
+              "source": "args"
+             }
+            ],
+            "blis_kernel_provenance": null,
+            "build": {
+             "commit": "3c0a1b2d4e5f60718293a4b5c6d7e8f901234567",
+             "distance": 0,
+             "image": "vllm/vllm-openai:v0.31.0",
+             "match": "exact",
+             "ref": "v0.31.0",
+             "source": "release_tag"
+            },
+            "grade": "G2",
+            "requests": {
+             "client": "inferencex benchmark_serving.py",
+             "copies": 0,
+             "count": 10,
+             "differences": [
+              {
+               "detail": "the simulator admits the next request at the step that emitted the previous request's last token; the client sends it after the response stream closes, an interval not modelled",
+               "kind": "client_difference",
+               "subject": "send_gap"
+              }
+             ],
+             "start": "cold"
+            },
+            "resolved": [],
+            "run_release": "0.31.0",
+            "simulator": {
+             "build": "v0.12.0",
+             "engine": {
+              "kind": "vllm",
+              "version": "0.31.0"
+             },
+             "harness_commit": "0123456789abcdef0123456789abcdef01234567"
+            },
+            "substitutions": [
+             {
+              "detail": "the simulator admits the next request at the step that emitted the previous request's last token; the client sends it after the response stream closes, an interval not modelled",
+              "kind": "client_difference",
+              "subject": "send_gap"
+             },
+             {
+              "detail": "coefficient_range is unevaluated",
+              "kind": "unevaluated",
+              "subject": "coefficient_range"
+             },
+             {
+              "detail": "kernel_hash is unevaluated",
+              "kind": "unevaluated",
+              "subject": "kernel_hash"
+             },
+             {
+              "detail": "resolved_differs is unevaluated",
+              "kind": "unevaluated",
+              "subject": "resolved_differs"
+             },
+             {
+              "detail": "value_class is unevaluated",
+              "kind": "unevaluated",
+              "subject": "value_class"
+             }
+            ]
+           }
+          },
+          {
+           "level": "point",
+           "concurrency": 16,
+           "tier": "all",
+           "measured": {
+            "ttft_ms": 1340.0,
+            "tpot_ms": 29.6
+           },
+           "predicted": {
+            "ttft_ms": 1450.0,
+            "tpot_ms": 30.8
+           },
+           "error_pct": {
+            "ttft": 8.209,
+            "tpot": 4.0541
+           },
+           "shape": {
+            "ttft": 16.7518,
+            "tpot": 11.3016
+           },
+           "point_id": "43f2fa667be61739615a78e9229d367275169c2d269bf8424745df40d10ae47c",
+           "identity": {
+            "benchmark_run": 2301,
+            "benchmark_type": "single_turn",
+            "conc": 16,
+            "configuration_hash": "c76f7af78430ef58c12310e44b3529d8af0dc45061af5125b494d0a7d9d94972",
+            "framework": "vllm",
+            "hardware": "b200",
+            "measured_date": "2026-09-03",
+            "model": "dsv4",
+            "precision": "fp4",
+            "recipe_fingerprint": "dfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdf",
+            "source": "inferencex"
+           },
+           "sweep_id": "2301|deepseek-v4-pro-b200-fp4-vllm-tp8.yaml|8k1k",
+           "measured_date": "2026-09-03",
+           "fidelity": {
+            "args": [
+             {
+              "arg": "block_size",
+              "blis": 256,
+              "match": "exact",
+              "measured": 256,
+              "source": "args"
+             },
+             {
+              "arg": "enable_prefix_caching",
+              "blis": false,
+              "match": "exact",
+              "measured": false,
+              "source": "args"
+             },
+             {
+              "arg": "max_model_len",
+              "blis": 9472,
+              "match": "exact",
+              "measured": 9472,
+              "source": "args"
+             },
+             {
+              "arg": "max_num_batched_tokens",
+              "blis": 8192,
+              "match": "exact",
+              "measured": 8192,
+              "source": "args"
+             }
+            ],
+            "blis_kernel_provenance": null,
+            "build": {
+             "commit": "3c0a1b2d4e5f60718293a4b5c6d7e8f901234567",
+             "distance": 0,
+             "image": "vllm/vllm-openai:v0.31.0",
+             "match": "exact",
+             "ref": "v0.31.0",
+             "source": "release_tag"
+            },
+            "grade": "G2",
+            "requests": {
+             "client": "inferencex benchmark_serving.py",
+             "copies": 0,
+             "count": 10,
+             "differences": [
+              {
+               "detail": "the simulator admits the next request at the step that emitted the previous request's last token; the client sends it after the response stream closes, an interval not modelled",
+               "kind": "client_difference",
+               "subject": "send_gap"
+              }
+             ],
+             "start": "cold"
+            },
+            "resolved": [],
+            "run_release": "0.31.0",
+            "simulator": {
+             "build": "v0.12.0",
+             "engine": {
+              "kind": "vllm",
+              "version": "0.31.0"
+             },
+             "harness_commit": "0123456789abcdef0123456789abcdef01234567"
+            },
+            "substitutions": [
+             {
+              "detail": "the simulator admits the next request at the step that emitted the previous request's last token; the client sends it after the response stream closes, an interval not modelled",
+              "kind": "client_difference",
+              "subject": "send_gap"
+             },
+             {
+              "detail": "coefficient_range is unevaluated",
+              "kind": "unevaluated",
+              "subject": "coefficient_range"
+             },
+             {
+              "detail": "kernel_hash is unevaluated",
+              "kind": "unevaluated",
+              "subject": "kernel_hash"
+             },
+             {
+              "detail": "resolved_differs is unevaluated",
+              "kind": "unevaluated",
+              "subject": "resolved_differs"
+             },
+             {
+              "detail": "value_class is unevaluated",
+              "kind": "unevaluated",
+              "subject": "value_class"
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "level": "model",
+   "model": "deepseek-v4.1-flash",
+   "source": "inferencex",
+   "vllm_version": null,
+   "coverage": {
+    "scored": 5,
+    "total": 5
+   },
+   "metrics": {
+    "measured_or_resolved": {
+     "mape": {
+      "ttft": "too few points",
+      "tpot": "too few points",
+      "n": 0
+     },
+     "shape": {
+      "ttft": "too few points",
+      "tpot": "too few points",
+      "n": 0
+     },
+     "noise_floor_pct": 1.6
+    },
+    "all": {
+     "mape": {
+      "ttft": "too few points",
+      "tpot": "too few points",
+      "n": 5
+     },
+     "shape": {
+      "ttft": "too few points",
+      "tpot": "too few points",
+      "n": 2
+     },
+     "noise_floor_pct": 1.6
+    }
+   },
+   "rows": [
+    {
+     "level": "workload",
+     "label": "agentx",
+     "isl": null,
+     "osl": null,
+     "coverage": {
+      "scored": 5,
+      "total": 5
+     },
+     "metrics": {
+      "measured_or_resolved": {
+       "mape": {
+        "ttft": "too few points",
+        "tpot": "too few points",
+        "n": 0
+       },
+       "shape": {
+        "ttft": "too few points",
+        "tpot": "too few points",
+        "n": 0
+       },
+       "noise_floor_pct": 1.6
+      },
+      "all": {
+       "mape": {
+        "ttft": "too few points",
+        "tpot": "too few points",
+        "n": 5
+       },
+       "shape": {
+        "ttft": "too few points",
+        "tpot": "too few points",
+        "n": 2
+       },
+       "noise_floor_pct": 1.6
+      }
+     },
+     "rows": [
+      {
+       "level": "gpu",
+       "label": "b200",
+       "precision": "fp4",
+       "coverage": {
+        "scored": 1,
+        "total": 1
+       },
+       "metrics": {
+        "measured_or_resolved": {
+         "mape": {
+          "ttft": "too few points",
+          "tpot": "too few points",
+          "n": 0
+         },
+         "shape": {
+          "ttft": "too few points",
+          "tpot": "too few points",
+          "n": 0
+         },
+         "noise_floor_pct": 1.6
+        },
+        "all": {
+         "mape": {
+          "ttft": "too few points",
+          "tpot": "too few points",
+          "n": 1
+         },
+         "shape": {
+          "ttft": "too few points",
+          "tpot": "too few points",
+          "n": 0
+         },
+         "noise_floor_pct": 1.6
+        }
+       },
+       "rows": [
+        {
+         "level": "topology",
+         "framework": "vllm",
+         "engine_version": "0.30.1rc1.dev493+gac9126e58",
+         "precision": "fp4",
+         "is_multinode": false,
+         "parallelism": {
+          "dp": 2,
+          "ep": 2,
+          "pp": 1,
+          "tp": 1
+         },
+         "serving": "aggregated",
+         "spec_method": "mtp",
+         "label": "dp2 · ep2 · pp1 · tp1 · fp4 · mtp",
+         "coverage": {
+          "scored": 1,
+          "total": 1
+         },
+         "metrics": {
+          "measured_or_resolved": {
+           "mape": {
+            "ttft": "too few points",
+            "tpot": "too few points",
+            "n": 0
+           },
+           "shape": {
+            "ttft": "too few points",
+            "tpot": "too few points",
+            "n": 0
+           },
+           "noise_floor_pct": 1.6
+          },
+          "all": {
+           "mape": {
+            "ttft": "too few points",
+            "tpot": "too few points",
+            "n": 1
+           },
+           "shape": {
+            "ttft": "too few points",
+            "tpot": "too few points",
+            "n": 0
+           },
+           "noise_floor_pct": 1.6
+          }
+         },
+         "rows": [
+          {
+           "level": "point",
+           "concurrency": 8,
+           "tier": "all",
+           "measured": {
+            "ttft_ms": 1180.0,
+            "tpot_ms": 5.1
+           },
+           "predicted": {
+            "ttft_ms": 1043.9,
+            "tpot_ms": 4.447
+           },
+           "error_pct": {
+            "ttft": -11.5339,
+            "tpot": -12.8039
+           },
+           "shape": null,
+           "shape_reason": "< 3 concurrencies",
+           "point_id": "a18bae6a72af5bd78b30d45e0ebff7119ba4f87dded309b7aa9d26e8aecc7492",
+           "identity": {
+            "benchmark_run": 2560,
+            "benchmark_type": "agentic_traces",
+            "conc": 8,
+            "configuration_hash": "c76f7af78430ef58c12310e44b3529d8af0dc45061af5125b494d0a7d9d94972",
+            "framework": "vllm",
+            "hardware": "b200",
+            "measured_date": "2026-10-03",
+            "model": "dsv41flash",
+            "precision": "fp4",
+            "recipe_fingerprint": "c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8",
+            "source": "inferencex"
+           },
+           "sweep_id": "2560|deepseek-v4.1-flash-b200-fp4-vllm-tp1-ep2-dp2-dspark5-agentx.yaml|agentx",
+           "measured_date": "2026-10-03",
+           "fidelity": {
+            "args": [
+             {
+              "arg": "attention_config.indexer_kv_dtype",
+              "blis": null,
+              "match": "approximated",
+              "measured": "mxfp4",
+              "note": "left unset; the engine resolves the upstream default",
+              "source": "args"
+             },
+             {
+              "arg": "attention_config.indexer_sparse_logits",
+              "blis": null,
+              "match": "approximated",
+              "measured": true,
+              "note": "left unset; the engine resolves the upstream default",
+              "source": "args"
+             },
+             {
+              "arg": "block_size",
+              "blis": 128,
+              "match": "exact",
+              "measured": 128,
+              "source": "engine_line"
+             },
+             {
+              "arg": "data_parallel_size",
+              "blis": 2,
+              "match": "exact",
+              "measured": 2,
+              "source": "args"
+             },
+             {
+              "arg": "enable_expert_parallel",
+              "blis": true,
+              "match": "exact",
+              "measured": true,
+              "source": "args"
+             },
+             {
+              "arg": "gpu_memory_utilization",
+              "blis": "0.97",
+              "match": "exact",
+              "measured": "0.97",
+              "source": "args"
+             },
+             {
+              "arg": "kernel_config.moe_backend",
+              "blis": "deep_gemm_mega_moe",
+              "blis_field": "engine.moe_backend",
+              "match": "mapped",
+              "measured": "deep_gemm_mega_moe",
+              "source": "args"
+             },
+             {
+              "arg": "max_num_seqs",
+              "blis": 16,
+              "match": "exact",
+              "measured": 16,
+              "source": "args"
+             }
+            ],
+            "blis_kernel_provenance": {
+             "method_counts": {
+              "assumed": 50,
+              "measured": 99
+             }
+            },
+            "build": {
+             "commit": "ac9126e58aa7bbab1856ba6593ba4d5003fea516",
+             "distance": 207,
+             "image": "vllm/vllm-openai:nightly-dev-x86_64-cu130-ac9126e58aa7",
+             "match": "exact",
+             "ref": "v0.31.0",
+             "source": "label_by_tag"
+            },
+            "grade": "G4",
+            "replay": {
+             "client": "aiperf",
+             "client_version": "1.0.11",
+             "concurrency": 8,
+             "corpus": "semianalysis_cc_traces_weka_062126",
+             "corpus_sha256": "29b6a19e751ff5230771519aab755f80a0f43a4ba9cf96b72d3a6a437ec99276",
+             "duration_s": 3600,
+             "replayed_as": "inferencex-agentx-mvp",
+             "scenario": "agentx",
+             "seed": 42,
+             "trajectory_start": {
+              "max_ratio": 0.75,
+              "min_ratio": 0.25
+             }
+            },
+            "resolved": [
+             {
+              "blis": 9787503,
+              "delta": 0,
+              "match": "exact",
+              "measured": 9787503,
+              "occurrences": 2,
+              "quantity": "kv_cache_tokens_per_replica",
+              "ratio": "1.000"
+             }
+            ],
+            "run_release": null,
+            "simulator": {
+             "build": "v0.12.0",
+             "engine": {
+              "kind": "vllm",
+              "version": "0.31.0"
+             },
+             "harness_commit": "0123456789abcdef0123456789abcdef01234567"
+            },
+            "substitutions": [
+             {
+              "detail": "left unset; the engine resolves the upstream default",
+              "kind": "estimated",
+              "subject": "attention_config.indexer_kv_dtype"
+             },
+             {
+              "detail": "left unset; the engine resolves the upstream default",
+              "kind": "estimated",
+              "subject": "attention_config.indexer_sparse_logits"
+             },
+             {
+              "detail": "vllm/vllm-openai:nightly-dev-x86_64-cu130-ac9126e58aa7 (banner 0.30.1rc1.dev493+gac9126e58)",
+              "kind": "nightly_or_custom",
+              "subject": "engine build"
+             },
+             {
+              "detail": "coefficient_range is unevaluated",
+              "kind": "unevaluated",
+              "subject": "coefficient_range"
+             },
+             {
+              "detail": "kernel_hash is unevaluated",
+              "kind": "unevaluated",
+              "subject": "kernel_hash"
+             },
+             {
+              "detail": "resolved_differs is unevaluated",
+              "kind": "unevaluated",
+              "subject": "resolved_differs"
+             },
+             {
+              "detail": "value_class is unevaluated",
+              "kind": "unevaluated",
+              "subject": "value_class"
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "level": "gpu",
+       "label": "h200",
+       "precision": "fp4",
+       "coverage": {
+        "scored": 4,
+        "total": 4
+       },
+       "metrics": {
+        "measured_or_resolved": {
+         "mape": {
+          "ttft": "too few points",
+          "tpot": "too few points",
+          "n": 0
+         },
+         "shape": {
+          "ttft": "too few points",
+          "tpot": "too few points",
+          "n": 0
+         },
+         "noise_floor_pct": 1.6
+        },
+        "all": {
+         "mape": {
+          "ttft": "too few points",
+          "tpot": "too few points",
+          "n": 4
+         },
+         "shape": {
+          "ttft": "too few points",
+          "tpot": "too few points",
+          "n": 2
+         },
+         "noise_floor_pct": 1.6
+        }
+       },
+       "rows": [
+        {
+         "level": "topology",
+         "framework": "vllm",
+         "engine_version": "0.31.0",
+         "precision": "fp4",
+         "is_multinode": false,
+         "parallelism": {
+          "dp": 1,
+          "ep": 1,
+          "pp": 1,
+          "tp": 4
+         },
+         "serving": "aggregated",
+         "spec_method": "mtp",
+         "label": "dp1 · ep1 · pp1 · tp4 · fp4 · mtp",
+         "coverage": {
+          "scored": 3,
+          "total": 3
+         },
+         "metrics": {
+          "measured_or_resolved": {
+           "mape": {
+            "ttft": "too few points",
+            "tpot": "too few points",
+            "n": 0
+           },
+           "shape": {
+            "ttft": "too few points",
+            "tpot": "too few points",
+            "n": 0
+           },
+           "noise_floor_pct": 1.6
+          },
+          "all": {
+           "mape": {
+            "ttft": "too few points",
+            "tpot": "too few points",
+            "n": 3
+           },
+           "shape": {
+            "ttft": "too few points",
+            "tpot": "too few points",
+            "n": 2
+           },
+           "noise_floor_pct": 1.6
+          }
+         },
+         "rows": [
+          {
+           "level": "point",
+           "concurrency": 1,
+           "tier": "all",
+           "measured": {
+            "ttft_ms": 980.0,
+            "tpot_ms": 8.1
+           },
+           "predicted": {
+            "ttft_ms": 1050.0,
+            "tpot_ms": 7.2
+           },
+           "error_pct": {
+            "ttft": 7.1429,
+            "tpot": -11.1111
+           },
+           "shape": {
+            "ttft": null,
+            "tpot": null
+           },
+           "point_id": "1bbb3ff5de3569ebf3687b780ac335e565bfa22acbb09ec37a0a120e3aa76357",
+           "identity": {
+            "benchmark_run": 2410,
+            "benchmark_type": "agentic_traces",
+            "conc": 1,
+            "configuration_hash": "c76f7af78430ef58c12310e44b3529d8af0dc45061af5125b494d0a7d9d94972",
+            "framework": "vllm",
+            "hardware": "h200",
+            "measured_date": "2026-09-21",
+            "model": "dsv41flash",
+            "precision": "fp4",
+            "recipe_fingerprint": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+            "source": "inferencex"
+           },
+           "sweep_id": "2410|deepseek-v4.1-flash-h200-fp4-vllm-tp4-dspark5-agentx.yaml|agentx",
+           "measured_date": "2026-09-21",
+           "fidelity": {
+            "args": [
+             {
+              "arg": "block_size",
+              "blis": 64,
+              "match": "exact",
+              "measured": 64,
+              "source": "engine_line"
+             },
+             {
+              "arg": "gpu_memory_utilization",
+              "blis": "0.92",
+              "match": "exact",
+              "measured": "0.92",
+              "source": "engine_line"
+             },
+             {
+              "arg": "max_num_seqs",
+              "blis": 16,
+              "match": "exact",
+              "measured": 16,
+              "source": "args"
+             }
+            ],
+            "blis_kernel_provenance": null,
+            "build": {
+             "commit": "3c0a1b2d4e5f60718293a4b5c6d7e8f901234567",
+             "distance": 0,
+             "image": "vllm/vllm-openai:v0.31.0",
+             "match": "exact",
+             "ref": "v0.31.0",
+             "source": "release_tag"
+            },
+            "grade": "G2",
+            "replay": {
+             "client": "aiperf",
+             "client_version": "0.12.0",
+             "concurrency": 1,
+             "corpus": "semianalysis_cc_traces_weka_062126",
+             "corpus_sha256": "29b6a19e751ff5230771519aab755f80a0f43a4ba9cf96b72d3a6a437ec99276",
+             "duration_s": 3600,
+             "replayed_as": "inferencex-agentx-mvp",
+             "scenario": "inferencex-agentx-mvp",
+             "seed": 42,
+             "trajectory_start": {
+              "max_ratio": 0.75,
+              "min_ratio": 0.25
+             }
+            },
+            "resolved": [
+             {
+              "blis": 21002240,
+              "delta": 962252,
+              "match": "differs",
+              "measured": 20039988,
+              "quantity": "kv_cache_tokens_per_replica",
+              "ratio": "1.048"
+             }
+            ],
+            "run_release": "0.31.0",
+            "simulator": {
+             "build": "v0.12.0",
+             "engine": {
+              "kind": "vllm",
+              "version": "0.31.0"
+             },
+             "harness_commit": "0123456789abcdef0123456789abcdef01234567"
+            },
+            "substitutions": [
+             {
+              "detail": "coefficient_range is unevaluated",
+              "kind": "unevaluated",
+              "subject": "coefficient_range"
+             },
+             {
+              "detail": "kernel_hash is unevaluated",
+              "kind": "unevaluated",
+              "subject": "kernel_hash"
+             },
+             {
+              "detail": "resolved_differs is unevaluated",
+              "kind": "unevaluated",
+              "subject": "resolved_differs"
+             },
+             {
+              "detail": "value_class is unevaluated",
+              "kind": "unevaluated",
+              "subject": "value_class"
+             }
+            ]
+           }
+          },
+          {
+           "level": "point",
+           "concurrency": 2,
+           "tier": "all",
+           "measured": {
+            "ttft_ms": 1210.0,
+            "tpot_ms": 8.65
+           },
+           "predicted": {
+            "ttft_ms": 1260.0,
+            "tpot_ms": 7.7
+           },
+           "error_pct": {
+            "ttft": 4.1322,
+            "tpot": -10.9827
+           },
+           "shape": {
+            "ttft": -2.8099,
+            "tpot": 0.1445
+           },
+           "point_id": "60ff4d8be33a50d998d6c44fc5843dd291b2353e5987bcc76a9896380bc71c15",
+           "identity": {
+            "benchmark_run": 2410,
+            "benchmark_type": "agentic_traces",
+            "conc": 2,
+            "configuration_hash": "c76f7af78430ef58c12310e44b3529d8af0dc45061af5125b494d0a7d9d94972",
+            "framework": "vllm",
+            "hardware": "h200",
+            "measured_date": "2026-09-21",
+            "model": "dsv41flash",
+            "precision": "fp4",
+            "recipe_fingerprint": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+            "source": "inferencex"
+           },
+           "sweep_id": "2410|deepseek-v4.1-flash-h200-fp4-vllm-tp4-dspark5-agentx.yaml|agentx",
+           "measured_date": "2026-09-21",
+           "fidelity": {
+            "args": [
+             {
+              "arg": "block_size",
+              "blis": 64,
+              "match": "exact",
+              "measured": 64,
+              "source": "engine_line"
+             },
+             {
+              "arg": "gpu_memory_utilization",
+              "blis": "0.92",
+              "match": "exact",
+              "measured": "0.92",
+              "source": "engine_line"
+             },
+             {
+              "arg": "max_num_seqs",
+              "blis": 16,
+              "match": "exact",
+              "measured": 16,
+              "source": "args"
+             }
+            ],
+            "blis_kernel_provenance": null,
+            "build": {
+             "commit": "3c0a1b2d4e5f60718293a4b5c6d7e8f901234567",
+             "distance": 0,
+             "image": "vllm/vllm-openai:v0.31.0",
+             "match": "exact",
+             "ref": "v0.31.0",
+             "source": "release_tag"
+            },
+            "grade": "G2",
+            "replay": {
+             "client": "aiperf",
+             "client_version": "0.12.0",
+             "concurrency": 2,
+             "corpus": "semianalysis_cc_traces_weka_062126",
+             "corpus_sha256": "29b6a19e751ff5230771519aab755f80a0f43a4ba9cf96b72d3a6a437ec99276",
+             "duration_s": 3600,
+             "replayed_as": "inferencex-agentx-mvp",
+             "scenario": "inferencex-agentx-mvp",
+             "seed": 42,
+             "trajectory_start": {
+              "max_ratio": 0.75,
+              "min_ratio": 0.25
+             }
+            },
+            "resolved": [
+             {
+              "blis": 21002240,
+              "delta": 962252,
+              "match": "differs",
+              "measured": 20039988,
+              "quantity": "kv_cache_tokens_per_replica",
+              "ratio": "1.048"
+             }
+            ],
+            "run_release": "0.31.0",
+            "simulator": {
+             "build": "v0.12.0",
+             "engine": {
+              "kind": "vllm",
+              "version": "0.31.0"
+             },
+             "harness_commit": "0123456789abcdef0123456789abcdef01234567"
+            },
+            "substitutions": [
+             {
+              "detail": "coefficient_range is unevaluated",
+              "kind": "unevaluated",
+              "subject": "coefficient_range"
+             },
+             {
+              "detail": "kernel_hash is unevaluated",
+              "kind": "unevaluated",
+              "subject": "kernel_hash"
+             },
+             {
+              "detail": "resolved_differs is unevaluated",
+              "kind": "unevaluated",
+              "subject": "resolved_differs"
+             },
+             {
+              "detail": "value_class is unevaluated",
+              "kind": "unevaluated",
+              "subject": "value_class"
+             }
+            ]
+           }
+          },
+          {
+           "level": "point",
+           "concurrency": 4,
+           "tier": "all",
+           "measured": {
+            "ttft_ms": 1650.0,
+            "tpot_ms": 9.4
+           },
+           "predicted": {
+            "ttft_ms": 1590.0,
+            "tpot_ms": 8.55
+           },
+           "error_pct": {
+            "ttft": -3.6364,
+            "tpot": -9.0426
+           },
+           "shape": {
+            "ttft": -10.0606,
+            "tpot": 2.3271
+           },
+           "point_id": "aea1341d6f453f1a20aa98212edff007ce436fcd770a5da6e6754281fca4115f",
+           "identity": {
+            "benchmark_run": 2410,
+            "benchmark_type": "agentic_traces",
+            "conc": 4,
+            "configuration_hash": "c76f7af78430ef58c12310e44b3529d8af0dc45061af5125b494d0a7d9d94972",
+            "framework": "vllm",
+            "hardware": "h200",
+            "measured_date": "2026-09-21",
+            "model": "dsv41flash",
+            "precision": "fp4",
+            "recipe_fingerprint": "a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4",
+            "source": "inferencex"
+           },
+           "sweep_id": "2410|deepseek-v4.1-flash-h200-fp4-vllm-tp4-dspark5-agentx.yaml|agentx",
+           "measured_date": "2026-09-21",
+           "fidelity": {
+            "args": [
+             {
+              "arg": "block_size",
+              "blis": 64,
+              "match": "exact",
+              "measured": 64,
+              "source": "engine_line"
+             },
+             {
+              "arg": "gpu_memory_utilization",
+              "blis": "0.92",
+              "match": "exact",
+              "measured": "0.92",
+              "source": "engine_line"
+             },
+             {
+              "arg": "max_num_seqs",
+              "blis": 16,
+              "match": "exact",
+              "measured": 16,
+              "source": "args"
+             }
+            ],
+            "blis_kernel_provenance": null,
+            "build": {
+             "commit": "3c0a1b2d4e5f60718293a4b5c6d7e8f901234567",
+             "distance": 0,
+             "image": "vllm/vllm-openai:v0.31.0",
+             "match": "exact",
+             "ref": "v0.31.0",
+             "source": "release_tag"
+            },
+            "grade": "G2",
+            "replay": {
+             "client": "aiperf",
+             "client_version": "0.12.0",
+             "concurrency": 4,
+             "corpus": "semianalysis_cc_traces_weka_062126",
+             "corpus_sha256": "29b6a19e751ff5230771519aab755f80a0f43a4ba9cf96b72d3a6a437ec99276",
+             "duration_s": 3600,
+             "replayed_as": "inferencex-agentx-mvp",
+             "scenario": "inferencex-agentx-mvp",
+             "seed": 42,
+             "trajectory_start": {
+              "max_ratio": 0.75,
+              "min_ratio": 0.25
+             }
+            },
+            "resolved": [
+             {
+              "blis": 21002240,
+              "delta": 962252,
+              "match": "differs",
+              "measured": 20039988,
+              "quantity": "kv_cache_tokens_per_replica",
+              "ratio": "1.048"
+             }
+            ],
+            "run_release": "0.31.0",
+            "simulator": {
+             "build": "v0.12.0",
+             "engine": {
+              "kind": "vllm",
+              "version": "0.31.0"
+             },
+             "harness_commit": "0123456789abcdef0123456789abcdef01234567"
+            },
+            "substitutions": [
+             {
+              "detail": "coefficient_range is unevaluated",
+              "kind": "unevaluated",
+              "subject": "coefficient_range"
+             },
+             {
+              "detail": "kernel_hash is unevaluated",
+              "kind": "unevaluated",
+              "subject": "kernel_hash"
+             },
+             {
+              "detail": "resolved_differs is unevaluated",
+              "kind": "unevaluated",
+              "subject": "resolved_differs"
+             },
+             {
+              "detail": "value_class is unevaluated",
+              "kind": "unevaluated",
+              "subject": "value_class"
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "level": "topology",
+         "framework": "vllm",
+         "engine_version": "0.25.0",
+         "precision": "fp4",
+         "is_multinode": false,
+         "parallelism": {
+          "dp": 1,
+          "ep": 1,
+          "pp": 1,
+          "tp": 8
+         },
+         "serving": "aggregated",
+         "spec_method": "mtp",
+         "label": "dp1 · ep1 · pp1 · tp8 · fp4 · mtp",
+         "coverage": {
+          "scored": 1,
+          "total": 1
+         },
+         "metrics": {
+          "measured_or_resolved": {
+           "mape": {
+            "ttft": "too few points",
+            "tpot": "too few points",
+            "n": 0
+           },
+           "shape": {
+            "ttft": "too few points",
+            "tpot": "too few points",
+            "n": 0
+           },
+           "noise_floor_pct": 1.6
+          },
+          "all": {
+           "mape": {
+            "ttft": "too few points",
+            "tpot": "too few points",
+            "n": 1
+           },
+           "shape": {
+            "ttft": "too few points",
+            "tpot": "too few points",
+            "n": 0
+           },
+           "noise_floor_pct": 1.6
+          }
+         },
+         "rows": [
+          {
+           "level": "point",
+           "concurrency": 1,
+           "tier": "all",
+           "measured": {
+            "ttft_ms": 760.0,
+            "tpot_ms": 6.9
+           },
+           "predicted": {
+            "ttft_ms": 720.0,
+            "tpot_ms": 6.1
+           },
+           "error_pct": {
+            "ttft": -5.2632,
+            "tpot": -11.5942
+           },
+           "shape": null,
+           "shape_reason": "< 3 concurrencies",
+           "point_id": "c82d02072bf078a7e9107ee4bc29c5a270038c72e6e76abcc6b0a91791816acc",
+           "identity": {
+            "benchmark_run": 2410,
+            "benchmark_type": "agentic_traces",
+            "conc": 1,
+            "configuration_hash": "c76f7af78430ef58c12310e44b3529d8af0dc45061af5125b494d0a7d9d94972",
+            "framework": "vllm",
+            "hardware": "h200",
+            "measured_date": "2026-09-21",
+            "model": "dsv41flash",
+            "precision": "fp4",
+            "recipe_fingerprint": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+            "source": "inferencex"
+           },
+           "sweep_id": "2410|deepseek-v4.1-flash-h200-fp4-vllm-tp8-dspark5-agentx.yaml|agentx",
+           "measured_date": "2026-09-21",
+           "fidelity": {
+            "args": [
+             {
+              "arg": "block_size",
+              "blis": 64,
+              "match": "exact",
+              "measured": 64,
+              "source": "engine_line"
+             },
+             {
+              "arg": "gpu_memory_utilization",
+              "blis": "0.92",
+              "match": "exact",
+              "measured": "0.92",
+              "source": "engine_line"
+             }
+            ],
+            "blis_kernel_provenance": null,
+            "build": {
+             "commit": "799c3afa5d5b17b676d04e0b58a5628943bb4003",
+             "distance": -4121,
+             "image": "vllm/vllm-openai:v0.25.0",
+             "match": "estimated",
+             "ref": "v0.31.0",
+             "source": "label_by_tag",
+             "why": "outside_distance"
+            },
+            "grade": "G4",
+            "replay": {
+             "client": "aiperf",
+             "client_version": "0.12.0",
+             "concurrency": 1,
+             "corpus": "semianalysis_cc_traces_weka_062126",
+             "corpus_sha256": "29b6a19e751ff5230771519aab755f80a0f43a4ba9cf96b72d3a6a437ec99276",
+             "duration_s": 3600,
+             "replayed_as": "inferencex-agentx-mvp",
+             "scenario": "inferencex-agentx-mvp",
+             "seed": 42,
+             "trajectory_start": {
+              "max_ratio": 0.75,
+              "min_ratio": 0.25
+             }
+            },
+            "resolved": [
+             {
+              "blis": null,
+              "match": "unreadable",
+              "measured": 31006342,
+              "quantity": "kv_cache_tokens_per_replica"
+             }
+            ],
+            "run_release": "0.25.0",
+            "simulator": {
+             "build": "v0.12.0",
+             "engine": {
+              "kind": "vllm",
+              "version": "0.31.0"
+             },
+             "harness_commit": "0123456789abcdef0123456789abcdef01234567"
+            },
+            "substitutions": [
+             {
+              "detail": "not recorded; left unset, so the engine resolves the upstream default",
+              "kind": "estimated",
+              "subject": "max_num_seqs"
+             },
+             {
+              "detail": "0.25.0, scored on 0.31.0",
+              "kind": "other_release",
+              "subject": "engine release"
+             },
+             {
+              "detail": "ported-function list not published",
+              "kind": "ported_functions_unpublished",
+              "subject": "engine release"
+             },
+             {
+              "detail": "coefficient_range is unevaluated",
+              "kind": "unevaluated",
+              "subject": "coefficient_range"
+             },
+             {
+              "detail": "kernel_hash is unevaluated",
+              "kind": "unevaluated",
+              "subject": "kernel_hash"
+             },
+             {
+              "detail": "resolved_differs is unevaluated",
+              "kind": "unevaluated",
+              "subject": "resolved_differs"
+             },
+             {
+              "detail": "value_class is unevaluated",
+              "kind": "unevaluated",
+              "subject": "value_class"
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "level": "model",
+   "model": "minimax-m3",
+   "source": "inferencex",
+   "vllm_version": "0.30.0rc2.dev44+g8b00f4123",
+   "coverage": {
+    "scored": 1,
+    "total": 1
+   },
+   "metrics": {
+    "measured_or_resolved": {
+     "mape": {
+      "ttft": "too few points",
+      "tpot": "too few points",
+      "n": 0
+     },
+     "shape": {
+      "ttft": "too few points",
+      "tpot": "too few points",
+      "n": 0
+     },
+     "noise_floor_pct": 1.6
+    },
+    "all": {
+     "mape": {
+      "ttft": "too few points",
+      "tpot": "too few points",
+      "n": 1
+     },
+     "shape": {
+      "ttft": "too few points",
+      "tpot": "too few points",
+      "n": 0
+     },
+     "noise_floor_pct": 1.6
+    }
+   },
+   "rows": [
+    {
+     "level": "workload",
+     "label": "agentx",
+     "isl": null,
+     "osl": null,
+     "coverage": {
+      "scored": 1,
+      "total": 1
+     },
+     "metrics": {
+      "measured_or_resolved": {
+       "mape": {
+        "ttft": "too few points",
+        "tpot": "too few points",
+        "n": 0
+       },
+       "shape": {
+        "ttft": "too few points",
+        "tpot": "too few points",
+        "n": 0
+       },
+       "noise_floor_pct": 1.6
+      },
+      "all": {
+       "mape": {
+        "ttft": "too few points",
+        "tpot": "too few points",
+        "n": 1
+       },
+       "shape": {
+        "ttft": "too few points",
+        "tpot": "too few points",
+        "n": 0
+       },
+       "noise_floor_pct": 1.6
+      }
+     },
+     "rows": [
+      {
+       "level": "gpu",
+       "label": "h200",
+       "precision": "fp8",
+       "coverage": {
+        "scored": 1,
+        "total": 1
+       },
+       "metrics": {
+        "measured_or_resolved": {
+         "mape": {
+          "ttft": "too few points",
+          "tpot": "too few points",
+          "n": 0
+         },
+         "shape": {
+          "ttft": "too few points",
+          "tpot": "too few points",
+          "n": 0
+         },
+         "noise_floor_pct": 1.6
+        },
+        "all": {
+         "mape": {
+          "ttft": "too few points",
+          "tpot": "too few points",
+          "n": 1
+         },
+         "shape": {
+          "ttft": "too few points",
+          "tpot": "too few points",
+          "n": 0
+         },
+         "noise_floor_pct": 1.6
+        }
+       },
+       "rows": [
+        {
+         "level": "topology",
+         "framework": "vllm",
+         "engine_version": "0.30.0rc2.dev44+g8b00f4123",
+         "precision": "fp8",
+         "is_multinode": false,
+         "parallelism": {
+          "dp": 1,
+          "ep": 1,
+          "pp": 1,
+          "tp": 8
+         },
+         "serving": "aggregated",
+         "spec_method": "none",
+         "label": "dp1 · ep1 · pp1 · tp8 · fp8",
+         "coverage": {
+          "scored": 1,
+          "total": 1
+         },
+         "metrics": {
+          "measured_or_resolved": {
+           "mape": {
+            "ttft": "too few points",
+            "tpot": "too few points",
+            "n": 0
+           },
+           "shape": {
+            "ttft": "too few points",
+            "tpot": "too few points",
+            "n": 0
+           },
+           "noise_floor_pct": 1.6
+          },
+          "all": {
+           "mape": {
+            "ttft": "too few points",
+            "tpot": "too few points",
+            "n": 1
+           },
+           "shape": {
+            "ttft": "too few points",
+            "tpot": "too few points",
+            "n": 0
+           },
+           "noise_floor_pct": 1.6
+          }
+         },
+         "rows": [
+          {
+           "level": "point",
+           "concurrency": 4,
+           "tier": "all",
+           "measured": {
+            "ttft_ms": 1630.0,
+            "tpot_ms": 11.8
+           },
+           "predicted": {
+            "ttft_ms": 1490.0,
+            "tpot_ms": 10.9
+           },
+           "error_pct": {
+            "ttft": -8.589,
+            "tpot": -7.6271
+           },
+           "shape": null,
+           "shape_reason": "< 3 concurrencies",
+           "point_id": "0ee56f7de59e054844f8f2b013e2cdbf80e97745123e6fd10f1df3492175dc94",
+           "identity": {
+            "benchmark_run": 2610,
+            "benchmark_type": "agentic_traces",
+            "conc": 4,
+            "configuration_hash": "c76f7af78430ef58c12310e44b3529d8af0dc45061af5125b494d0a7d9d94972",
+            "framework": "vllm",
+            "hardware": "h200",
+            "measured_date": "2026-10-11",
+            "model": "minimaxm3",
+            "precision": "fp8",
+            "recipe_fingerprint": "e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4",
+            "source": "inferencex"
+           },
+           "sweep_id": "2610|minimax-m3-h200-fp8-vllm-tp8-agentx.yaml|agentx",
+           "measured_date": "2026-10-11",
+           "fidelity": {
+            "args": [
+             {
+              "arg": "block_size",
+              "blis": 16,
+              "match": "exact",
+              "measured": 16,
+              "source": "engine_line"
+             },
+             {
+              "arg": "gpu_memory_utilization",
+              "blis": "0.9",
+              "match": "exact",
+              "measured": "0.9",
+              "source": "engine_line"
+             },
+             {
+              "arg": "max_num_seqs",
+              "blis": 64,
+              "match": "exact",
+              "measured": 64,
+              "source": "args"
+             }
+            ],
+            "blis_kernel_provenance": null,
+            "build": {
+             "commit": null,
+             "distance": null,
+             "image": "vllm/vllm-openai:vllm-minimax-m3-perf-x86_64-13.0.1-8b00f41",
+             "match": "estimated",
+             "ref": "v0.31.0",
+             "source": null,
+             "why": "custom_build"
+            },
+            "grade": "G4",
+            "replay": {
+             "client": "aiperf",
+             "client_version": "0.12.0",
+             "concurrency": 4,
+             "corpus": "semianalysis_cc_traces_weka_062126",
+             "corpus_sha256": "29b6a19e751ff5230771519aab755f80a0f43a4ba9cf96b72d3a6a437ec99276",
+             "duration_s": 3600,
+             "replayed_as": "inferencex-agentx-mvp",
+             "scenario": "inferencex-agentx-mvp",
+             "seed": 42,
+             "trajectory_start": {
+              "max_ratio": 0.75,
+              "min_ratio": 0.25
+             }
+            },
+            "resolved": [],
+            "run_release": null,
+            "simulator": {
+             "build": "v0.12.0",
+             "engine": {
+              "kind": "vllm",
+              "version": "0.31.0"
+             },
+             "harness_commit": "0123456789abcdef0123456789abcdef01234567"
+            },
+            "substitutions": [
+             {
+              "detail": "vllm/vllm-openai:vllm-minimax-m3-perf-x86_64-13.0.1-8b00f41 (banner 0.30.0rc2.dev44+g8b00f4123)",
+              "kind": "nightly_or_custom",
+              "subject": "engine build"
+             },
+             {
+              "detail": "coefficient_range is unevaluated",
+              "kind": "unevaluated",
+              "subject": "coefficient_range"
+             },
+             {
+              "detail": "kernel_hash is unevaluated",
+              "kind": "unevaluated",
+              "subject": "kernel_hash"
+             },
+             {
+              "detail": "resolved_differs is unevaluated",
+              "kind": "unevaluated",
+              "subject": "resolved_differs"
+             },
+             {
+              "detail": "value_class is unevaluated",
+              "kind": "unevaluated",
+              "subject": "value_class"
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "scope": {
+  "measured_exclusions": [],
+  "vllm_version_filter": "all"
+ },
+ "not_scored": [
+  {
+   "benchmark_type": "agentic_traces",
+   "conc": 1,
+   "framework": "vllm",
+   "g5_reason": {
+    "code": "not_in_catalog"
+   },
+   "g5_reasons": [
+    {
+     "code": "not_in_catalog"
+    }
+   ],
+   "grade": "G5",
+   "hardware": "b200",
+   "identity": {
+    "benchmark_run": null,
+    "benchmark_type": "agentic_traces",
+    "conc": 1,
+    "configuration_hash": "c76f7af78430ef58c12310e44b3529d8af0dc45061af5125b494d0a7d9d94972",
+    "framework": "vllm",
+    "hardware": "b200",
+    "measured_date": "2026-10-21",
+    "model": "dsv4",
+    "precision": "fp4",
+    "recipe_fingerprint": null,
+    "source": "inferencex"
+   },
+   "image": "vllm/vllm-openai:nightly-dev-x86_64-cu13.0.1-20ebb28",
+   "measured": {
+    "tpot_ms": 11.2,
+    "ttft_ms": 880.0
+   },
+   "measured_date": "2026-10-21",
+   "model": "dsv4",
+   "point_id": "3864b0c5e03abbf5949cb0ec48c31209c998db425f1c655c06dd4b5a1e1fc695",
+   "precision": "fp4",
+   "run_release": null,
+   "simulator": {
+    "build": "v0.12.0",
+    "engine": {
+     "kind": "vllm",
+     "version": "0.31.0"
+    },
+    "harness_commit": "0123456789abcdef0123456789abcdef01234567"
+   }
+  },
+  {
+   "benchmark_type": "agentic_traces",
+   "conc": 8,
+   "framework": "vllm",
+   "g5_reason": {
+    "code": "field_not_modelled",
+    "subject": "prefill_schedule_interval"
+   },
+   "g5_reasons": [
+    {
+     "code": "field_not_modelled",
+     "subject": "prefill_schedule_interval"
+    }
+   ],
+   "grade": "G5",
+   "hardware": "b300",
+   "identity": {
+    "benchmark_run": null,
+    "benchmark_type": "agentic_traces",
+    "conc": 8,
+    "configuration_hash": "c76f7af78430ef58c12310e44b3529d8af0dc45061af5125b494d0a7d9d94972",
+    "framework": "vllm",
+    "hardware": "b300",
+    "measured_date": "2026-10-20",
+    "model": "dsv41flash",
+    "precision": "fp4",
+    "recipe_fingerprint": "f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8",
+    "source": "inferencex"
+   },
+   "image": "vllm/vllm-openai:cu134-nightly-x86_64-dev-20261019-mk",
+   "measured": {
+    "tpot_ms": 4.9,
+    "ttft_ms": 1490.0
+   },
+   "measured_date": "2026-10-20",
+   "model": "dsv41flash",
+   "point_id": "5f85d0c1291c407e491ea719a28110098979767db0e8d257b967c5d3355d844c",
+   "precision": "fp4",
+   "run_release": null,
+   "simulator": {
+    "build": "v0.12.0",
+    "engine": {
+     "kind": "vllm",
+     "version": "0.31.0"
+    },
+    "harness_commit": "0123456789abcdef0123456789abcdef01234567"
+   }
+  },
+  {
+   "benchmark_type": "agentic_traces",
+   "conc": 6,
+   "framework": "vllm",
+   "g5_reason": {
+    "code": "field_not_modelled",
+    "subject": "kv_transfer_config.kv_connector"
+   },
+   "g5_reasons": [
+    {
+     "code": "field_not_modelled",
+     "subject": "kv_transfer_config.kv_connector"
+    },
+    {
+     "code": "not_in_catalog",
+     "subject": "eagle3"
+    }
+   ],
+   "grade": "G5",
+   "hardware": "h100",
+   "identity": {
+    "benchmark_run": null,
+    "benchmark_type": "agentic_traces",
+    "conc": 6,
+    "configuration_hash": "c76f7af78430ef58c12310e44b3529d8af0dc45061af5125b494d0a7d9d94972",
+    "framework": "vllm",
+    "hardware": "h100",
+    "measured_date": "2026-09-27",
+    "model": "minimaxm3",
+    "precision": "fp8",
+    "recipe_fingerprint": "e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6",
+    "source": "inferencex"
+   },
+   "image": "vllm/vllm-openai:nightly-ddd6fbca148a867aad1fcab7ec72f582b9977db4",
+   "measured": {
+    "tpot_ms": 12.4,
+    "ttft_ms": 2050.0
+   },
+   "measured_date": "2026-09-27",
+   "model": "minimaxm3",
+   "point_id": "634e63c43addc8ab45920e16c06c0585686fc90f38530c4222da31531acd2bc2",
+   "precision": "fp8",
+   "run_release": null,
+   "simulator": {
+    "build": "v0.12.0",
+    "engine": {
+     "kind": "vllm",
+     "version": "0.31.0"
+    },
+    "harness_commit": "0123456789abcdef0123456789abcdef01234567"
+   }
+  },
+  {
+   "benchmark_type": "single_turn",
+   "conc": 16,
+   "framework": "vllm",
+   "g5_reason": {
+    "code": "router_unsupported",
+    "subject": "vllm-router"
+   },
+   "g5_reasons": [
+    {
+     "code": "router_unsupported",
+     "subject": "vllm-router"
+    }
+   ],
+   "grade": "G5",
+   "hardware": "h200",
+   "identity": {
+    "benchmark_run": null,
+    "benchmark_type": "single_turn",
+    "conc": 16,
+    "configuration_hash": "c76f7af78430ef58c12310e44b3529d8af0dc45061af5125b494d0a7d9d94972",
+    "framework": "vllm",
+    "hardware": "h200",
+    "measured_date": "2026-10-02",
+    "model": "dsv4",
+    "precision": "fp8",
+    "recipe_fingerprint": "a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9",
+    "source": "inferencex"
+   },
+   "image": "vllm/vllm-openai:v0.31.0",
+   "measured": {
+    "tpot_ms": 14.1,
+    "ttft_ms": 520.0
+   },
+   "measured_date": "2026-10-02",
+   "model": "dsv4",
+   "point_id": "66fe6912085b1c5a838dfdd3f8cc9c49132bfadf4a5b3585e84053700d8981ca",
+   "precision": "fp8",
+   "run_release": "0.31.0",
+   "simulator": {
+    "build": "v0.12.0",
+    "engine": {
+     "kind": "vllm",
+     "version": "0.31.0"
+    },
+    "harness_commit": "0123456789abcdef0123456789abcdef01234567"
+   }
+  },
+  {
+   "benchmark_type": "agentic_traces",
+   "conc": 1,
+   "framework": "vllm",
+   "g5_reason": {
+    "code": "not_in_catalog",
+    "subject": "eagle3"
+   },
+   "g5_reasons": [
+    {
+     "code": "not_in_catalog",
+     "subject": "eagle3"
+    }
+   ],
+   "grade": "G5",
+   "hardware": "b200",
+   "identity": {
+    "benchmark_run": null,
+    "benchmark_type": "agentic_traces",
+    "conc": 1,
+    "configuration_hash": "c76f7af78430ef58c12310e44b3529d8af0dc45061af5125b494d0a7d9d94972",
+    "framework": "vllm",
+    "hardware": "b200",
+    "measured_date": "2026-09-30",
+    "model": "minimaxm3",
+    "precision": "fp4",
+    "recipe_fingerprint": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+    "source": "inferencex"
+   },
+   "image": "vllm/vllm-openai:nightly-af7f9488c2210d67e1033ecdc845b087ee7fe92b",
+   "measured": {
+    "tpot_ms": 9.8,
+    "ttft_ms": 2310.0
+   },
+   "measured_date": "2026-09-30",
+   "model": "minimaxm3",
+   "point_id": "a6d2a69f5e2d70c472bfe362577ebdda30796650a6c3a03323702e6ee3c84116",
+   "precision": "fp4",
+   "run_release": null,
+   "simulator": {
+    "build": "v0.12.0",
+    "engine": {
+     "kind": "vllm",
+     "version": "0.31.0"
+    },
+    "harness_commit": "0123456789abcdef0123456789abcdef01234567"
+   }
+  }
+ ],
+ "failed": [],
+ "decisions": {
+  "schema": 1,
+  "epsilon": 0.05,
+  "min_groups": 10,
+  "case_rule": {
+   "min_configs": 3,
+   "min_concurrencies": 3
+  },
+  "counts": {
+   "scored": 1530,
+   "with_record": 1318,
+   "points": 1184,
+   "cases": 61,
+   "groups": 34,
+   "stage_cases": 61,
+   "points_from_api_lane": 0,
+   "excluded": {
+    "agentic": 212,
+    "configuration with too few concurrencies": 37,
+    "case with too few configurations": 97
+   }
+  },
+  "artifact": {
+   "dir": "the shipped artifact",
+   "training_data_hash": "sha256:5d41402abc4b2a76b9719d911017c592a1f3b6e0c8d94e2f7a1b0c3d4e5f6a7b",
+   "role_counts": {
+    "fit": 1547,
+    "select": 518,
+    "validate": 0
+   },
+   "writer_commit": "9f2c1ab07d3e4c5b6a7980d1e2f3a4b5c6d7e8f9",
+   "features": 29
+  },
+  "variants": {
+   "blis": {
+    "XI": {
+     "f1": {
+      "mean": 0.71,
+      "lo": 0.65,
+      "hi": 0.77,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "f1_all": {
+      "mean": 0.52,
+      "lo": 0.49,
+      "hi": 0.55,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "precision": {
+      "mean": 0.7,
+      "lo": 0.64,
+      "hi": 0.76,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "recall": {
+      "mean": 0.76,
+      "lo": 0.7,
+      "hi": 0.82,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "order": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 61,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "distance": {
+      "mean": 0.04,
+      "lo": 0.016,
+      "hi": 0.064,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     }
+    },
+    "XT": {
+     "f1": {
+      "mean": 0.64,
+      "lo": 0.57,
+      "hi": 0.71,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "f1_all": {
+      "mean": 0.49,
+      "lo": 0.46,
+      "hi": 0.52,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "precision": {
+      "mean": 0.6,
+      "lo": 0.53,
+      "hi": 0.67,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "recall": {
+      "mean": 0.7,
+      "lo": 0.63,
+      "hi": 0.77,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "order": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 61,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "distance": {
+      "mean": 0.05,
+      "lo": 0.03,
+      "hi": 0.07,
+      "approximate": false,
+      "n_groups": 31,
+      "n_cases": 57,
+      "undefined": 4
+     }
+    },
+    "IT": {
+     "f1": {
+      "mean": 0.58,
+      "lo": 0.5,
+      "hi": 0.66,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "f1_all": {
+      "mean": 0.4,
+      "lo": 0.37,
+      "hi": 0.43,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "precision": {
+      "mean": 0.55,
+      "lo": 0.47,
+      "hi": 0.63,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "recall": {
+      "mean": 0.66,
+      "lo": 0.58,
+      "hi": 0.74,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "order": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 22,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "distance": {
+      "mean": 0.07,
+      "lo": 0.0355,
+      "hi": 0.1045,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     }
+    },
+    "XIT": {
+     "f1": {
+      "mean": 0.67,
+      "lo": 0.61,
+      "hi": 0.73,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "f1_all": {
+      "mean": 0.44,
+      "lo": 0.41,
+      "hi": 0.47,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "precision": {
+      "mean": 0.64,
+      "lo": 0.58,
+      "hi": 0.7,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "recall": {
+      "mean": 0.72,
+      "lo": 0.66,
+      "hi": 0.78,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "order": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 61,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "distance": {
+      "mean": 0.05,
+      "lo": 0.0225,
+      "hi": 0.0775,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     }
+    },
+    "mean": {
+     "f1": {
+      "mean": 0.65,
+      "lo": 0.5825,
+      "hi": 0.7175,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "f1_all": {
+      "mean": 0.4625,
+      "lo": 0.4325,
+      "hi": 0.4925,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "precision": {
+      "mean": 0.6225,
+      "lo": 0.555,
+      "hi": 0.69,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "recall": {
+      "mean": 0.71,
+      "lo": 0.6425,
+      "hi": 0.7775,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "order": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 22,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "distance": {
+      "mean": 0.0525,
+      "lo": 0.026,
+      "hi": 0.079,
+      "approximate": false,
+      "n_groups": 31,
+      "n_cases": 57,
+      "undefined": 4
+     }
+    }
+   },
+   "stage": {
+    "XI": {
+     "f1": {
+      "mean": 0.84,
+      "lo": 0.79,
+      "hi": 0.89,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "f1_all": {
+      "mean": 0.52,
+      "lo": 0.49,
+      "hi": 0.55,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "precision": {
+      "mean": 0.82,
+      "lo": 0.77,
+      "hi": 0.87,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "recall": {
+      "mean": 0.88,
+      "lo": 0.83,
+      "hi": 0.93,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "order": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 61,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "distance": {
+      "mean": 0.03,
+      "lo": 0.0095,
+      "hi": 0.0505,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     }
+    },
+    "XT": {
+     "f1": {
+      "mean": 0.79,
+      "lo": 0.73,
+      "hi": 0.85,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "f1_all": {
+      "mean": 0.49,
+      "lo": 0.46,
+      "hi": 0.52,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "precision": {
+      "mean": 0.77,
+      "lo": 0.71,
+      "hi": 0.83,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "recall": {
+      "mean": 0.83,
+      "lo": 0.77,
+      "hi": 0.89,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "order": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 61,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "distance": {
+      "mean": 0.04,
+      "lo": 0.016,
+      "hi": 0.064,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     }
+    },
+    "IT": {
+     "f1": {
+      "mean": 0.73,
+      "lo": 0.66,
+      "hi": 0.8,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "f1_all": {
+      "mean": 0.4,
+      "lo": 0.37,
+      "hi": 0.43,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "precision": {
+      "mean": 0.7,
+      "lo": 0.63,
+      "hi": 0.77,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "recall": {
+      "mean": 0.78,
+      "lo": 0.71,
+      "hi": 0.85,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "order": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 61,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "distance": {
+      "mean": 0.05,
+      "lo": 0.0225,
+      "hi": 0.0775,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     }
+    },
+    "XIT": {
+     "f1": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 11,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "f1_all": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 11,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "precision": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 11,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "recall": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 11,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "order": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 11,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "distance": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 11,
+      "undefined": 0,
+      "reason": "too few groups"
+     }
+    },
+    "mean": {
+     "f1": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 11,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "f1_all": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 11,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "precision": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 11,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "recall": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 11,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "order": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 11,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "distance": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 11,
+      "undefined": 0,
+      "reason": "too few groups"
+     }
+    }
+   }
+  },
+  "pooled": {
+   "blis": {
+    "XI": {
+     "f1": {
+      "mean": 0.639,
+      "lo": 0.585,
+      "hi": 0.693,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "f1_all": {
+      "mean": 0.468,
+      "lo": 0.441,
+      "hi": 0.495,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "precision": {
+      "mean": 0.63,
+      "lo": 0.576,
+      "hi": 0.684,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "recall": {
+      "mean": 0.684,
+      "lo": 0.63,
+      "hi": 0.738,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "order": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 61,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "distance": {
+      "mean": 0.036,
+      "lo": 0.0144,
+      "hi": 0.0576,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     }
+    },
+    "XT": {
+     "f1": {
+      "mean": 0.576,
+      "lo": 0.513,
+      "hi": 0.639,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "f1_all": {
+      "mean": 0.441,
+      "lo": 0.414,
+      "hi": 0.468,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "precision": {
+      "mean": 0.54,
+      "lo": 0.477,
+      "hi": 0.603,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "recall": {
+      "mean": 0.63,
+      "lo": 0.567,
+      "hi": 0.693,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "order": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 61,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "distance": {
+      "mean": 0.045,
+      "lo": 0.027,
+      "hi": 0.063,
+      "approximate": false,
+      "n_groups": 31,
+      "n_cases": 57,
+      "undefined": 4
+     }
+    },
+    "IT": {
+     "f1": {
+      "mean": 0.522,
+      "lo": 0.45,
+      "hi": 0.594,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "f1_all": {
+      "mean": 0.36,
+      "lo": 0.333,
+      "hi": 0.387,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "precision": {
+      "mean": 0.495,
+      "lo": 0.423,
+      "hi": 0.567,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "recall": {
+      "mean": 0.594,
+      "lo": 0.522,
+      "hi": 0.666,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "order": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 22,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "distance": {
+      "mean": 0.063,
+      "lo": 0.0319,
+      "hi": 0.094,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     }
+    },
+    "XIT": {
+     "f1": {
+      "mean": 0.603,
+      "lo": 0.549,
+      "hi": 0.657,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "f1_all": {
+      "mean": 0.396,
+      "lo": 0.369,
+      "hi": 0.423,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "precision": {
+      "mean": 0.576,
+      "lo": 0.522,
+      "hi": 0.63,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "recall": {
+      "mean": 0.648,
+      "lo": 0.594,
+      "hi": 0.702,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "order": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 61,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "distance": {
+      "mean": 0.045,
+      "lo": 0.0203,
+      "hi": 0.0698,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     }
+    },
+    "mean": {
+     "f1": {
+      "mean": 0.585,
+      "lo": 0.5242,
+      "hi": 0.6458,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "f1_all": {
+      "mean": 0.4163,
+      "lo": 0.3892,
+      "hi": 0.4432,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "precision": {
+      "mean": 0.5603,
+      "lo": 0.4995,
+      "hi": 0.621,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "recall": {
+      "mean": 0.639,
+      "lo": 0.5782,
+      "hi": 0.6997,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "order": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 22,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "distance": {
+      "mean": 0.0473,
+      "lo": 0.0234,
+      "hi": 0.0711,
+      "approximate": false,
+      "n_groups": 31,
+      "n_cases": 57,
+      "undefined": 4
+     }
+    }
+   },
+   "stage": {
+    "XI": {
+     "f1": {
+      "mean": 0.756,
+      "lo": 0.711,
+      "hi": 0.801,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "f1_all": {
+      "mean": 0.468,
+      "lo": 0.441,
+      "hi": 0.495,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "precision": {
+      "mean": 0.738,
+      "lo": 0.693,
+      "hi": 0.783,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "recall": {
+      "mean": 0.792,
+      "lo": 0.747,
+      "hi": 0.837,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "order": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 61,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "distance": {
+      "mean": 0.027,
+      "lo": 0.0086,
+      "hi": 0.0455,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     }
+    },
+    "XT": {
+     "f1": {
+      "mean": 0.711,
+      "lo": 0.657,
+      "hi": 0.765,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "f1_all": {
+      "mean": 0.441,
+      "lo": 0.414,
+      "hi": 0.468,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "precision": {
+      "mean": 0.693,
+      "lo": 0.639,
+      "hi": 0.747,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "recall": {
+      "mean": 0.747,
+      "lo": 0.693,
+      "hi": 0.801,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "order": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 61,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "distance": {
+      "mean": 0.036,
+      "lo": 0.0144,
+      "hi": 0.0576,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     }
+    },
+    "IT": {
+     "f1": {
+      "mean": 0.657,
+      "lo": 0.594,
+      "hi": 0.72,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "f1_all": {
+      "mean": 0.36,
+      "lo": 0.333,
+      "hi": 0.387,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "precision": {
+      "mean": 0.63,
+      "lo": 0.567,
+      "hi": 0.693,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "recall": {
+      "mean": 0.702,
+      "lo": 0.639,
+      "hi": 0.765,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     },
+     "order": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 61,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "distance": {
+      "mean": 0.045,
+      "lo": 0.0203,
+      "hi": 0.0698,
+      "approximate": false,
+      "n_groups": 34,
+      "n_cases": 61,
+      "undefined": 0
+     }
+    },
+    "XIT": {
+     "f1": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 11,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "f1_all": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 11,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "precision": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 11,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "recall": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 11,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "order": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 11,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "distance": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 11,
+      "undefined": 0,
+      "reason": "too few groups"
+     }
+    },
+    "mean": {
+     "f1": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 11,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "f1_all": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 11,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "precision": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 11,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "recall": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 11,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "order": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 11,
+      "undefined": 0,
+      "reason": "too few groups"
+     },
+     "distance": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "approximate": true,
+      "n_groups": 7,
+      "n_cases": 11,
+      "undefined": 0,
+      "reason": "too few groups"
+     }
+    }
+   }
+  },
+  "cases": [
+   {
+    "key": "qwen3.5|h200|fp8|1024x1024",
+    "model": "qwen3.5",
+    "chip": "h200",
+    "precision": "fp8",
+    "isl": 1024,
+    "osl": 1024,
+    "points": [
+     {
+      "config": "vllm|tp8ep8",
+      "conc": 4,
+      "measured": {
+       "x": 900,
+       "i": 60,
+       "t": 0.4
+      },
+      "predicted": {
+       "x": 850,
+       "i": 62,
+       "t": 0.45
+      }
+     },
+     {
+      "config": "vllm|tp8ep8",
+      "conc": 16,
+      "measured": {
+       "x": 2400,
+       "i": 35,
+       "t": 0.9
+      },
+      "predicted": {
+       "x": 2300,
+       "i": 37,
+       "t": 1.0
+      }
+     },
+     {
+      "config": "vllm|tp8ep8",
+      "conc": 64,
+      "measured": {
+       "x": 4100,
+       "i": 18,
+       "t": 2.5
+      },
+      "predicted": {
+       "x": 4300,
+       "i": 17,
+       "t": 2.2
+      }
+     },
+     {
+      "config": "sglang|tp4ep1",
+      "conc": 4,
+      "measured": {
+       "x": 700,
+       "i": 80,
+       "t": 0.3
+      },
+      "predicted": {
+       "x": 720,
+       "i": 78,
+       "t": 0.31
+      }
+     },
+     {
+      "config": "sglang|tp4ep1",
+      "conc": 16,
+      "measured": {
+       "x": 1900,
+       "i": 45,
+       "t": 0.7
+      },
+      "predicted": {
+       "x": 1700,
+       "i": 50,
+       "t": 0.8
+      }
+     },
+     {
+      "config": "sglang|tp4ep1",
+      "conc": 64,
+      "measured": {
+       "x": 3000,
+       "i": 25,
+       "t": 1.9
+      },
+      "predicted": {
+       "x": 3300,
+       "i": 22,
+       "t": 2.0
+      }
+     },
+     {
+      "config": "vllm|PD[1xP:tp8ep1+1xD:tp8ep8dpa]",
+      "conc": 4,
+      "measured": {
+       "x": 500,
+       "i": 70,
+       "t": 0.6
+      },
+      "predicted": null
+     },
+     {
+      "config": "vllm|PD[1xP:tp8ep1+1xD:tp8ep8dpa]",
+      "conc": 16,
+      "measured": {
+       "x": 1500,
+       "i": 40,
+       "t": 1.1
+      },
+      "predicted": {
+       "x": 1400,
+       "i": 41,
+       "t": 1.2
+      }
+     },
+     {
+      "config": "vllm|PD[1xP:tp8ep1+1xD:tp8ep8dpa]",
+      "conc": 64,
+      "measured": {
+       "x": 3800,
+       "i": 20,
+       "t": 2.0
+      },
+      "predicted": {
+       "x": 4000,
+       "i": 19,
+       "t": 2.1
+      }
+     }
+    ],
+    "fronts": {
+     "XI": {
+      "measured": [
+       1,
+       2,
+       3,
+       4,
+       5
+      ],
+      "blis": [
+       1,
+       2,
+       5,
+       7
+      ],
+      "stage": [
+       1,
+       2,
+       3,
+       4,
+       5
+      ]
+     },
+     "XT": {
+      "measured": [
+       0,
+       3,
+       5
+      ],
+      "blis": [
+       0,
+       3
+      ],
+      "stage": [
+       0,
+       3,
+       5
+      ]
+     },
+     "IT": {
+      "measured": [
+       0,
+       3,
+       5,
+       8
+      ],
+      "blis": [
+       0,
+       3,
+       5
+      ],
+      "stage": [
+       0,
+       3,
+       5,
+       8
+      ]
+     },
+     "XIT": {
+      "measured": [
+       0,
+       1,
+       3,
+       4,
+       5
+      ],
+      "blis": [
+       0,
+       1,
+       3,
+       5,
+       7
+      ],
+      "stage": [
+       0,
+       1,
+       3,
+       4,
+       5
+      ]
+     }
+    }
+   },
+   {
+    "key": "gpt-oss-120b|h100|fp4|8192x1024",
+    "model": "gpt-oss-120b",
+    "chip": "h100",
+    "precision": "fp4",
+    "isl": 8192,
+    "osl": 1024,
+    "points": [
+     {
+      "config": "vllm|tp8ep8",
+      "conc": 4,
+      "measured": {
+       "x": 900,
+       "i": 60,
+       "t": 0.4
+      },
+      "predicted": {
+       "x": 850,
+       "i": 62,
+       "t": 0.45
+      }
+     },
+     {
+      "config": "vllm|tp8ep8",
+      "conc": 16,
+      "measured": {
+       "x": 2400,
+       "i": 35,
+       "t": 0.9
+      },
+      "predicted": {
+       "x": 2300,
+       "i": 37,
+       "t": 1.0
+      }
+     },
+     {
+      "config": "vllm|tp8ep8",
+      "conc": 64,
+      "measured": {
+       "x": 4100,
+       "i": 18,
+       "t": 2.5
+      },
+      "predicted": {
+       "x": 4300,
+       "i": 17,
+       "t": 2.2
+      }
+     },
+     {
+      "config": "sglang|tp4ep1",
+      "conc": 4,
+      "measured": {
+       "x": 700,
+       "i": 80,
+       "t": 0.3
+      },
+      "predicted": {
+       "x": 720,
+       "i": 78,
+       "t": 0.31
+      }
+     },
+     {
+      "config": "sglang|tp4ep1",
+      "conc": 16,
+      "measured": {
+       "x": 1900,
+       "i": 45,
+       "t": 0.7
+      },
+      "predicted": {
+       "x": 1700,
+       "i": 50,
+       "t": 0.8
+      }
+     },
+     {
+      "config": "sglang|tp4ep1",
+      "conc": 64,
+      "measured": {
+       "x": 3000,
+       "i": 25,
+       "t": 1.9
+      },
+      "predicted": {
+       "x": 3300,
+       "i": 22,
+       "t": 2.0
+      }
+     },
+     {
+      "config": "vllm|PD[1xP:tp8ep1+1xD:tp8ep8dpa]",
+      "conc": 4,
+      "measured": {
+       "x": 500,
+       "i": 70,
+       "t": 0.6
+      },
+      "predicted": null
+     },
+     {
+      "config": "vllm|PD[1xP:tp8ep1+1xD:tp8ep8dpa]",
+      "conc": 16,
+      "measured": {
+       "x": 1500,
+       "i": 40,
+       "t": 1.1
+      },
+      "predicted": {
+       "x": 1400,
+       "i": 41,
+       "t": 1.2
+      }
+     },
+     {
+      "config": "vllm|PD[1xP:tp8ep1+1xD:tp8ep8dpa]",
+      "conc": 64,
+      "measured": {
+       "x": 3800,
+       "i": 20,
+       "t": 2.0
+      },
+      "predicted": {
+       "x": 4000,
+       "i": 19,
+       "t": 2.1
+      }
+     }
+    ],
+    "fronts": {
+     "XI": {
+      "measured": [
+       1,
+       2,
+       3,
+       4,
+       5
+      ],
+      "blis": [
+       1,
+       2,
+       5,
+       7
+      ]
+     },
+     "XT": {
+      "measured": [
+       0,
+       3,
+       5
+      ],
+      "blis": [
+       0,
+       3
+      ]
+     },
+     "IT": {
+      "measured": [
+       0,
+       3,
+       5,
+       8
+      ],
+      "blis": [
+       0,
+       3,
+       5
+      ]
+     },
+     "XIT": {
+      "measured": [
+       0,
+       1,
+       3,
+       4,
+       5
+      ],
+      "blis": [
+       0,
+       1,
+       3,
+       5,
+       7
+      ]
+     }
+    }
+   }
+  ],
+  "order_descriptive": {
+   "blis": {
+    "XI": {
+     "mean": 0.82,
+     "lo": 0.7,
+     "hi": 0.9199999999999999,
+     "n_groups": 7,
+     "n_cases": 9,
+     "pairs": 56,
+     "correct": 46
+    },
+    "XT": {
+     "mean": 0.7,
+     "lo": 0.58,
+     "hi": 0.7999999999999999,
+     "n_groups": 7,
+     "n_cases": 9,
+     "pairs": 40,
+     "correct": 28
+    },
+    "IT": {
+     "mean": 0.8,
+     "lo": 0.68,
+     "hi": 0.9,
+     "n_groups": 7,
+     "n_cases": 9,
+     "pairs": 50,
+     "correct": 40
+    },
+    "XIT": {
+     "mean": 0.75,
+     "lo": 0.63,
+     "hi": 0.85,
+     "n_groups": 7,
+     "n_cases": 9,
+     "pairs": 16,
+     "correct": 12
+    }
+   },
+   "stage": {
+    "XI": {
+     "mean": 0.89,
+     "lo": 0.77,
+     "hi": 0.99,
+     "n_groups": 7,
+     "n_cases": 9,
+     "pairs": 56,
+     "correct": 50
+    },
+    "XT": {
+     "mean": 0.8,
+     "lo": 0.68,
+     "hi": 0.9,
+     "n_groups": 7,
+     "n_cases": 9,
+     "pairs": 40,
+     "correct": 32
+    },
+    "IT": {
+     "mean": 0.84,
+     "lo": 0.72,
+     "hi": 0.94,
+     "n_groups": 7,
+     "n_cases": 9,
+     "pairs": 50,
+     "correct": 42
+    }
+   }
+  }
+ }
+}

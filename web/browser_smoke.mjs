@@ -163,6 +163,60 @@ try {
     const body = await page.innerText('.classes')
     if (/NaN|undefined/.test(body)) problems.push('classes page shows NaN or undefined')
   }
+
+  // The decision-grades page with fronts: serve the version 5 test fixture as the latest summary (the committed data holds no
+  // decision grades), then use the figure the way a reader does: the three panels, a front button, the case dropdown, and a
+  // point reached from the keyboard whose title names its configuration.
+  const fixture = await readFile(join(process.cwd(), 'testdata', 'render-fixture.v5.fronts.summary.json'), 'utf8')
+  await page.route('**/data/latest/summary.json', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: fixture }))
+  await page.goto(`${BASE}/?decisions-fixture#/`, { waitUntil: 'networkidle', timeout: 30000 })
+  await page.waitForSelector('.dec-panels figure', { timeout: 10000 }).catch(() => {})
+  if ((await page.$$('.dec-panels figure')).length !== 3) problems.push('decision figure: expected three panels (measured, BLIS alone, stage)')
+  await page.click('.dec-fbtn:text-is("XT")')
+  const label = await page.getAttribute('.dec-panels svg', 'aria-label')
+  if (!label || !label.includes('XT front')) problems.push(`decision figure: choosing XT did not redraw the figure (${label})`)
+  await page.click('.dec-controls .dd-trigger')
+  const options = await page.$$('.dd-list .dd-opt')
+  if (options.length !== 2) problems.push(`decision figure: expected two cases in the dropdown, found ${options.length}`)
+  else await options[1].click()
+  await page.waitForTimeout(150)
+  if ((await page.$$('.dec-panels figure')).length !== 2) problems.push('decision figure: a case the stage did not answer should draw two panels')
+  const mark = await page.$('.dec-panels .dec-mark')
+  if (!mark) problems.push('decision figure: no point drawn')
+  else {
+    await mark.focus()
+    const title = await mark.$eval('title', (t) => t.textContent)
+    if (!title || !/concurrency \d+/.test(title) || !/tp\d|PD\[/.test(title)) problems.push(`decision figure: a point's title does not name its configuration (${title})`)
+    if (!(await page.evaluate(() => document.activeElement?.classList.contains('dec-mark')))) problems.push('decision figure: a point cannot take keyboard focus')
+    // The readout shows the focused point, the focus ring is a drawn shape that is visible, and the point grows.
+    const readout = await page.innerText('.dec-readout')
+    if (!title || readout.trim() !== title.trim()) problems.push(`decision figure: the readout does not show the focused point (${readout})`)
+    const ring = await mark.$eval('.dec-ring', (r) => getComputedStyle(r).stroke)
+    if (!ring || ring === 'none') problems.push('decision figure: a focused point shows no focus ring')
+    const scale = await mark.evaluate((g) => getComputedStyle(g).transform)
+    if (!scale || scale === 'none') problems.push('decision figure: a focused point is not emphasised')
+    await page.keyboard.press('Tab')
+    if ((await page.innerText('.dec-readout')).trim() === readout.trim()) problems.push('decision figure: the readout did not follow the focus to the next point')
+  }
+  // the marks of points on neither front are readable against the panel: at least 3:1 (WCAG 1.4.11)
+  const none = await page.$('.dec-panels .dec-none circle:not(.dec-ring)')
+  if (none) {
+    const [fill, bg] = await none.evaluate((c) => [getComputedStyle(c).fill, getComputedStyle(c.closest('svg')).backgroundColor])
+    const lum = (css) => {
+      const m = css.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number).map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]
+    }
+    const [a, b] = [lum(fill), lum(bg)].sort((x, y) => y - x)
+    if ((a + 0.05) / (b + 0.05) < 3) problems.push(`decision figure: a mark of a point on neither front has contrast ${((a + 0.05) / (b + 0.05)).toFixed(2)}:1 against the panel`)
+  }
+  // the points table lists every point of the case
+  await page.click('.dec-points summary')
+  const nPts = (await page.$$('.dec-points tbody tr')).length
+  const nMarks = (await page.$$('.dec-panels figure:first-child .dec-mark')).length
+  if (nPts === 0 || nPts !== nMarks) problems.push(`decision figure: the points table holds ${nPts} rows for ${nMarks} points`)
+  const decText = await page.innerText('.decisions')
+  if (/NaN|undefined|Infinity|\bnull\b/.test(decText)) problems.push('decision grades page shows NaN, undefined, Infinity or null')
+  await page.unroute('**/data/latest/summary.json')
 } catch (e) {
   problems.push(`navigation: ${e.message}`)
   ok = false

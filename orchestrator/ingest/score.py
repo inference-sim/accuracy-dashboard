@@ -31,6 +31,7 @@ import extract_single_turn_bench_args as sx  # noqa: E402
 import assess as asx  # noqa: E402
 import commit_distance as cdist  # noqa: E402
 import contract  # noqa: E402
+import decision_cases as dcs  # noqa: E402
 import engines  # noqa: E402
 import fields as fl  # noqa: E402
 import g1  # noqa: E402
@@ -1018,6 +1019,9 @@ def score_point(entry: dict, pull_dir: Path, work: Path, env: Env, *, simulate: 
                                      f"(get_context_length), which the catalog graph does not carry"})
 
     agentic = row["benchmark_type"] == "agentic_traces"
+    if row["benchmark_type"] not in ("single_turn", "agentic_traces"):
+        # Only the two kinds the harness replays are scored; a kind it has not seen is refused by name, not scored as single turn.
+        o.reasons.append(f"value_not_recorded:benchmark_type:{row['benchmark_type']}")
     r = None
     if agentic:
         exp_b = _read(pdir, entry["files"], "client_export")
@@ -1435,7 +1439,9 @@ def score_single_turn(o: Outcome, entry: dict, env: Env, work: Path, b: st.Built
                 "serving": "aggregated" if pd_run is None else "disaggregated",
                 "spec_method": row.get("spec_method") or "none",
                 "parallelism": parallelism,
-                "image": row.get("image"), "vllm_version": _banner_version(log)}
+                "image": row.get("image"), "vllm_version": _banner_version(log),
+                # What the decision grades read of this point (decision_cases.py): the measured and the simulated objectives.
+                "decision": dcs.decision_of(row, m, doc, date=ident["measured_date"], records=entry.get("records") or ())}
     o.csv_row = [scen, model, row["hardware"], label, ident["conc"],
                  round(meas_tpot_us, 3), round(s["mean_tpot_us"], 3),
                  round(meas_ttft_us, 3), round(s["mean_ttft_us"], 3),

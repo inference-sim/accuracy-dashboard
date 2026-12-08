@@ -476,7 +476,7 @@ def read_all(server_log: str, launch_config: dict | None, log_complete: bool = T
 # copied into the block's env as the launch gave it. The connector's own options go under the
 # Deployment's offload.connector_options, as blis-vllm rules/engineconfig/connector.go names them.
 _SAME_NAME = (
-    "all2all_backend", "async_scheduling", "block_size", "cp_kv_cache_interleave_size", "cpu_offload_gb", "dcp_comm_backend",
+    "all2all_backend", "async_scheduling", "block_size", "cpu_offload_gb", "cp_kv_cache_interleave_size", "dcp_comm_backend",
     "dcp_q_replicate", "disable_cascade_attn", "disable_custom_all_reduce", "disable_hybrid_kv_cache_manager",
     "enable_chunked_prefill", "enable_prefix_caching", "language_model_only", "gpu_memory_utilization", "kv_cache_memory_bytes", "long_prefill_token_threshold",
     "long_prefill_token_threshold_adaptive", "mamba_cache_dtype", "mamba_cache_mode", "mamba_ssm_cache_dtype",
@@ -690,6 +690,7 @@ class Names:
     value_renames: tuple = ()               # a value an earlier release spelled differently (translate_renamed_values)
     run_release: str | None = None          # the release the run measured, None when its build names none (nightly, custom)
     modelled_release: str | None = None     # the release the scoring simulator models
+    layout: dict | None = None              # path -> f(setting, settings) -> (scenario location, value) | None: a field the pool's shape states
 
 
 @dataclass
@@ -932,6 +933,13 @@ def decide(settings: dict[str, Setting], field_list, part: str | None = None, fa
             # A setting the run made under an earlier release's name is the run's own setting in this release's field: a
             # resolved_differs (G2). other_release is the grade's own band for the ENGINE release (grade.grade names it).
             d.substitutions.append({"kind": "resolved_differs", "subject": path, "detail": st.translated})
+        if st.requested and st.value is not None and nm.layout and path in nm.layout:
+            placed = nm.layout[path](st, settings)
+            if placed is not None:
+                # The field is stated by the pool's layout, not as an engine key (SGLang's ep_size is the pool's expert parallelism).
+                d.mapped[placed[0]] = (path, placed[1])
+                d.args.append({**rec, "blis_field": placed[0], "_value": placed[1]})
+                continue
         if st.requested:
             dec = fl.decide(field_list, path, set_by_run=True)
             if dec.g5:

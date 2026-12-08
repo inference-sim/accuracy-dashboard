@@ -281,7 +281,8 @@ def test_every_location_is_a_field_blis_vllm_engine_block_or_the_deployment_name
               "prefix_cache_retention_interval", "kv_events", "max_loras", "max_cpu_loras",
               "decoder_replay_cudagraph_capture_sizes", "custom_ops", "use_trtllm_attention", "mla_prefill_backend",
               "indexer_kv_dtype", "linear_backend", "enable_chunked_prefill", "language_model_only", "env",
-              "enforce_eager", "cpu_offload_gb"}       # cpu_offload_gb: engineconfig Engine.CPUOffloadGB (UVAOffloadConfig). enforce_eager: blis-vllm#232 (cudagraph NONE, execution mode substituted)
+              "enforce_eager",       # enforce_eager: blis-vllm#232 (cudagraph NONE, execution mode substituted)
+              "cpu_offload_gb"}      # cpu_offload_gb: inference-sim#2732 (UVAOffloadConfig.cpu_offload_gb, engines/vllm/core/engineconfig/engine.go)
     parallel = {"tp", "pp", "dp", "dp_local", "enable_expert_parallel", "pcp", "dcp"}
     for path, loc in st.LOCATIONS.items():
         top, _, rest = loc.partition(".")

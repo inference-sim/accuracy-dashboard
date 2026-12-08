@@ -423,6 +423,12 @@ TRANSLATIONS = {
         "--dsa-decode-backend with the same choices (NSA_CHOICES = DSA_CHOICES), and the old flag stayed a deprecated alias "
         "(DeprecatedAliasStoreAction, dest dsa_decode_backend); PR #38375 (db272201a2d) cleared the deprecated flags that have a replacement, so "
         "v0.5.23 has no --nsa-decode-backend and the value is stated as dsa_decode_backend"),
+    "env.SGLANG_ENABLE_SPEC_V2": (
+        None, None, lambda v: str(v).strip().lower() in ("1", "true"),
+        "SGLang read it as EnvBool(True) (python/sglang/srt/environ.py at 78980a3b0bd^), so the run's 1 is its default: the V2 "
+        "speculative path (overlapping draft and verify). Spec V1 was retired in v0.5.14 (#27964, c0480a88bee) and the variable "
+        "removed with the other deprecated environment variables in v0.5.21 (#40795, 78980a3b0bd), so the modelled release has "
+        "only the V2 path the run used; a stated 0 (V1) is not translated, and the point stays field_not_in_release"),
     "env.SGLANG_ENABLE_FLASHINFER_GEMM": (
         None, None, lambda v: True,
         "no SGLang release from v0.5.12 to v0.5.23 reads it (it is in no environ.py or source file; only AgentX documentation "
@@ -481,6 +487,21 @@ def spec_method_of(algorithm, drafter) -> str | None:
     return a.lower()
 
 
+def expert_parallel_layout(st_, settings: dict):
+    """(the pool's expert-parallel switch, True) for an ep_size that spans the whole tensor-parallel group, else None.
+
+    SGLang shards the experts over ep_size ranks of the tensor-parallel group (tp_size % ep_size == 0), and the recipes
+    InferenceX runs pass `--tp N --ep-size N`. The engine states that form as the pool's expert parallelism, not as an
+    engine key, and refuses the key beside data parallelism or against another width (engines/sglang/lower/pool.go:60-76 at
+    inference-sim f2fbfdbd12434f4fbdb040602b0c6ff62bf4d1b6, inference-sim#2456). An ep_size of 1 is the default and is not
+    requested; any other width has no form the engine takes, and stays field_not_modelled."""
+    def value(name):
+        s = settings.get(name)
+        return s.value if s is not None and s.conflict is None and isinstance(s.value, int) and not isinstance(s.value, bool) else None
+    ep, tp, dp, pp = value("ep_size"), value("tp_size"), value("dp_size") or 1, value("pp_size") or 1
+    return ("parallel.enable_expert_parallel", True) if ep is not None and ep > 1 and ep == tp and dp == 1 and pp == 1 else None
+
+
 def make_names(decl: dict, run_release: str | None = None, modelled_release: str | None = None) -> st.Names:
     def location(path: str):
         if path in PARALLEL:
@@ -490,7 +511,8 @@ def make_names(decl: dict, run_release: str | None = None, modelled_release: str
         return f"engine.{path}" if path in decl["fields"] else None
     return st.Names(roles=ROLES, pool_role={}, derived=("frontend.router",), frontend_env=None, location=location,
                     translations=TRANSLATIONS, value_renames=VALUE_RENAMES, run_release=run_release,
-                    modelled_release=modelled_release)
+                    modelled_release=modelled_release,
+                    layout={"ep_size": expert_parallel_layout})
 
 
 def parallel_reasons(reasons: list[str], c: st.Decided, field_list) -> list[str]:

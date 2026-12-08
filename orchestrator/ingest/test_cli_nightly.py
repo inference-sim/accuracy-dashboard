@@ -161,7 +161,7 @@ def _install(monkeypatch, fakes, scored_ids):
     monkeypatch.setattr(cli, "run_harness", fakes.run_harness)
     import build_summary_v2
     def fake_build(contract_dir, *, generated_at, evaluator_commit):
-        return {"schema_version": 3, "snapshot_id": "2026-10-23_blis-v0.12.0_ix-api-2026-10-23",
+        return {"schema_version": build_summary_v2.SCHEMA_VERSION, "snapshot_id": "2026-10-23_blis-v0.12.0_ix-api-2026-10-23",
                 "generated_at": generated_at,
                 "provenance": {"ingest": "api", "blis": {"release": "v0.12.0"},
                                "harness_commit": cli.harness_commit_now(),
@@ -786,6 +786,22 @@ def _publish(repo, checks_body: str, *args):
     return subprocess.run(["bash", str(PUBLISH), *args], cwd=repo, env=env, capture_output=True, text=True)
 
 
+def test_a_nights_snapshots_are_never_committed(tmp_path):
+    """The night's data/ still carries every snapshot; the repository's .gitignore keeps them out of git (issue #214)."""
+    import shutil
+    import subprocess
+    repo = _publish_repo(tmp_path)
+    shutil.copyfile(Path(__file__).resolve().parent.parent.parent / ".gitignore", repo / ".gitignore")
+    snap = repo / "data" / "snapshots" / "2026-12-02_blis-v0.21.0_ix-api-2026-12-02" / "summary.json"
+    snap.parent.mkdir(parents=True)
+    snap.write_text("{}")
+    r = _publish(repo, "exit 0", "api-nightly: v0.21.0 [skip ci]")
+    assert r.returncode == 0, r.stderr
+    files = subprocess.run(["git", "-C", str(repo), "ls-tree", "-r", "--name-only", "HEAD"],
+                           capture_output=True, text=True, check=True).stdout.split()
+    assert "data/index.json" in files and not [f for f in files if f.startswith("data/snapshots/")]
+
+
 def test_a_night_whose_check_fails_commits_nothing(tmp_path):
     repo = _publish_repo(tmp_path)
     before = _commits(repo)
@@ -840,7 +856,7 @@ def test_the_workflow_scores_one_release_and_starts_the_next_only_after_publishi
     nxt = steps[names.index("Score the next unscored release")]
     # Dispatched by the publish job, after its publish step, and only when that step pushed.
     assert names.index("Score the next unscored release") > names.index(
-        "Publish data/ to main (index + latest + API snapshots; dump snapshots untouched)")
+        "Publish data/ to main (index + latest + supplemental + legacy; snapshots stay in the store)")
     assert "steps.pub.outputs.pushed == 'true'" in nxt["if"] and "outputs.more == 'true'" in nxt["if"]
     assert "gh workflow run api-nightly.yml" in nxt["run"]
     assert jobs["publish"]["permissions"]["actions"] == "write"
@@ -907,9 +923,17 @@ def test_a_run_that_is_not_a_dry_run_commits_and_pushes_as_before(tmp_path):
 def test_the_pages_deploy_and_the_next_run_follow_only_a_push():
     import yaml
     wf = yaml.safe_load((Path(__file__).resolve().parent.parent.parent / ".github" / "workflows" / "api-nightly.yml").read_text())
-    steps = {s.get("name"): s for s in wf["jobs"]["publish"]["steps"]}
-    for name in ("Deploy the published data to Pages", "Score the next unscored release"):
-        assert "steps.pub.outputs.pushed == 'true'" in steps[name]["if"], name
+    jobs = wf["jobs"]
+    steps = {s.get("name"): s for s in jobs["publish"]["steps"]}
+    assert "steps.pub.outputs.pushed == 'true'" in steps["Score the next unscored release"]["if"]
+    # The store's view is flipped only after publish pushed (a night its gates refuse never goes live), and Pages follows
+    # only a view promote uploaded.
+    assert jobs["publish"]["outputs"]["pushed"] == "${{ steps.pub.outputs.pushed }}"
+    assert "publish" in jobs["promote"]["needs"] and "needs.publish.result == 'success'" in jobs["promote"]["if"]
+    assert jobs["promote"]["env"]["PUSHED"] == "${{ needs.publish.outputs.pushed }}"
+    assert "validate" in jobs["publish"]["needs"] and "promote" not in jobs["publish"]["needs"]
+    assert jobs["pages"]["needs"] == "promote" and jobs["pages"]["if"] == "${{ needs.promote.outputs.uploaded == 'true' }}"
+    assert "gh workflow run pages.yml" in jobs["pages"]["steps"][0]["run"]
     assert wf[True]["workflow_dispatch"]["inputs"]["dry_run"] == {
         "description": "Validate and print what would be published, and publish nothing", "type": "boolean", "default": False}
 
