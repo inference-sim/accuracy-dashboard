@@ -392,7 +392,7 @@ function Overview({
         graded={summary.headline ? gateHeadline(summary.headline, headlinePoints, summary.min_points ?? MIN_ROLE_KEYS) : null}
       />
 
-      {summary.schema_version === 3 && summary.noise_floor && <NoiseFloorTable floor={summary.noise_floor} />}
+      {summary.noise_floor && <NoiseFloorTable floor={summary.noise_floor} />}
 
       {summary.decisions && <DecisionGrades d={summary.decisions} />}
 
