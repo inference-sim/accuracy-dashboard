@@ -28,9 +28,9 @@ def result(ttft, tpot, x, *, regime=None, form="reduced", extra=None):
 
 
 def rec(run, est, *, case="m|h|fp8|1024x1024", config="vllm|tp8ep1", conc=4, engine="vllm", dataset="1024:1024",
-        regime=None, refused=None):
+        regime=None, refused=None, form="reduced"):
     """A point's parity record: `run` and `est` are (ttft, tpot, x)."""
-    est_doc = None if est is None else result(*est, regime=regime or REGIME.format(n=conc))
+    est_doc = None if est is None else result(*est, regime=regime or REGIME.format(n=conc), form=form)
     return pty.record_of(result(*run), est_doc, case=case, config=config, conc=conc, engine=engine, dataset=dataset,
                          refused=refused)
 
@@ -292,3 +292,26 @@ def test_the_command_refuses_a_contract_scored_without_estimate(tmp_path):
     (tmp_path / "provenance.json").write_text(json.dumps({"blis": {"release": "v0.23.0"}}))
     assert cli.main(["parity", "--contract", str(tmp_path)]) == 2
     assert not list(tmp_path.glob("parity-*"))
+
+
+# ------------------------------------------------------------------------------------------------- the timed form
+
+def test_a_point_answered_by_the_timed_form_is_counted_and_in_no_error():
+    # The timed form is run's own event loop: its zero error says nothing of the estimate and must not pull the median down.
+    pts = [rec((100, 10, 500), (110, 10, 500), conc=1, config="a"),
+           rec((100, 10, 500), (100, 10, 500), conc=2, config="b", form="timed"),
+           rec((100, 10, 500), (100, 10, 500), conc=3, config="c", form="timed")]
+    doc = build(pts)
+    assert cell(doc, "level", "ttft")["n"] == 1
+    assert cell(doc, "level", "ttft")["median"] == pytest.approx(math.log(1.1), abs=1e-6)
+    assert doc["counts"]["timed_not_compared"] == 2 and doc["counts"]["answered"] == 3
+
+
+def test_a_timed_point_makes_no_pair_and_leaves_the_others_pairs():
+    base = dict(case="c", conc=4)
+    pts = [rec((100, 10, 500), (120, 10, 500), config="a", **base),
+           rec((200, 10, 500), (200, 10, 500), config="b", **base),
+           rec((300, 10, 500), (300, 10, 500), config="t", form="timed", **base)]
+    doc = build(pts)
+    assert doc["counts"]["difference_pairs"] == 1
+    assert cell(doc, "difference", "ttft")["n"] == 1

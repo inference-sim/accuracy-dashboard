@@ -52,6 +52,8 @@ DEFINITION = {
     "regime": "the estimate's evaluator.regime with each number written N",
     "dataset": "the workload, <isl>:<osl>",
     "mixed": "a pair of points whose regimes (or engines) differ",
+    "timed": "a point the estimate answered by the timed form is counted and in no error: that form is run's own event loop",
+    "run": "the same build's `blis replay` of the point's recorded requests, which is run's event loop on them",
     "measured_values": "none: the table compares two BLIS evaluators and holds no benchmark value",
 }
 
@@ -151,15 +153,25 @@ def stats_of(errors: list[float]) -> dict:
 
 # --------------------------------------------------------------------------------------------------------------- errors
 
+TIMED = "timed"
+
+
 def _answered(rec: dict) -> bool:
     return "refused" not in (rec.get("estimate") or {})
+
+
+def _compared(rec: dict) -> bool:
+    """A point that says something of the estimate's error: one the estimate answered by its reduced form. The timed form is
+    the event loop `blis run` and `blis replay` drive, so its Result is the run's own and its error is zero by construction;
+    it is counted and left out of every error."""
+    return _answered(rec) and (rec["estimate"].get("form") != TIMED)
 
 
 def level_errors(records: list[dict]) -> list[dict]:
     """One error per point and objective that both evaluators answered: {objective, regime, dataset, engine, error}."""
     out = []
     for r in records:
-        if not _answered(r):
+        if not _compared(r):
             continue
         reg = regime_of(r["estimate"]["regime"])
         for o in OBJECTIVES:
@@ -176,7 +188,7 @@ def difference_errors(records: list[dict]) -> tuple[list[dict], int, int]:
     number of pairs formed. A point the estimate did not answer, or one with no case or configuration, is in no pair."""
     places: dict[tuple, list[dict]] = {}
     for r in records:
-        if _answered(r) and r.get("case") and r.get("config"):
+        if _compared(r) and r.get("case") and r.get("config"):
             places.setdefault((r["case"], r["conc"], r["config"]), []).append(r)
     ambiguous = sum(1 for v in places.values() if len(v) > 1)
     by_load: dict[tuple, list[dict]] = {}
@@ -236,6 +248,7 @@ def build(records: list[dict], *, release: str, commit: str | None = None, harne
         "definition": DEFINITION,
         "counts": {"points": len(records), "answered": len(answered),
                    "refused": dict(sorted(refused.items())),
+                   "timed_not_compared": sum(1 for r in answered if r["estimate"].get("form") == TIMED),
                    "forms": dict(sorted(Counter(str(r["estimate"].get("form")) for r in answered).items())),
                    "difference_pairs": pairs,
                    "difference_places_ambiguous": ambiguous},
