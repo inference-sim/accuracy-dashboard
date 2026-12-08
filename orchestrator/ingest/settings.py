@@ -436,6 +436,7 @@ def read_all(server_log: str, launch_config: dict | None) -> tuple[dict[str, Rea
 # bytes are the Deployment's offload block (_write_offload). Every other environment variable is
 # copied into the block's env as the launch gave it. The connector's own options go under the
 # Deployment's offload.connector_options, as blis-vllm rules/engineconfig/connector.go names them.
+# These are the scorer's internal names; an M2-or-later block is renamed to vLLM's by to_vllm_block.
 _SAME_NAME = (
     "all2all_backend", "async_scheduling", "block_size", "cpu_offload_gb", "cp_kv_cache_interleave_size", "dcp_comm_backend",
     "dcp_q_replicate", "disable_cascade_attn", "disable_custom_all_reduce", "disable_hybrid_kv_cache_manager",
