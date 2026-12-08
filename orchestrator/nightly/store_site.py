@@ -1,21 +1,24 @@
 #!/usr/bin/env python3
-"""The published site in the cluster store: seed a night's staging view, promote it, and find a promote left unfinished.
+"""The published site in the cluster store: seed a night's staging view, promote it, find a promote left unfinished, and roll
+back to a kept view.
 
     store_site.py seed --store /store --run-id ID [--from DATA_DIR] [--git DATA_DIR]
     store_site.py promote --store /store --run-id ID
     store_site.py check --store /store --run-id ID
     store_site.py mark-uploaded --store /store --run-id ID
     store_site.py pending --store /store
+    store_site.py restore --store /store --run-id ID --reason TEXT --actor LOGIN
+    store_site.py release --store /store
 
-Discussion #207, 4.1 to 4.3. The layout under STORE/site/:
+Discussion #207, 4.1 to 4.3 and 4.5. The layout under STORE/site/:
 
     archive/snapshots/<id>/   every snapshot ever promoted; write-once, never pruned
     views/<run_id>/           a complete published view: index.json, latest/, supplemental/, legacy/, snapshots/
     current -> views/<id>     the only thing readers resolve; flipped by one rename(2)
     staging/<run_id>/         the view a night is building
     uploaded/<run_id>         this view's site-view artifact was uploaded
-    hold                      present while a rollback is in effect: promote does nothing, pending finds nothing,
-                              and seed carries the held nights forward instead of refusing them
+    hold                      present while a rollback is in effect (JSON: view, reason, actor, at): promote does
+                              nothing, pending finds nothing, and the nightly's publish is skipped
 
 seed     deletes every other staging directory (there is one writer, so none is in progress), then builds staging/<run_id>
          from the current view, or with --from from a data directory (the first view, built from git's data/; its
@@ -25,11 +28,8 @@ seed     deletes every other staging directory (there is one writer, so none is 
          e.g. the configiq pair score-configiq.yml writes), so the store's older copies never revert them. Before any
          staging is deleted, a seed with --git is refused when git's index.json lists a snapshot the source view lacks
          (a night publish pushed but promote never flipped), so that staging survives for its promote to be rerun. Under
-         a hold promote never flips, so seed instead builds from the staging whose index.json is git's byte for byte (the
-         night publish pushed), keeps that staging until a later night is pushed, and links its snapshots the archive
-         lacks from it. The held nights pile up in staging; once the hold is lifted, the next seed refuses and names
-         the staging to promote, which archives every held snapshot still in it. A held snapshot the index prune
-         (--keep-api) drops before then is lost (git ignores snapshots), so a hold should last fewer nights than it keeps.
+         a hold nothing is published, so git matches the restored view; when it does not (rollback.yml's revert-git never
+         pushed), seed refuses and names the rollback to rerun.
 promote  checks staging with the publish job's validations (validate_view.py, dump snapshots against the current view,
          index.json listing exactly the snapshots staging holds),
          links each new snapshot into archive/ (an archived id with other bytes is refused), renames staging into views/,
@@ -40,6 +40,12 @@ check    runs promote's checks on staging/<run_id> (the validations and the arch
 mark-uploaded  writes uploaded/<run_id> once that upload succeeded.
 pending  prints the newest view's run id when current does not point at it or it was never uploaded (a promote killed
          before the flip or the upload), so the next night finishes it first; prints nothing otherwise.
+restore  rolls back to views/<run_id> (rollback.yml): checks it with promote's validations and its snapshots against the
+         archive, writes hold, and flips current to it. It prints the view's path, for the workflow to upload as a new
+         site-view. Run again under a hold, it moves the hold to the new view.
+release  ends a rollback: deletes the views newer than current (the nights rolled back; their snapshots stay in archive/,
+         so pending never promotes one again), then deletes hold. It prints the run ids it deleted, one per line; none
+         after a rehearsal (a restore of the current view), so the workflow knows whether the window needs a rescore.
 
 Every command but pending and check holds an exclusive flock on STORE/.lock. Nothing writes inside views/ or archive/ after promote.
 """
@@ -48,9 +54,11 @@ from __future__ import annotations
 import argparse
 import contextlib
 import fcntl
+import json
 import os
 import shutil
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -63,6 +71,12 @@ KEEP_VIEWS = 7
 COPIED = ("index.json", "latest", "supplemental", "legacy")  # rewritten by a night: never shared with another tree
 GIT_OWNED = ("README.md", "supplemental", "legacy")  # maintained in git; seed --git takes them from there
 ARCHIVE = Path("site/archive/snapshots")
+
+
+def run_key(run_id: str) -> tuple[int, int]:
+    """A <run>-<attempt> id's sort key: by run, then attempt, as numbers (so 1-10 sorts after 1-9 and before 2-1)."""
+    run, _, attempt = run_id.partition("-")
+    return int(run), int(attempt or 0)
 
 
 def tree(root: Path) -> dict[str, Path]:
@@ -137,7 +151,7 @@ class Site:
     def view_ids(self) -> list[str]:
         """Run ids of the views, oldest first (GitHub run ids grow)."""
         ids = [p.name for p in self.views.iterdir() if p.is_dir()] if self.views.is_dir() else []
-        return sorted(ids, key=lambda i: (len(i), i))
+        return sorted(ids, key=run_key)
 
     # ---------------------------------------------------------------- seed
     def seed(self, run_id: str, source: Path | None = None, git: Path | None = None) -> Path:
@@ -147,21 +161,17 @@ class Site:
                 raise SystemExit("site: there is no current view to seed from; build the first one with --from")
             if (self.views / run_id).exists():
                 raise SystemExit(f"site: view {run_id} is already promoted; run promote to finish it instead of a new night")
-            held = None
             if git and (ahead := unpromoted(git, src)):
+                if self.hold.exists():
+                    raise SystemExit(f"site: under the hold git's index lists {', '.join(ahead)}, which the restored view "
+                                     "lacks (rollback.yml's revert-git never pushed); rerun rollback.yml with the same view")
                 pushed = self._pushed_staging(git)
-                if not self.hold.exists():
-                    rerun = f"rerun promote --run-id {pushed.name}" if pushed else "rerun its promote"
-                    raise SystemExit(f"site: git's index lists {', '.join(ahead)}, which the current view lacks (a pushed "
-                                     f"night was never promoted); {rerun}. Staging is kept for it.")
-                if pushed is None:
-                    raise SystemExit(f"site: under the hold git's index lists {', '.join(ahead)}, but no staging holds the "
-                                     "night publish pushed; refusing to seed without it")
-                src = held = pushed  # under a hold promote never flips: carry the held nights forward
+                rerun = f"rerun promote --run-id {pushed.name}" if pushed else "rerun its promote"
+                raise SystemExit(f"site: git's index lists {', '.join(ahead)}, which the current view lacks (a pushed "
+                                 f"night was never promoted); {rerun}. Staging is kept for it.")
             if self.staging.is_dir():
                 for old in self.staging.iterdir():
-                    if old != held:  # kept until a later night is pushed, in case this one fails
-                        shutil.rmtree(old)
+                    shutil.rmtree(old)
             stage = self.staging / run_id
             stage.mkdir(parents=True)
             for name in COPIED:
@@ -172,9 +182,6 @@ class Site:
             snaps = sorted(p.name for p in (src / "snapshots").iterdir() if p.is_dir()) if (src / "snapshots").is_dir() else []
             for sid in snaps:
                 archived = self.archive / sid
-                if held and not archived.is_dir():  # a held night's: archived by the first promote after the hold
-                    self._link_tree(src / "snapshots" / sid, stage / "snapshots" / sid)
-                    continue
                 if not archived.is_dir() or differences(src / "snapshots" / sid, archived):
                     shutil.rmtree(stage)
                     raise SystemExit(f"site: snapshot {sid} is not in {self.archive} byte for byte; seed the archive first")
@@ -192,7 +199,7 @@ class Site:
 
     def _pushed_staging(self, git: Path) -> Path | None:
         """The newest staging directory whose index.json is git's byte for byte: the night publish pushed."""
-        dirs = sorted((p for p in self.staging.iterdir() if p.is_dir()), key=lambda p: (len(p.name), p.name)) \
+        dirs = sorted((p for p in self.staging.iterdir() if p.is_dir()), key=lambda p: run_key(p.name)) \
             if self.staging.is_dir() else []
         return next((d for d in reversed(dirs) if (d / "index.json").is_file()
                      and validate_view.same_file(d / "index.json", git / "index.json")), None)
@@ -284,15 +291,55 @@ class Site:
         done = cur is not None and cur.name == newest and (self.uploaded / newest).exists()
         return None if done else newest
 
+    # ---------------------------------------------------------------- rollback (discussion #207, 4.5)
+    def restore(self, run_id: str, reason: str, actor: str, check=view_problems) -> Path:
+        with self.lock():
+            view = self.views / run_id
+            if not view.is_dir():
+                kept = ", ".join(self.view_ids()) or "none"
+                raise SystemExit(f"site: there is no view {run_id} to restore (kept: {kept})")
+            found = check(view, None)  # not against current: current is the view being rolled back
+            snaps = view / "snapshots"
+            for d in sorted(snaps.iterdir()) if snaps.is_dir() else []:
+                if not (self.archive / d.name).is_dir() or differences(d, self.archive / d.name):
+                    found.append(f"snapshot {d.name} is not in the archive byte for byte")
+            if found:
+                raise SystemExit(f"site: view {run_id} fails validation; nothing was changed:\n  " + "\n  ".join(found))
+            atomic_write.write_text(self.hold, json.dumps({"view": run_id, "reason": reason, "actor": actor,
+                                                          "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}))
+            self._flip(run_id)
+            print(view)
+            return view
+
+    def release(self) -> list[str]:
+        with self.lock():
+            if not self.hold.exists():
+                raise SystemExit(f"site: {self.hold} is not present; there is no rollback to release")
+            cur = self.current_view()
+            if cur is None:
+                raise SystemExit("site: there is no current view; refusing to release the hold")
+            ids = self.view_ids()
+            dropped = ids[ids.index(cur.name) + 1:]  # view ids sort by age, so these are the nights rolled back
+            for old in dropped:
+                shutil.rmtree(self.views / old)
+                (self.uploaded / old).unlink(missing_ok=True)
+            self.hold.unlink()
+            print(f"site: released the hold on {cur.name}; dropped the rolled-back views: {', '.join(dropped) or 'none'}",
+                  file=sys.stderr)
+            return dropped
+
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("seed", "promote", "check", "mark-uploaded", "pending"):
+    for name in ("seed", "promote", "check", "mark-uploaded", "pending", "restore", "release"):
         p = sub.add_parser(name)
         p.add_argument("--store", type=Path, required=True)
-        if name != "pending":
+        if name not in ("pending", "release"):
             p.add_argument("--run-id", required=True)
+        if name == "restore":
+            p.add_argument("--reason", required=True)
+            p.add_argument("--actor", required=True)
         if name == "seed":
             p.add_argument("--from", dest="source", type=Path, help="a data directory to build the view from instead of current")
             p.add_argument("--git", type=Path, help="git's data directory: its README.md, supplemental/ and legacy/ replace the view's")
@@ -311,6 +358,11 @@ def main(argv=None) -> int:
         site.mark_uploaded(args.run_id)
     elif args.cmd == "pending":
         if run_id := site.pending():
+            print(run_id)
+    elif args.cmd == "restore":
+        site.restore(args.run_id, args.reason, args.actor)
+    elif args.cmd == "release":
+        for run_id in site.release():
             print(run_id)
     return 0
 
