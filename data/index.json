@@ -1,9 +1,17 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-07T17:14:08Z",
+  "generated_at": "2026-12-08T16:58:01Z",
   "keep_api": 5,
-  "latest": "2026-12-04_blis-v0.22.0_ix-api-2026-12-04",
+  "latest": "2026-12-08_blis-v0.23.0_ix-api-2026-12-08",
   "runs": [
+    {
+      "snapshot_id": "2026-12-08_blis-v0.23.0_ix-api-2026-12-08",
+      "generated_at": "2026-12-08T16:52:01Z",
+      "blis_release": "v0.23.0",
+      "ix_release": "api-2026-12-08",
+      "ingest": "api",
+      "path": "snapshots/2026-12-08_blis-v0.23.0_ix-api-2026-12-08/summary.json"
+    },
     {
       "snapshot_id": "2026-12-04_blis-v0.22.0_ix-api-2026-12-04",
       "generated_at": "2026-12-04T06:18:29Z",
@@ -35,14 +43,6 @@
       "ix_release": "api-2026-11-26",
       "ingest": "api",
       "path": "snapshots/2026-11-26_blis-v0.19.1_ix-api-2026-11-26/summary.json"
-    },
-    {
-      "snapshot_id": "2026-11-23_blis-v0.19.0_ix-api-2026-11-23",
-      "generated_at": "2026-11-23T22:10:29Z",
-      "blis_release": "v0.19.0",
-      "ix_release": "api-2026-11-23",
-      "ingest": "api",
-      "path": "snapshots/2026-11-23_blis-v0.19.0_ix-api-2026-11-23/summary.json"
     },
     {
       "snapshot_id": "2026-10-22_blis-v0.12.0_ix-2026-09-28",

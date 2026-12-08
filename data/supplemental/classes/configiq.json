@@ -38,14 +38,14 @@
   },
   "G4": {
    "itl": {
-    "mape": 22.720871554655677,
+    "mape": 22.63754920805414,
     "n": 267,
-    "signed_median": -2.323856957862576
+    "signed_median": -2.254092909243746
    },
    "tpot": {
-    "mape": 23.314997482602703,
+    "mape": 23.258190566854992,
     "n": 267,
-    "signed_median": 1.0157612211510332
+    "signed_median": 0.5573710741449809
    }
   }
  },
@@ -54,14 +54,14 @@
   {
    "accuracy": {
     "itl": {
-     "mape": 19.685473559909795,
+     "mape": 19.598365897010034,
      "n": 150,
-     "signed_median": -15.120249587274
+     "signed_median": -14.394037168805806
     },
     "tpot": {
-     "mape": 20.106294072238047,
+     "mape": 20.006081835787175,
      "n": 150,
-     "signed_median": -11.550678599091697
+     "signed_median": -11.654749658584237
     }
    },
    "gap": null,
@@ -71,12 +71,12 @@
   {
    "accuracy": {
     "itl": {
-     "mape": 45.202884979762786,
+     "mape": 45.27617645347509,
      "n": 36,
      "signed_median": 18.950582891115225
     },
     "tpot": {
-     "mape": 46.12201083527012,
+     "mape": 46.086666807510085,
      "n": 36,
      "signed_median": 27.650844499914122
     }
@@ -88,14 +88,14 @@
   {
    "accuracy": {
     "itl": {
-     "mape": 14.573947841300106,
+     "mape": 14.668660151614926,
      "n": 35,
-     "signed_median": 10.276743494311782
+     "signed_median": 10.250006033830779
     },
     "tpot": {
-     "mape": 18.02453904672019,
+     "mape": 17.944010227669942,
      "n": 35,
-     "signed_median": 11.413892556266457
+     "signed_median": 11.024503751593743
     }
    },
    "gap": null,
@@ -105,14 +105,14 @@
   {
    "accuracy": {
     "itl": {
-     "mape": 25.94232424964481,
+     "mape": 25.747118180475006,
      "n": 30,
-     "signed_median": -18.01454110364967
+     "signed_median": -16.975569798216185
     },
     "tpot": {
-     "mape": 25.076044187553414,
+     "mape": 25.201664110313654,
      "n": 30,
-     "signed_median": -17.354442958074014
+     "signed_median": -17.494381630468034
     }
    },
    "gap": null,
@@ -122,14 +122,14 @@
   {
    "accuracy": {
     "itl": {
-     "mape": 12.374369368767981,
+     "mape": 11.794484434567151,
      "n": 16,
-     "signed_median": -11.213445505311416
+     "signed_median": -10.583389368179034
     },
     "tpot": {
-     "mape": 10.351727167980057,
+     "mape": 10.363394977124166,
      "n": 16,
-     "signed_median": 3.5113374722939694
+     "signed_median": 3.3762477032888563
     }
    },
    "gap": null,
@@ -165,13 +165,13 @@
   "command": "orchestrator/nightly/configiq_night.py: score_configiq.py over every configiq anchor unit, then build_classes.py derive-configiq",
   "dataset": "21cc6eb06b1934485a83b17a93e634ef38b5799e",
   "heads": {
-   "blis": "3e95d7f80876d332f933ba42283cbcecd4d77fd3",
-   "catalog": "3e95d7f80876d332f933ba42283cbcecd4d77fd3",
+   "blis": "a4207bedc7ecc372391f4bc81620793387300b02",
+   "catalog": "a4207bedc7ecc372391f4bc81620793387300b02",
    "dataset": "21cc6eb06b1934485a83b17a93e634ef38b5799e",
-   "harness": "9495802d6b419ee661917127c10d278862b3c0e5",
-   "registry": "3e95d7f80876d332f933ba42283cbcecd4d77fd3"
+   "harness": "d47b00b5609894a8b077b7bb80786c202fd7a0c5",
+   "registry": "a4207bedc7ecc372391f4bc81620793387300b02"
   },
-  "pulled_at": "2026-12-04",
+  "pulled_at": "2026-12-08",
   "split": "none (anchor-only, D9)"
  },
  "refusals": [],
@@ -193,12 +193,6 @@
    "kind": "coefficient_method",
    "points": 267,
    "subject": "cost-model-attention/attention_decode_floor_mla"
-  },
-  {
-   "detail": "",
-   "kind": "coefficient_method",
-   "points": 267,
-   "subject": "cost-model-host-overheads/host_admission_per_request"
   },
   {
    "detail": "",
