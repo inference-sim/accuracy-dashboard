@@ -99,6 +99,8 @@ python3 orchestrator/ingest/contract.py orchestrator/ingest/testdata/contract/ru
                "orchestrator/ingest/test_decision_cases.py", "orchestrator/ingest/test_decision_run.py", "orchestrator/ingest/test_decide_cli.py",
                "orchestrator/ingest/test_decisions_summary.py", "orchestrator/ingest/test_dump_lane_decisions.py",
                "orchestrator/ingest/test_local_score.py"),
+        pytest("Parity of blis estimate with blis run, per regime: level and difference errors, the table, its publication",
+               "orchestrator/ingest/test_parity.py"),
         pytest("Stated settings the run set: the field list's status decides, and the exact translations (cpu_offload_gb, moe_backend, ep_size, a removed variable)",
                "orchestrator/ingest/test_sglang_exact_translations.py", "orchestrator/ingest/test_vllm_stated_rules.py"),
     ],

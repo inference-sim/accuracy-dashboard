@@ -32,6 +32,7 @@ import assess as asx  # noqa: E402
 import commit_distance as cdist  # noqa: E402
 import contract  # noqa: E402
 import decision_cases as dcs  # noqa: E402
+import parity as pty  # noqa: E402
 import engines  # noqa: E402
 import fields as fl  # noqa: E402
 import g1  # noqa: E402
@@ -148,6 +149,9 @@ class Env:
     # A router table other than the catalog's own (cli score --router-table): for an experiment with a
     # candidate entry; a run that uses one is experimental.
     routers_dir: Path | None = None
+    # Also run `blis estimate` on each single-turn point, from the replay's own scenario and trace, and record both Results'
+    # figures on the point (facets `parity`, parity.py). Off by default: it adds one estimate per point.
+    estimate: bool = False
     # A router build (a full commit) to assume where a run records only a wheel version: for an experiment.
     assumed_router_revision: str | None = None
     # An llm-d policy to stand in for a router the table does not map, to measure the two-pool writer's accuracy
@@ -1223,6 +1227,22 @@ def _run_result(o: Outcome, argv: list[str], key: str, cache: Path, env: Env, wo
     return doc
 
 
+def _estimate_parity(o: Outcome, argv: list[str], key: str, pdir: Path, env: Env, work: Path, run_doc: dict,
+                     row: dict, isl: int, osl: int, conc: int) -> dict:
+    """The `parity` facet of a point: the replay's figures beside those of `blis estimate` run on the same inputs (the replay's
+    argument list with the command changed). An estimate the simulator refuses is recorded with its reason, never skipped."""
+    est_argv = [argv[0], "estimate", *argv[2:]]
+    probe = Outcome(point_id=o.point_id, identity=o.identity, row=row, engine=o.engine)
+    est_doc = _run_result(probe, est_argv, hashlib.sha256((key + "\0estimate").encode()).hexdigest(),
+                          pdir / "estimate_result.json", env, work)
+    try:
+        case, config = dcs.case_key(row), dcs.configuration_key(row)
+    except (KeyError, TypeError, ValueError):
+        case = config = None
+    return pty.record_of(run_doc, est_doc, case=case, config=config, conc=conc, engine=o.engine, dataset=f"{isl}:{osl}",
+                         refused=(probe.reasons[0] if probe.reasons else None))
+
+
 # A single-turn point with data-parallel ranks is simulated as ONE instance whose engine holds
 # the whole data-parallel group, its ranks, waves and vLLM's internal balancer (inference-sim
 # cmd/engine_driver_build.go). The scenario still carries the endpoint picker profile
@@ -1418,6 +1438,8 @@ def score_single_turn(o: Outcome, entry: dict, env: Env, work: Path, b: st.Built
                 "image": row.get("image"), "vllm_version": _banner_version(log),
                 # What the decision grades read of this point (decision_cases.py): the measured and the simulated objectives.
                 "decision": dcs.decision_of(row, m, doc, date=ident["measured_date"], records=entry.get("records") or ())}
+    if env.estimate:
+        o.facets["parity"] = _estimate_parity(o, argv, key, pdir, env, work, doc, row, isl, osl, conc)
     o.csv_row = [scen, model, row["hardware"], label, ident["conc"],
                  round(meas_tpot_us, 3), round(s["mean_tpot_us"], 3),
                  round(meas_ttft_us, 3), round(s["mean_ttft_us"], 3),
