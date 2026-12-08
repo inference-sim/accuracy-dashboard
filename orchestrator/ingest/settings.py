@@ -446,11 +446,12 @@ _SAME_NAME = (
     "prefill_schedule_interval", "prefix_cache_retention_interval", "prefix_match_unit", "quantization",
     "scheduling_policy", "stream_interval", "swa_bounded_replay", "watermark",
 )
-# Block keys that only a blis-vllm release which models the field has (M2 added them). The value is
-# written only when the engine's field list calls the field modelled; an older engine's block
-# refuses the key, and its field list does not model the field.
+# Block keys that only a release which models the field has: M2 added the first two, inference-sim#2890
+# (vLLM 3b3ffc977c2a) the rest. The value is written only when the engine's field list calls the field
+# modelled; an older engine's block refuses the key, and its field list does not model the field.
 MODELLED_ONLY = ("engine.enable_chunked_prefill", "engine.language_model_only",
-                 "engine.disable_flashinfer_q_quantization", "engine.speculative.attention_backend")
+                 "engine.disable_flashinfer_q_quantization", "engine.speculative.attention_backend",
+                 "engine.attention_backend", "engine.attention_config_backend")
 # blis-vllm's engine block takes vLLM's own setting names from the M2 classification on (rules/
 # engineconfig/names.go "moves"): a nested config object under its class's name, the rest flat. The
 # scorer builds the block in the earlier names and translates it once, when the field list is the
@@ -460,6 +461,7 @@ VLLM_BLOCK_MOVES = (
     ("decoder_replay_cudagraph_capture_sizes", "compilation_config.decoder_replay_cudagraph_capture_sizes"),
     ("custom_ops", "compilation_config.custom_ops"),
     ("use_trtllm_attention", "attention_config.use_trtllm_attention"),
+    ("attention_config_backend", "attention_config.backend"),
     ("disable_flashinfer_q_quantization", "attention_config.disable_flashinfer_q_quantization"),
     ("mla_prefill_backend", "attention_config.mla_prefill_backend"),
     ("indexer_kv_dtype", "attention_config.indexer_kv_dtype"),
@@ -539,6 +541,8 @@ LOCATIONS = {
     "compilation_config.decoder_replay_cudagraph_capture_sizes": "engine.decoder_replay_cudagraph_capture_sizes",
     "compilation_config.custom_ops": "engine.custom_ops",
     "attention_config.use_trtllm_attention": "engine.use_trtllm_attention",
+    "attention_backend": "engine.attention_backend",
+    "attention_config.backend": "engine.attention_config_backend",
     "attention_config.disable_flashinfer_q_quantization": "engine.disable_flashinfer_q_quantization",
     "attention_config.mla_prefill_backend": "engine.mla_prefill_backend",
     "attention_config.indexer_kv_dtype": "engine.indexer_kv_dtype",

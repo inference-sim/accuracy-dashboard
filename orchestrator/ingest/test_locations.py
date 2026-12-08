@@ -69,8 +69,6 @@ def test_a_location_is_translated_to_vllms_name_and_the_rest_are_unchanged():
     assert st.vllm_location("engine.max_num_seqs") == "engine.max_num_seqs" and st.vllm_location("parallel.tp") == "parallel.tp"
 
 
-
-
 Q_AND_DRAFT = ("attention_config.disable_flashinfer_q_quantization", "speculative_config.attention_backend")
 
 
@@ -98,4 +96,32 @@ def test_q_quantization_and_draft_backend_are_written_for_a_release_that_models_
     c = q_and_draft_decided("modelled")
     assert c.mapped["engine.disable_flashinfer_q_quantization"][1] is True
     assert c.mapped["engine.speculative.attention_backend"][1] == "FLASH_ATTN"
+    assert c.reasons == []
+
+
+BACKENDS = ("attention_backend", "attention_config.backend")
+
+
+def backends_decided(status):
+    # "modelled" is the field list of inference-sim#2890 (vLLM 3b3ffc977c2a): its engine block has attention_backend and
+    # attention_config_backend (engine.go:85,90; names.go:36 moves the second to attention_config.backend). "not_modelled",
+    # leave_unset is inference-sim v0.23.0's, whose block has neither key.
+    ev = {"traces": ["t"]} if status == "modelled" else {"issue": "x/y#1"}
+    est = {"rule": "none"} if status == "modelled" else {"rule": "leave_unset"}
+    f = [{"name": n, "source": "config", "status": status, "evidence": ev, "estimation": est} for n in BACKENDS]
+    lst = fl.parse(json.dumps({"kind": "FieldList", "engine": {"kind": "vllm", "version": "0.35.0"}, "fields": f}))
+    s = {n: st.Setting(path=n, value="FLASHINFER", source="resolved_config", requested=False) for n in BACKENDS}
+    return st.decide(s, lst)
+
+
+def test_attention_backends_are_written_for_a_release_that_models_them():
+    c = backends_decided("modelled")
+    assert c.mapped["engine.attention_backend"][1] == "FLASHINFER"
+    assert c.mapped["engine.attention_config_backend"][1] == "FLASHINFER"
+    assert c.reasons == []
+
+
+def test_attention_backends_are_not_written_for_a_release_that_does_not_model_them():
+    c = backends_decided("not_modelled")
+    assert "engine.attention_backend" not in c.mapped and "engine.attention_config_backend" not in c.mapped
     assert c.reasons == []

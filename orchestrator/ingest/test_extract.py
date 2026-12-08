@@ -279,10 +279,13 @@ def test_every_location_is_a_field_blis_vllm_engine_block_or_the_deployment_name
               "max_num_active_seqs", "watermark", "prefill_schedule_interval", "stream_interval",
               "disable_hybrid_kv_cache_manager", "kv_cache_memory_bytes", "prefix_match_unit",
               "prefix_cache_retention_interval", "kv_events", "max_loras", "max_cpu_loras",
-              "decoder_replay_cudagraph_capture_sizes", "custom_ops", "use_trtllm_attention", "disable_flashinfer_q_quantization", "mla_prefill_backend",
+              "decoder_replay_cudagraph_capture_sizes", "custom_ops", "use_trtllm_attention", "mla_prefill_backend",
               "indexer_kv_dtype", "linear_backend", "enable_chunked_prefill", "language_model_only", "env",
               "enforce_eager",       # enforce_eager: blis-vllm#232 (cudagraph NONE, execution mode substituted)
-              "cpu_offload_gb"}      # cpu_offload_gb: inference-sim#2732 (UVAOffloadConfig.cpu_offload_gb, engines/vllm/core/engineconfig/engine.go)
+              "cpu_offload_gb",      # cpu_offload_gb: inference-sim#2732 (UVAOffloadConfig.cpu_offload_gb, engines/vllm/core/engineconfig/engine.go)
+              # inference-sim#2890 (vLLM 3b3ffc977c2a) models these three; its engine block has each key
+              # (engines/vllm/core/engineconfig/engine.go, names.go moves).
+              "disable_flashinfer_q_quantization", "attention_backend", "attention_config_backend"}
     parallel = {"tp", "pp", "dp", "dp_local", "enable_expert_parallel", "pcp", "dcp"}
     for path, loc in st.LOCATIONS.items():
         top, _, rest = loc.partition(".")
