@@ -1693,8 +1693,8 @@ def test_a_sweep_artifact_of_several_results_gives_the_rows_own_and_never_a_gues
 
 
 def test_attention_q_quantization_and_draft_backend_have_a_place():
-    """blis-vllm at vLLM 3b3ffc977c2acdaebfd3b02ac61ad88584266408 models attention_config.disable_flashinfer_q_quantization
-    and speculative_config.attention_backend (engines/vllm/core/engineconfig/names.go moves): a run that sets them is
+    """inference-sim#2890 (vLLM 3b3ffc977c2acdaebfd3b02ac61ad88584266408) models attention_config.disable_flashinfer_q_quantization
+    and speculative_config.attention_backend (inference-sim engines/vllm/core/engineconfig/names.go moves): a run that sets them is
     written into the engine block under vLLM's names, not refused as setting_differs."""
     assert st.location("attention_config.disable_flashinfer_q_quantization") == "engine.disable_flashinfer_q_quantization"
     assert st.location("speculative_config.attention_backend") == "engine.speculative.attention_backend"

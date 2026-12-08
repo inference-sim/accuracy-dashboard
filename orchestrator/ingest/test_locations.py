@@ -70,17 +70,32 @@ def test_a_location_is_translated_to_vllms_name_and_the_rest_are_unchanged():
 
 
 
-def test_q_quantization_and_draft_backend_are_not_written_for_a_release_that_does_not_model_them():
-    # inference-sim v0.23.0's engines/vllm/fields.json entries for both fields, verbatim except the note text: inert_unproven,
-    # leave_unset. Its engine block refuses either key ("field ... not found in type engineconfig.Engine / Speculative").
-    f = [{"name": n, "source": "config", "status": "inert_unproven", "evidence": {"note": "v0.23.0"},
-          "estimation": {"rule": "leave_unset"}}
-         for n in ("attention_config.disable_flashinfer_q_quantization", "speculative_config.attention_backend")]
+
+Q_AND_DRAFT = ("attention_config.disable_flashinfer_q_quantization", "speculative_config.attention_backend")
+
+
+def q_and_draft_decided(status):
+    # status "inert_unproven" is inference-sim v0.23.0's engines/vllm/fields.json entry for both fields (leave_unset); its engine
+    # block refuses either key ("field ... not found in type engineconfig.Engine / Speculative"). "modelled" is the field list of
+    # inference-sim#2890 (vLLM 3b3ffc977c2a), whose engine block takes them.
+    ev = {"traces": ["t"]} if status == "modelled" else {"note": "v0.23.0"}
+    est = {"rule": "none"} if status == "modelled" else {"rule": "leave_unset"}
+    f = [{"name": n, "source": "config", "status": status, "evidence": ev, "estimation": est} for n in Q_AND_DRAFT]
     lst = fl.parse(json.dumps({"kind": "FieldList", "engine": {"kind": "vllm", "version": "0.23.0"}, "fields": f}))
-    s = {"attention_config.disable_flashinfer_q_quantization": st.Setting(
-             path="attention_config.disable_flashinfer_q_quantization", value=True, source="config", requested=True),
-         "speculative_config.attention_backend": st.Setting(
-             path="speculative_config.attention_backend", value="FLASH_ATTN", source="config", requested=True)}
-    c = st.decide(s, lst)
+    s = {Q_AND_DRAFT[0]: st.Setting(path=Q_AND_DRAFT[0], value=True, source="config", requested=True),
+         Q_AND_DRAFT[1]: st.Setting(path=Q_AND_DRAFT[1], value="FLASH_ATTN", source="config", requested=True)}
+    return st.decide(s, lst)
+
+
+def test_q_quantization_and_draft_backend_are_not_written_for_a_release_that_does_not_model_them():
+    c = q_and_draft_decided("inert_unproven")
     assert "engine.disable_flashinfer_q_quantization" not in c.mapped
     assert "engine.speculative.attention_backend" not in c.mapped
+    assert c.reasons == []
+
+
+def test_q_quantization_and_draft_backend_are_written_for_a_release_that_models_them():
+    c = q_and_draft_decided("modelled")
+    assert c.mapped["engine.disable_flashinfer_q_quantization"][1] is True
+    assert c.mapped["engine.speculative.attention_backend"][1] == "FLASH_ATTN"
+    assert c.reasons == []
