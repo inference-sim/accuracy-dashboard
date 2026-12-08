@@ -84,6 +84,13 @@ on:
         description: "Pre-release preview only: also score configiq with the same build and commit it with the night"
         type: boolean
         default: false
+      # After a rollback (rollback.yml, discussion #207 4.5): git's state/last-run-api.json is still the rolled-back night's,
+      # so an incremental night would skip the delta that was rolled back. This ignores the state file and scores the whole
+      # window, as the first night did. rollback.yml's release dispatches it; nothing else needs it.
+      rescore_window:
+        description: "Ignore last night's state and rescore the whole window (after releasing a rollback)"
+        type: boolean
+        default: false
 
 # Least privilege: read-only by default. Only `publish` gets contents: write.
 permissions:
@@ -250,8 +257,11 @@ jobs:
           BLIS_TAGS: ${{ needs.resolve.outputs.blis_tags }}
           GH_TOKEN: ${{ github.token }}
           DUMP_FORCE: ${{ inputs.force_dump && '--dump-force' || '' }}
+          RESCORE_WINDOW: ${{ inputs.rescore_window && 'true' || 'false' }}
         run: |
           set -euo pipefail
+          # Without last night's state the night is a seed: it scores the whole window and freezes a snapshot.
+          if [ "$RESCORE_WINDOW" = true ]; then rm -f state/last-run-api.json; fi
           # With a store, the pull also keeps listings, run commits, job logs and server logs there ($ARTIFACTS is its zips).
           STORE_FLAG=()
           if [ -n "${NIGHTLY_STORE:-}" ]; then
@@ -491,11 +501,16 @@ jobs:
   # Runs promote's checks on the night's staging and changes nothing (validate_view.py, dump snapshots against the store's
   # current view, the index against the snapshots, the archive's write-once rule; discussion #207, 4.2 item 8). It runs
   # before publish, so a view the store would refuse is never pushed to git.
+  # It also reports a rollback's hold (rollback.yml, discussion #207 4.5): while one is in effect nothing is published, so git,
+  # the store's current view and Pages stay on the restored view. rollback.yml shares this workflow's concurrency group, so a
+  # hold never starts or ends mid-night.
   validate:
     needs: [resolve, run-night]
     if: ${{ needs.run-night.result == 'success' && inputs.sim_commit == '' }}
     runs-on: ${{ vars.NIGHTLY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
+    outputs:
+      held: ${{ steps.hold.outputs.held }}
     env:
       NIGHTLY_STORE: ${{ vars.NIGHTLY_STORE }}
       SITE_ID: ${{ needs.run-night.outputs.site_id }}
@@ -507,12 +522,21 @@ jobs:
       - run: pip install --quiet --require-hashes -r requirements-ci.txt
       - name: Check the night's view against the store
         run: python3 orchestrator/nightly/store_site.py check --store "$NIGHTLY_STORE" --run-id "$SITE_ID"
+      - name: Is a rollback in effect
+        id: hold
+        run: |
+          if [ -e "$NIGHTLY_STORE/site/hold" ]; then
+            echo "::warning title=publishing held::a rollback is in effect ($(cat "$NIGHTLY_STORE/site/hold")); nothing is published until rollback.yml releases it"
+            echo "held=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "held=false" >> "$GITHUB_OUTPUT"
+          fi
 
   # ----------------------------------------------------------------- 4. publish (hosted-safe)
   publish:
     needs: [resolve, run-night, validate]
-    # validate is skipped only for a preview; otherwise a failed validate stops the push.
-    if: ${{ !cancelled() && needs.run-night.result == 'success' && (needs.validate.result == 'success' || needs.validate.result == 'skipped') }}
+    # validate is skipped only for a preview; otherwise a failed validate or a rollback's hold stops the push.
+    if: ${{ !cancelled() && needs.run-night.result == 'success' && (needs.validate.result == 'success' || needs.validate.result == 'skipped') && needs.validate.outputs.held != 'true' }}
     runs-on: ubuntu-latest
     outputs:
       pushed: ${{ steps.pub.outputs.pushed }}

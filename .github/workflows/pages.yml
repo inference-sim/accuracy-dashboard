@@ -4,7 +4,8 @@ name: pages
 # Actions artifact path (Pages source = "GitHub Actions"; no gh-pages branch, no built assets in
 # git). The view is the newest unexpired site-view artifact: the one the nightly's promote job validated and uploaded from
 # the cluster store (discussion #207, 5.2), with every retained snapshot, so the run-picker and A/B compare work. A deploy
-# never needs the cluster, and reads nothing from git's data/, which holds no snapshots (issue #214).
+# never needs the cluster, and reads nothing from git's data/, which holds no snapshots (issue #214). rollback.yml uploads
+# one too, the restored view, and passes site_view_run so this deploy takes exactly that one (discussion #207, 4.5).
 #
 # ONE-TIME repo setting required: Settings → Pages → Build and deployment → Source = "GitHub
 # Actions". Until that is set, the deploy job cannot publish (the build still runs).
@@ -16,6 +17,11 @@ on:
       - "schemas/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
+    inputs:
+      site_view_run:
+        description: "Deploy the site-view of this run id (empty: the newest on main)"
+        type: string
+        default: ""
 
 # Least privilege: read-only by default; the deploy job alone gets the Pages tokens.
 permissions:
@@ -42,15 +48,23 @@ jobs:
       # promote). It refuses a view without its index, its latest summary or a snapshot. One page of 100 is enough: site-view
       # is kept 14 days and uploaded about once a night; revisit if either grows. With none left (no good night in 14 days),
       # a deploy fails and the live site stays as it was until a night uploads one.
+      # site_view_run pins one run's site-view instead (rollback.yml, or by hand); it must also be unexpired and on main.
       - name: Stage the newest site-view artifact for the build
         env:
           GH_TOKEN: ${{ github.token }}
+          PINNED: ${{ inputs.site_view_run }}
         run: |
           set -euo pipefail
-          run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=site-view&per_page=100" \
-            --jq '[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == "main")] | sort_by(.created_at) | last | .workflow_run.id // empty')"
+          if [ -n "${PINNED:-}" ]; then
+            if ! [[ "$PINNED" =~ ^[0-9]+$ ]]; then echo "FATAL: site_view_run must be a run id, got '$PINNED'" >&2; exit 1; fi
+            run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PINNED/artifacts?name=site-view" \
+              --jq '[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == "main")] | last | .workflow_run.id // empty')"
+          else
+            run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=site-view&per_page=100" \
+              --jq '[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == "main")] | sort_by(.created_at) | last | .workflow_run.id // empty')"
+          fi
           if [ -z "$run_id" ]; then
-            echo "FATAL: no unexpired site-view artifact on main; refusing to deploy a dataless site" >&2; exit 1
+            echo "FATAL: no unexpired site-view artifact on main${PINNED:+ in run $PINNED}; refusing to deploy a dataless site" >&2; exit 1
           fi
           rm -rf web/public/data
           mkdir -p web/public/data

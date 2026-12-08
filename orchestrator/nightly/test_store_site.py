@@ -242,50 +242,59 @@ def test_a_hold_stops_promote_and_pending(site):
     assert site.current_view().name == "100" and (site.staging / "200").is_dir()
 
 
-def test_under_a_hold_the_held_nights_carry_forward_and_are_promoted_together_once_it_lifts(site, tmp_path):
+def push(stage: Path, git: Path) -> None:
+    """What publish (or rollback.yml's revert-git) commits: the view's data/ without snapshots (.gitignore)."""
+    shutil.rmtree(git, ignore_errors=True)
+    shutil.copytree(stage, git, ignore=shutil.ignore_patterns("snapshots"))
+
+
+def test_a_rollback_restores_a_kept_view_holds_publishing_and_its_release_drops_the_rolled_back_nights(site, tmp_path):
     git = tmp_path / "git-data"
-
-    def push(stage):  # what publish commits: the night's data/ without snapshots (.gitignore)
-        shutil.rmtree(git, ignore_errors=True)
-        shutil.copytree(stage, git, ignore=shutil.ignore_patterns("snapshots"))
-
-    def held_night(run_id, sid):  # run-night under the hold: seed --git, then score
-        stage = site.seed(run_id, git=git)
-        atomic_write.write_text(stage / "snapshots" / sid / "summary.json", json.dumps(summary(sid)))
-        update_index.main(["--data-dir", str(stage), "--keep-api", "5"])
-        return stage
-
-    a, b = "2026-12-02_blis-v0.20.0_ix-api-2026-12-02", "2026-12-03_blis-v0.20.1_ix-api-2026-12-03"
-    site.hold.write_text("rollback")
-    push(night(site, "200", a))
-    assert site.promote("200") is None  # under the hold promote does nothing
-    failed = held_night("300", b)  # seeded from staging/200, then publish refused it: nothing pushed
-    assert (failed / "snapshots" / a / "summary.json").is_file()
-    stage = held_night("400", b)  # staging/200 survived the failed night, so this one still has a
-    assert sorted(p.name for p in site.staging.iterdir()) == ["200", "400"]
-    assert os.stat(stage / "snapshots" / a / "summary.json").st_ino == os.stat(site.staging / "200" / "snapshots" / a / "summary.json").st_ino
-    push(stage)
-    held_night("500", "2026-12-04_blis-v0.20.2_ix-api-2026-12-04")  # git matches 400, so 200 goes; a lives on in 400
-    assert sorted(p.name for p in site.staging.iterdir()) == ["400", "500"]
-    assert site.current_view().name == "100" and not (site.archive / a).exists()
-    site.hold.unlink()
-    with pytest.raises(SystemExit, match="rerun promote --run-id 400"):
-        site.seed("600", git=git)
-    site.promote("400")
-    assert (site.archive / a).is_dir() and (site.archive / b).is_dir()
-    assert {r["path"] for r in json.loads((site.current_view() / "index.json").read_text())["runs"]} >= {
-        f"snapshots/{a}/summary.json", f"snapshots/{b}/summary.json"}
-    assert site.seed("600", git=git).name == "600"
+    bad = "2026-12-02_blis-v0.20.0_ix-api-2026-12-02"
+    push(night(site, "200", bad), git)
+    site.promote("200")
+    site.mark_uploaded("200")
+    archived = tree_bytes(site.archive)
+    assert site.restore("100", "a scoring bug in 200", "someone") == site.views / "100"
+    assert site.current_view().name == "100"
+    assert json.loads(site.hold.read_text())["view"] == "100" and json.loads(site.hold.read_text())["actor"] == "someone"
+    assert tree_bytes(site.archive) == archived  # history is never touched
+    assert site.pending() is None  # the newer view 200 is not finished while held
+    push(site.current_view(), git)  # revert-git
+    held = night(site, "300")  # nights still run under the hold, and are never promoted
+    assert site.promote("300") is None and site.current_view().name == "100" and held.is_dir()
+    assert site.release() == ["200"]
+    assert not site.hold.exists() and site.view_ids() == ["100"] and not (site.uploaded / "200").exists()
+    assert (site.archive / bad).is_dir() and site.pending() is None  # 200 is never promoted again
+    assert site.seed("400", git=git).name == "400"
 
 
-def test_under_a_hold_a_seed_is_refused_when_no_staging_holds_the_pushed_night(site, tmp_path):
+def test_under_a_hold_a_seed_is_refused_while_git_still_holds_the_rolled_back_night(site, tmp_path):
     git = tmp_path / "git-data"
-    shutil.copytree(night(site, "200", "2026-12-02_blis-v0.20.0_ix-api-2026-12-02"), git,
-                    ignore=shutil.ignore_patterns("snapshots"))
-    shutil.rmtree(site.staging / "200")
-    site.hold.write_text("rollback")
-    with pytest.raises(SystemExit, match="no staging holds the night publish pushed"):
+    push(night(site, "200", "2026-12-02_blis-v0.20.0_ix-api-2026-12-02"), git)
+    site.promote("200")
+    site.restore("100", "bad night", "someone")  # revert-git then failed: git still lists 200's snapshot
+    with pytest.raises(SystemExit, match="rerun rollback.yml"):
         site.seed("300", git=git)
+
+
+def test_a_restore_is_refused_for_a_missing_or_invalid_view_and_changes_nothing(site):
+    night(site, "200")
+    site.promote("200")
+    with pytest.raises(SystemExit, match="no view 999 to restore"):
+        site.restore("999", "r", "a")
+    (site.views / "100" / "latest" / "summary.json").write_text("{trunc")
+    with pytest.raises(SystemExit, match="fails validation"):
+        site.restore("100", "r", "a")
+    assert not site.hold.exists() and site.current_view().name == "200"
+
+
+def test_a_restore_to_the_current_view_is_a_rehearsal_and_its_release_drops_nothing(site):
+    site.restore("100", "rehearsal", "someone")
+    assert site.current_view().name == "100" and site.hold.exists()
+    assert site.release() == [] and site.view_ids() == ["100"]
+    with pytest.raises(SystemExit, match="no rollback to release"):
+        site.release()
 
 
 def test_only_the_newest_seven_views_are_kept_and_history_is_not(site):
@@ -329,6 +338,9 @@ def test_the_cli_runs_each_subcommand_the_workflow_calls(tmp_path, capsys):
     assert ss.main(["pending", *store]) == 0 and capsys.readouterr().out == "100\n"
     assert ss.main(["mark-uploaded", *store, "--run-id", "100"]) == 0
     assert ss.main(["pending", *store]) == 0 and capsys.readouterr().out == ""
+    assert ss.main(["restore", *store, "--run-id", "100", "--reason", "rehearsal", "--actor", "someone"]) == 0
+    assert capsys.readouterr().out.strip().endswith("site/views/100")
+    assert ss.main(["release", *store]) == 0 and capsys.readouterr().out == ""  # a rehearsal drops nothing
 
 
 def test_check_finds_an_archive_collision_and_changes_nothing(site, capsys):
@@ -340,3 +352,23 @@ def test_check_finds_an_archive_collision_and_changes_nothing(site, capsys):
     assert ss.main(["check", "--store", str(site.store), "--run-id", "200"]) == 1
     assert "write-once" in capsys.readouterr().err
     assert [tree_bytes(d) for d in (site.archive, site.views, stage)] == before and site.current_view().name == "100"
+
+
+def test_a_rollback_holds_the_nightly_and_deploys_exactly_the_restored_view():
+    """rollback.yml and api-nightly.yml share the store, so they share a concurrency group; under the hold nothing publishes."""
+    import yaml
+    wf = lambda name: yaml.safe_load((REPO / ".github" / "workflows" / name).read_text())  # noqa: E731
+    rb, night_, pages = wf("rollback.yml"), wf("api-nightly.yml"), wf("pages.yml")
+    assert rb["concurrency"] == night_["concurrency"] == {"group": "api-nightly", "cancel-in-progress": False}
+    jobs = rb["jobs"]
+    assert "store_site.py restore" in jobs["restore"]["steps"][-2]["run"]
+    assert jobs["restore"]["steps"][-1]["with"]["name"] == "site-view"
+    assert "orchestrator/nightly/publish.sh" in jobs["revert-git"]["steps"][-1]["run"]
+    assert "site_view_run=\"$GITHUB_RUN_ID\"" in jobs["pages"]["steps"][0]["run"]
+    assert "store_site.py release" in jobs["release"]["steps"][-1]["run"]
+    assert jobs["rescore"]["if"] == "${{ needs.release.outputs.rescore == 'true' }}"
+    assert "rescore_window=true" in jobs["rescore"]["steps"][0]["run"]
+    assert "site_view_run" in pages[True]["workflow_dispatch"]["inputs"]
+    assert "rescore_window" in night_[True]["workflow_dispatch"]["inputs"]
+    assert "needs.validate.outputs.held != 'true'" in night_["jobs"]["publish"]["if"]
+    assert night_["jobs"]["validate"]["outputs"]["held"] == "${{ steps.hold.outputs.held }}"

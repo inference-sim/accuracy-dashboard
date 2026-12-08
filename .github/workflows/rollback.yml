@@ -1,0 +1,170 @@
+name: rollback
+
+# Roll the published site back to a view the store kept, or release a rollback (discussion #207, 4.5).
+#
+# Rollback (view and reason set): restore checks views/<view> with promote's validations, writes /store/site/hold, flips
+# current to it and uploads it as a new site-view; revert-git pushes that view's data/ (all but README.md, which is edited by
+# hand) to main; pages deploys exactly that site-view. Pages, git's data/ and the store's current view then show one view.
+# While the hold is in effect nights still run and pull, so nothing upstream deletes is lost, but promote does nothing and
+# api-nightly's publish is skipped. A held view's site-view expires after 14 days like any other: rerun the rollback with
+# the same view to upload it again.
+#
+# Release (release: true): once the cause is fixed, release deletes the views newer than current (the nights rolled back;
+# their snapshots stay in archive/), deletes the hold, and, when it deleted any, dispatches api-nightly with rescore_window,
+# since git's state/last-run-api.json is still the rolled-back night's and an incremental night would skip its delta.
+#
+# The views kept: `ls /store/site/views` on the runner, or the run ids of the last 7 api-nightly runs that promoted. A rehearsal
+# restores the current view itself and releases it: nothing changes but the hold, and no rescore follows.
+on:
+  workflow_dispatch:
+    inputs:
+      view:
+        description: "The run id of the view to restore, as in /store/site/views (e.g. 47657966850-1); empty to release"
+        type: string
+        default: ""
+      reason:
+        description: "Why (recorded in the hold and the commit)"
+        type: string
+        default: ""
+      release:
+        description: "Release the rollback in effect and rescore the window"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# api-nightly's group: a rollback never starts mid-night, and a night queued behind it sees the hold. GitHub keeps one pending
+# run per group, so a night scheduled while this one waits cancels it; check that it ran.
+concurrency:
+  group: api-nightly
+  cancel-in-progress: false
+
+jobs:
+  # ----------------------------------------------------------------- rollback
+  restore:
+    if: ${{ !inputs.release }}
+    runs-on: ${{ vars.NIGHTLY_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    outputs:
+      view: ${{ steps.r.outputs.view }}
+    env:
+      NIGHTLY_STORE: ${{ vars.NIGHTLY_STORE }}
+      VIEW: ${{ inputs.view }}
+      REASON: ${{ inputs.reason }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.13"
+      - run: pip install --quiet --require-hashes -r requirements-ci.txt
+      - name: Restore the view and hold publishing
+        id: r
+        run: |
+          set -euo pipefail
+          if [ -z "${NIGHTLY_STORE:-}" ]; then echo "::error::set NIGHTLY_STORE: the views live only in the store"; exit 1; fi
+          if ! [[ "$VIEW" =~ ^[0-9]+-[0-9]+$ ]]; then echo "::error::view must be a run id in /store/site/views, got '$VIEW'"; exit 1; fi
+          if [ -z "$REASON" ]; then echo "::error::a rollback needs a reason"; exit 1; fi
+          python3 orchestrator/nightly/store_site.py restore --store "$NIGHTLY_STORE" --run-id "$VIEW" \
+            --reason "$REASON" --actor "$GITHUB_ACTOR"
+          echo "view=$NIGHTLY_STORE/site/views/$VIEW" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: site-view
+          path: ${{ steps.r.outputs.view }}
+          retention-days: 14
+          if-no-files-found: error
+
+  # Pushes as api-nightly's publish does (PUBLISH_PAT, the ruleset's bypass actor), through publish.sh, so the same checks run
+  # on the tree first. The site-view carries the view's snapshots for checks.sh (the legacy id prune); .gitignore keeps them out
+  # of the commit. Nothing to commit (a rehearsal on the current view) pushes nothing.
+  revert-git:
+    needs: restore
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      VIEW: ${{ inputs.view }}
+      REASON: ${{ inputs.reason }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          token: ${{ secrets.PUBLISH_PAT }}
+          persist-credentials: true
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: site-view
+          path: restored
+      - name: Push the restored view's data to main
+        run: |
+          set -euo pipefail
+          pip install --quiet --require-hashes -r requirements-ci.txt
+          python3 orchestrator/nightly/validate_view.py restored
+          if [ -f data/README.md ]; then cp data/README.md restored/README.md; fi
+          rm -rf data; mv restored data
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          rc=0
+          bash orchestrator/nightly/publish.sh "rollback: restore view $VIEW ($REASON) [skip ci]" || rc=$?
+          if [ "$rc" = 10 ]; then echo "git already holds view $VIEW"; exit 0; fi
+          if [ "$rc" != 0 ]; then echo "FATAL: a check failed or the commit failed (status $rc); nothing was pushed"; exit "$rc"; fi
+          for attempt in 1 2 3; do
+            if git pull --rebase --autostash origin "${GITHUB_REF_NAME}" && git push; then exit 0; fi
+            echo "push rejected (main advanced); retry $attempt"; sleep 5
+          done
+          echo "FATAL: could not push after 3 rebase+retry attempts; rerun this job before the next night"; exit 1
+
+  pages:
+    needs: revert-git
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write # dispatch the Pages deploy
+    steps:
+      - name: Deploy the restored view to Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref "${GITHUB_REF_NAME}" -f site_view_run="$GITHUB_RUN_ID"
+
+  # ----------------------------------------------------------------- release
+  release:
+    if: ${{ inputs.release }}
+    runs-on: ${{ vars.NIGHTLY_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    outputs:
+      rescore: ${{ steps.rel.outputs.rescore }}
+    env:
+      NIGHTLY_STORE: ${{ vars.NIGHTLY_STORE }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.13"
+      - run: pip install --quiet --require-hashes -r requirements-ci.txt
+      - name: Release the hold
+        id: rel
+        run: |
+          set -euo pipefail
+          if [ -z "${NIGHTLY_STORE:-}" ]; then echo "::error::set NIGHTLY_STORE: the hold lives in the store"; exit 1; fi
+          dropped="$(python3 orchestrator/nightly/store_site.py release --store "$NIGHTLY_STORE")"
+          echo "rescore=$([ -n "$dropped" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+  rescore:
+    needs: release
+    if: ${{ needs.release.outputs.rescore == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write # dispatch the night
+    steps:
+      - name: Rescore the window
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run api-nightly.yml --repo "$GITHUB_REPOSITORY" --ref "${GITHUB_REF_NAME}" -f rescore_window=true

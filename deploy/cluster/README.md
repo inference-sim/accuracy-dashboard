@@ -86,6 +86,17 @@ Nothing here holds a credential. The one secret is created by hand (step 3).
 
 Edit `runner-values.yaml` and run `helm upgrade blis-dashboard-nightly <same chart and version> -n blis-accuracy -f deploy/cluster/runner-values.yaml`; the controller likewise, with `controller-values.yaml` and `--skip-crds`. A runner already running a job finishes it on the old template. When `harness/harness.pin` moves `GO_VERSION`, move the `go-toolchain` image to the matching `golang:<version>-bookworm` digest; `orchestrator/test_cluster_deploy.py` fails until they match. `setup-python` is not seeded: it downloads Python 3.13 on every night, which inference-sim's cluster runners found slow on the cluster's egress (inference-sim#2752), so check that step's time on the first night.
 
+## Rolling back a bad night
+
+A night that published bad data is undone by `rollback.yml` (discussion #207, 4.5), not by flipping `current` by hand: Pages reads the `site-view` artifact and git already holds the night's `data/`, so a flip alone would leave the three disagreeing.
+
+1. **Pick the view.** The store keeps the newest 7 views; each is named by the api-nightly run that promoted it (`ls /store/site/views` from a runner pod).
+2. **Roll back:** dispatch `rollback.yml` with `view` (e.g. `47657966850-1`) and `reason`. It checks the view, writes `/store/site/hold`, flips `current`, uploads the view as a new `site-view`, pushes its `data/` to `main` and deploys Pages from exactly that artifact.
+3. **While held,** nights still run and pull, but `promote` does nothing and `publish` is skipped (the validate job logs a warning naming the hold). A hold that outlasts the `site-view`'s 14 days needs `rollback.yml` rerun with the same view, or a push to `web/**` cannot deploy.
+4. **Release** once the cause is fixed: dispatch `rollback.yml` with `release: true`. It drops the views newer than the restored one (their snapshots stay in `archive/`), deletes the hold, and starts `api-nightly.yml` with `rescore_window: true`, which scores the whole window and publishes as usual.
+
+A rehearsal restores the current view itself, then releases it: nothing changes but the hold, and no rescore follows, since no view was dropped. If the night that follows a release would freeze a snapshot id the archive already holds with other bytes (a rollback and its release on the bad night's own day), promote refuses it: rerun the night the next day.
+
 ## Rolling back to GitHub-hosted runners
 
 The snapshots are only in the store (step 7), so a hosted night has nothing to seed from. To go back, first restore `data/snapshots/` into git (from `/store/site/current/snapshots/`, or from git history before issue #214 removed it) and revert that change, then delete the `NIGHTLY_*` repository variables; the next night runs on `ubuntu-latest` with the `actions/cache` artifact cache. Never delete the PVC while git lacks the snapshots. Once they are back, the PVC can stay (it keeps the data for a later return) or be removed with `helm uninstall blis-dashboard-nightly -n blis-accuracy` and `oc delete pvc -n blis-accuracy ix-store`, which deletes the kept data for good (reclaim policy `Delete`). The controller can be removed with `helm uninstall arc-blis-accuracy -n blis-accuracy` once no runner set is left.
@@ -94,4 +105,4 @@ The snapshots are only in the store (step 7), so a hosted night has nothing to s
 
 The store keeps raw upstream responses, not frozen points: every night still freezes the points it scores again (the log still says `pull: reuse 0 frozen`), but from local bytes, so the cost left is CPU rather than downloads. A frozen entry holds fields derived from that night's vLLM ref and code (the build's commit distance, recipe checkpoints, reasons), so reusing entries across a BLIS release would score against stale fields; discussion #207, revision 5.
 
-The rest of discussion #207 comes later: the `nightly-trigger` CronJob and watchdog, rollback, and backup. Until the backup lands, the store holds the only live copy of the snapshots (git history keeps those committed before issue #214), so losing the PVC loses every snapshot since then.
+The rest of discussion #207 comes later: the `nightly-trigger` CronJob and watchdog, backup, and correcting an archived snapshot (`supersede`). Until the backup lands, the store holds the only live copy of the snapshots (git history keeps those committed before issue #214), so losing the PVC loses every snapshot since then.
