@@ -279,7 +279,7 @@ def test_every_location_is_a_field_blis_vllm_engine_block_or_the_deployment_name
               "max_num_active_seqs", "watermark", "prefill_schedule_interval", "stream_interval",
               "disable_hybrid_kv_cache_manager", "kv_cache_memory_bytes", "prefix_match_unit",
               "prefix_cache_retention_interval", "kv_events", "max_loras", "max_cpu_loras",
-              "decoder_replay_cudagraph_capture_sizes", "custom_ops", "use_trtllm_attention", "mla_prefill_backend",
+              "decoder_replay_cudagraph_capture_sizes", "custom_ops", "use_trtllm_attention", "disable_flashinfer_q_quantization", "mla_prefill_backend",
               "indexer_kv_dtype", "linear_backend", "enable_chunked_prefill", "language_model_only", "env",
               "enforce_eager",       # enforce_eager: blis-vllm#232 (cudagraph NONE, execution mode substituted)
               "cpu_offload_gb"}      # cpu_offload_gb: inference-sim#2732 (UVAOffloadConfig.cpu_offload_gb, engines/vllm/core/engineconfig/engine.go)
@@ -1690,3 +1690,17 @@ def test_a_sweep_artifact_of_several_results_gives_the_rows_own_and_never_a_gues
     with pytest.raises(ValueError, match="2 of them the row's"):
         art.read_result_json(_zip({"a.json": doc(8), "b.json": doc(8)}), row)
     assert art.read_result_json(_zip({"a.json": doc(8)}), row)["conc"] == 8   # one result: as before
+
+
+def test_attention_q_quantization_and_draft_backend_have_a_place():
+    """blis-vllm at vLLM 3b3ffc977c2acdaebfd3b02ac61ad88584266408 models attention_config.disable_flashinfer_q_quantization
+    and speculative_config.attention_backend (engines/vllm/core/engineconfig/names.go moves): a run that sets them is
+    written into the engine block under vLLM's names, not refused as setting_differs."""
+    assert st.location("attention_config.disable_flashinfer_q_quantization") == "engine.disable_flashinfer_q_quantization"
+    assert st.location("speculative_config.attention_backend") == "engine.speculative.attention_backend"
+    assert st.vllm_location("engine.disable_flashinfer_q_quantization") == "engine.attention_config.disable_flashinfer_q_quantization"
+    assert st.vllm_location("engine.speculative.attention_backend") == "engine.speculative_config.attention_backend"
+    block = st.to_vllm_block({"disable_flashinfer_q_quantization": True,
+                              "speculative": {"method": "mtp", "num_spec_tokens": 2, "attention_backend": "FLASHINFER_MLA"}})
+    assert block == {"attention_config": {"disable_flashinfer_q_quantization": True},
+                     "speculative_config": {"method": "mtp", "num_speculative_tokens": 2, "attention_backend": "FLASHINFER_MLA"}}
