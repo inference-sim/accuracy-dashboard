@@ -4,7 +4,8 @@ name: rollback
 #
 # Rollback (view and reason set): restore checks views/<view> with promote's validations, writes /store/site/hold, flips
 # current to it and uploads it as a new site-view; revert-git pushes that view's data/ (all but README.md, supplemental/ and
-# legacy/, which git owns and are edited by hand) to main; pages deploys exactly that site-view. Pages, git's data/ and the store's current view then show one view.
+# legacy/, which git owns and are edited by hand) to main; pages deploys exactly that site-view. Pages, git's data/ and the
+# store's current view then show one view.
 # While the hold is in effect nights still run and pull, so nothing upstream deletes is lost, but promote does nothing and
 # api-nightly's publish is skipped. A held view's site-view expires after 14 days like any other: rerun the rollback with
 # the same view to upload it again.
