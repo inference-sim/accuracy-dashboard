@@ -13,6 +13,8 @@ import { SummaryTable } from './components/SummaryTable'
 import { Dropdown } from './components/Dropdown'
 import { Compare } from './components/Compare'
 import { DecisionGrades } from './components/Decisions'
+import { Parity } from './components/Parity'
+import { fetchParity, ParityNotPublished, type ParityDoc } from './parity'
 import { Headline } from './components/Headline'
 import { Slices } from './components/Slices'
 import { gateHeadline, MIN_ROLE_KEYS } from './slice'
@@ -50,6 +52,7 @@ export function App({
   classesError = null,
   funnel = null,
   funnelError = null,
+  parity = null,
 }: {
   summary: Summary | null
   /** The second run's snapshot for the A-vs-B compare view; null = single-run mode. */
@@ -65,6 +68,8 @@ export function App({
   /** Test seam: the sources page's data (funnel.json). In the browser it is fetched when the Sources tab opens. */
   funnel?: FunnelDoc | null
   funnelError?: string | null
+  /** Test seam: the parity table. In the browser the newest release's table is fetched once, and the section is absent when none is published. */
+  parity?: ParityDoc | null
 }) {
   const [route, setRoute] = useState<RouteState>(() =>
     parseRoute(hasWindow ? window.location.hash : (initialHash ?? '')),
@@ -76,6 +81,7 @@ export function App({
   const [funnelDoc, setFunnelDoc] = useState<FunnelDoc | null>(funnel)
   const [funnelFail, setFunnelFail] = useState<string | null>(funnelError)
   const [funnelMissing, setFunnelMissing] = useState(false)
+  const [parityDoc, setParityDoc] = useState<ParityDoc | null>(parity)
 
   useEffect(() => {
     if (!hasWindow) return
@@ -95,6 +101,20 @@ export function App({
       live = false
     }
   }, [route.view, classesDoc, classesFail])
+
+  // The parity table is read once; a site that publishes none shows no section.
+  useEffect(() => {
+    if (!hasWindow || parityDoc) return
+    let live = true
+    fetchParity()
+      .then((doc) => live && setParityDoc(doc))
+      .catch((e: Error) => {
+        if (!(e instanceof ParityNotPublished)) console.warn(e.message)
+      })
+    return () => {
+      live = false
+    }
+  }, [parityDoc])
 
   // The sources page's data loads when its tab opens, once, from the same site as the summary.
   useEffect(() => {
@@ -210,6 +230,7 @@ export function App({
           setSort={setSort}
           expanded={expanded}
           setExpanded={setExpanded}
+          parity={parityDoc}
         />
       </ErrorBoundary>
     </Shell>
@@ -259,7 +280,9 @@ function Overview({
   setSort,
   expanded,
   setExpanded,
+  parity,
 }: {
+  parity: ParityDoc | null
   summary: Summary
   route: RouteState
   update: (n: Partial<RouteState>) => void
@@ -369,6 +392,8 @@ function Overview({
       />
 
       {summary.decisions && <DecisionGrades d={summary.decisions} />}
+
+      {parity && <Parity doc={parity} />}
 
       {hasV3Shape(summary) && (
         <Slices

@@ -444,3 +444,5 @@ table.dectbl td.toofew{font-size:11.5px}
 .decisions .dec-extra path{stroke:var(--over-ink);stroke-width:2;fill:none}
 .decisions .dec-missed circle:not(.dec-ring){fill:none;stroke:var(--warn-ink);stroke-width:2}
 table.dectbl .dec-descriptive{font-weight:600;color:var(--warn-ink);background:var(--warn-bg);border:1px solid var(--warn-line);padding:1px 6px;border-radius:3px;margin-left:6px;font-size:12px}
+.parity .parity-box{max-width:none}
+.parity table.dectbl th.num,.parity table.dectbl td.num{font-variant-numeric:tabular-nums}
