@@ -289,6 +289,15 @@ def test_a_restore_is_refused_for_a_missing_or_invalid_view_and_changes_nothing(
     assert not site.hold.exists() and site.current_view().name == "200"
 
 
+def test_views_sort_by_run_then_attempt_so_release_drops_only_the_newer_runs(site):
+    for run_id in ("47657966850-10", "47657966851-1", "47657966850-9"):
+        (site.views / run_id).mkdir()
+    assert site.view_ids() == ["100", "47657966850-9", "47657966850-10", "47657966851-1"]
+    site._flip("47657966850-10")
+    site.hold.write_text("rollback")
+    assert site.release() == ["47657966851-1"]
+
+
 def test_a_restore_to_the_current_view_is_a_rehearsal_and_its_release_drops_nothing(site):
     site.restore("100", "rehearsal", "someone")
     assert site.current_view().name == "100" and site.hold.exists()
@@ -370,5 +379,16 @@ def test_a_rollback_holds_the_nightly_and_deploys_exactly_the_restored_view():
     assert "rescore_window=true" in jobs["rescore"]["steps"][0]["run"]
     assert "site_view_run" in pages[True]["workflow_dispatch"]["inputs"]
     assert "rescore_window" in night_[True]["workflow_dispatch"]["inputs"]
+    # The rescore night (or any night whose state is the rolled-back night's) drops the state and rescores configiq with the
+    # newest release: resolve_blis.sh decides both, and run-night reads them from resolve.
+    resolve = night_["jobs"]["resolve"]
+    assert resolve["outputs"]["rescore"] == "${{ steps.r.outputs.rescore }}"
+    assert resolve["steps"][-1]["env"]["RESCORE_WINDOW"] == "${{ inputs.rescore_window && 'true' || 'false' }}"
+    steps = {s.get("name"): s for s in night_["jobs"]["run-night"]["steps"]}
+    assert steps["Score the release"]["env"]["RESCORE_WINDOW"] == "${{ needs.resolve.outputs.rescore }}"
+    assert "rm -f state/last-run-api.json" in steps["Score the release"]["run"]
+    assert steps["Score configiq with the night's build"]["if"] == "${{ needs.resolve.outputs.configiq == 'true' }}"
+    for job in ("restore", "release"):  # never from another branch: Pages deploys only main's site-view
+        assert 'if [ "$GITHUB_REF" != refs/heads/main ]' in jobs[job]["steps"][-2 if job == "restore" else -1]["run"]
     assert "needs.validate.outputs.held != 'true'" in night_["jobs"]["publish"]["if"]
     assert night_["jobs"]["validate"]["outputs"]["held"] == "${{ steps.hold.outputs.held }}"

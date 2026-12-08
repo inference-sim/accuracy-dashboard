@@ -86,7 +86,9 @@ on:
         default: false
       # After a rollback (rollback.yml, discussion #207 4.5): git's state/last-run-api.json is still the rolled-back night's,
       # so an incremental night would skip the delta that was rolled back. This ignores the state file and scores the whole
-      # window, as the first night did. rollback.yml's release dispatches it; nothing else needs it.
+      # window, as the first night did (and rescores configiq with the newest release). rollback.yml's release dispatches it.
+      # A night whose state names another snapshot than git's latest summary does the same unasked (resolve_blis.sh `rescore`),
+      # so a rescore that was canceled or failed is redone by the next night.
       rescore_window:
         description: "Ignore last night's state and rescore the whole window (after releasing a rollback)"
         type: boolean
@@ -112,6 +114,7 @@ jobs:
       blis_tags: ${{ steps.r.outputs.blis_tags }}
       more: ${{ steps.r.outputs.more }}
       configiq: ${{ steps.r.outputs.configiq }}
+      rescore: ${{ steps.r.outputs.rescore }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - id: r
@@ -119,6 +122,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SIM_COMMIT: ${{ inputs.sim_commit }}
           CONFIGIQ_PREVIEW: ${{ inputs.configiq_preview }}
+          RESCORE_WINDOW: ${{ inputs.rescore_window && 'true' || 'false' }}
         run: |
           set -euo pipefail
           if [ -n "$SIM_COMMIT" ]; then
@@ -126,7 +130,8 @@ jobs:
             if ! [[ "$SIM_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
               echo "FATAL: sim_commit must be a full 40-hex commit of inference-sim, got '$SIM_COMMIT'"; exit 1
             fi
-            { echo "blis_tags=$SIM_COMMIT"; echo "blis_tag=$SIM_COMMIT"; echo "more=false"; echo "configiq=$CONFIGIQ_PREVIEW"; } >> "$GITHUB_OUTPUT"
+            { echo "blis_tags=$SIM_COMMIT"; echo "blis_tag=$SIM_COMMIT"; echo "more=false"; echo "configiq=$CONFIGIQ_PREVIEW"
+              echo "rescore=$RESCORE_WINDOW"; } >> "$GITHUB_OUTPUT"
           else
             bash orchestrator/resolve_blis.sh
           fi
@@ -257,7 +262,7 @@ jobs:
           BLIS_TAGS: ${{ needs.resolve.outputs.blis_tags }}
           GH_TOKEN: ${{ github.token }}
           DUMP_FORCE: ${{ inputs.force_dump && '--dump-force' || '' }}
-          RESCORE_WINDOW: ${{ inputs.rescore_window && 'true' || 'false' }}
+          RESCORE_WINDOW: ${{ needs.resolve.outputs.rescore }}
         run: |
           set -euo pipefail
           # Without last night's state the night is a seed: it scores the whole window and freezes a snapshot.

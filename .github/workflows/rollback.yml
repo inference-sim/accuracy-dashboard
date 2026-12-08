@@ -4,15 +4,18 @@ name: rollback
 #
 # Rollback (view and reason set): restore checks views/<view> with promote's validations, writes /store/site/hold, flips
 # current to it and uploads it as a new site-view; revert-git pushes that view's data/ (all but README.md, supplemental/ and
-# legacy/, which git owns and are edited by hand) to main; pages deploys exactly that site-view. Pages, git's data/ and the
-# store's current view then show one view.
+# legacy/, which git owns and are edited by hand) to main; pages deploys exactly that site-view. Pages and the store's current
+# view then show the restored view. git's data/ matches it but for those three, which can differ (a release night writes the
+# configiq pair in supplemental/) until the release's rescore scores the newest release, and its configiq, again.
 # While the hold is in effect nights still run and pull, so nothing upstream deletes is lost, but promote does nothing and
 # api-nightly's publish is skipped. A held view's site-view expires after 14 days like any other: rerun the rollback with
-# the same view to upload it again.
+# the same view to upload it again. Both run only from main, the branch Pages deploys from.
 #
 # Release (release: true): once the cause is fixed, release deletes the views newer than current (the nights rolled back;
 # their snapshots stay in archive/), deletes the hold, and, when it deleted any, dispatches api-nightly with rescore_window,
-# since git's state/last-run-api.json is still the rolled-back night's and an incremental night would skip its delta.
+# since git's state/last-run-api.json is still the rolled-back night's and an incremental night would skip its delta. If that
+# night is canceled or fails, the next one rescores anyway: its state names another snapshot than git's latest summary
+# (resolve_blis.sh `rescore`).
 #
 # The views kept: `ls /store/site/views` on the runner, or the run ids of the last 7 api-nightly runs that promoted. A rehearsal
 # restores the current view itself and releases it: nothing changes but the hold, and no rescore follows.
@@ -63,6 +66,7 @@ jobs:
         id: r
         run: |
           set -euo pipefail
+          if [ "$GITHUB_REF" != refs/heads/main ]; then echo "::error::dispatch rollback.yml from main: Pages deploys only main's site-view"; exit 1; fi
           if [ -z "${NIGHTLY_STORE:-}" ]; then echo "::error::set NIGHTLY_STORE: the views live only in the store"; exit 1; fi
           if ! [[ "$VIEW" =~ ^[0-9]+-[0-9]+$ ]]; then echo "::error::view must be a run id in /store/site/views, got '$VIEW'"; exit 1; fi
           if [ -z "$REASON" ]; then echo "::error::a rollback needs a reason"; exit 1; fi
@@ -158,6 +162,7 @@ jobs:
         id: rel
         run: |
           set -euo pipefail
+          if [ "$GITHUB_REF" != refs/heads/main ]; then echo "::error::dispatch rollback.yml from main, as the rollback was"; exit 1; fi
           if [ -z "${NIGHTLY_STORE:-}" ]; then echo "::error::set NIGHTLY_STORE: the hold lives in the store"; exit 1; fi
           if [ -n "$VIEW" ]; then echo "::error::release ignores view; leave view empty to release, or release unset to roll back"; exit 1; fi
           dropped="$(python3 orchestrator/nightly/store_site.py release --store "$NIGHTLY_STORE")"

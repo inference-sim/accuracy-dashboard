@@ -682,10 +682,10 @@ def test_resolve_blis_names_every_unscored_release_oldest_first_else_the_newest(
                   "print('\\n'.join(r['tagName'] for r in sorted(rel, key=lambda r: r['createdAt'])))\n")
     gh.chmod(0o755)
 
-    def run():
+    def run(**extra):
         out = tmp_path / "out"
         out.unlink(missing_ok=True)
-        env = {"PATH": f"{bin_}:/usr/bin:/bin", "GITHUB_OUTPUT": str(out)}
+        env = {"PATH": f"{bin_}:/usr/bin:/bin", "GITHUB_OUTPUT": str(out), **extra}
         work = tmp_path / "repo"
         r = subprocess.run(["bash", str(work / "orchestrator" / "resolve_blis.sh")], env=env,
                            capture_output=True, text=True)
@@ -705,14 +705,32 @@ def test_resolve_blis_names_every_unscored_release_oldest_first_else_the_newest(
     # release is published before the next begins (COV-9), so a later failure cannot lose it.
     # configiq is rescored only on the night the newest release is scored for the first time: not on an earlier release of the
     # backlog, and not on an IX-only night.
-    assert run() == {"blis_tags": "v0.16.0", "blis_tag": "v0.17.0", "more": "true", "configiq": "false"}
+    no = {"rescore": "false"}
+    assert run() == {"blis_tags": "v0.16.0", "blis_tag": "v0.17.0", "more": "true", "configiq": "false", **no}
+    # A rescore of an earlier release of the backlog leaves configiq to the newest release's night.
+    assert run(RESCORE_WINDOW="true") == {"blis_tags": "v0.16.0", "blis_tag": "v0.17.0", "more": "true", "configiq": "false",
+                                          "rescore": "true"}
     # v0.16.0 published and listed; the next run starts at v0.17.0, the last, so nothing follows it.
     listed("v0.15.0", "v0.16.0")
-    assert run() == {"blis_tags": "v0.17.0", "blis_tag": "v0.17.0", "more": "false", "configiq": "true"}
+    assert run() == {"blis_tags": "v0.17.0", "blis_tag": "v0.17.0", "more": "false", "configiq": "true", **no}
     # v0.17.0 FAILED: nothing was listed for it, so the next run starts at it again, not at v0.16.0.
-    assert run() == {"blis_tags": "v0.17.0", "blis_tag": "v0.17.0", "more": "false", "configiq": "true"}
+    assert run() == {"blis_tags": "v0.17.0", "blis_tag": "v0.17.0", "more": "false", "configiq": "true", **no}
     listed("v0.15.0", "v0.16.0", "v0.17.0")
-    assert run() == {"blis_tags": "v0.17.0", "blis_tag": "v0.17.0", "more": "false", "configiq": "false"}
+    idle = {"blis_tags": "v0.17.0", "blis_tag": "v0.17.0", "more": "false", "configiq": "false", **no}
+    assert run() == idle
+    # After a rollback's release (rollback.yml): the rescore night scores the newest release's whole window, and its configiq,
+    # since git kept the rolled-back night's configiq pair.
+    rescored = {**idle, "configiq": "true", "rescore": "true"}
+    assert run(RESCORE_WINDOW="true") == rescored
+    # git's data/ is the restored view's but its state is still the rolled-back night's: every night rescores until one
+    # publishes, even when the release's dispatch never ran.
+    latest = tmp_path / "repo" / "data" / "latest"
+    latest.mkdir(parents=True)
+    (state / "last-run-api.json").write_text(json.dumps({"snapshot_id": "2026-12-02_bad"}))
+    (latest / "summary.json").write_text(json.dumps({"snapshot_id": "2026-12-01_restored"}))
+    assert run() == rescored
+    (latest / "summary.json").write_text(json.dumps({"snapshot_id": "2026-12-02_bad"}))  # a night published
+    assert run() == idle
 
 
 def test_resolve_blis_skips_a_superseded_release_once_its_patch_release_is_tagged(tmp_path):
@@ -744,12 +762,14 @@ def test_resolve_blis_skips_a_superseded_release_once_its_patch_release_is_tagge
         return dict(line.split("=", 1) for line in out.read_text().splitlines())
 
     before = ["v0.15.0", "v0.16.0", "v0.17.0"]
-    assert run(before, ["v0.15.0"]) == {"blis_tags": "v0.16.0", "blis_tag": "v0.17.0", "more": "true", "configiq": "false"}
+    no = {"rescore": "false"}
+    assert run(before, ["v0.15.0"]) == {"blis_tags": "v0.16.0", "blis_tag": "v0.17.0", "more": "true", "configiq": "false", **no}
     after = before + ["v0.17.1"]
-    assert run(after, ["v0.15.0"]) == {"blis_tags": "v0.17.1", "blis_tag": "v0.17.1", "more": "false", "configiq": "true"}
+    assert run(after, ["v0.15.0"]) == {"blis_tags": "v0.17.1", "blis_tag": "v0.17.1", "more": "false", "configiq": "true", **no}
     # v0.17.1 published and listed: nothing is left, so the night scores the newest release's delta; the two it
     # replaced are still not listed as scored.
-    assert run(after, ["v0.15.0", "v0.17.1"]) == {"blis_tags": "v0.17.1", "blis_tag": "v0.17.1", "more": "false", "configiq": "false"}
+    assert run(after, ["v0.15.0", "v0.17.1"]) == {"blis_tags": "v0.17.1", "blis_tag": "v0.17.1", "more": "false", "configiq": "false",
+                                                  **no}
     assert json.loads((state / "scored-releases.json").read_text())["releases"] == ["v0.15.0", "v0.17.1"]
 
 

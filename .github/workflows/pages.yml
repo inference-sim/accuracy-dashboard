@@ -44,10 +44,10 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
-      # The newest unexpired site-view of a run on main (only api-nightly.yml's promote job uploads one; previews never
-      # promote). It refuses a view without its index, its latest summary or a snapshot. One page of 100 is enough: site-view
-      # is kept 14 days and uploaded about once a night; revisit if either grows. With none left (no good night in 14 days),
-      # a deploy fails and the live site stays as it was until a night uploads one.
+      # The newest unexpired site-view of a run on main (api-nightly.yml's promote job and rollback.yml's restore job upload
+      # one; previews never promote). It refuses a view without its index, its latest summary or a snapshot. One page of 100
+      # is enough: site-view is kept 14 days and uploaded about once a night; revisit if either grows. With none left (no good
+      # night in 14 days), a deploy fails and the live site stays as it was until a night uploads one.
       # site_view_run pins one run's site-view instead (rollback.yml, or by hand); it must also be unexpired and on main.
       - name: Stage the newest site-view artifact for the build
         env:

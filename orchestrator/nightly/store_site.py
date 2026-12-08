@@ -73,6 +73,12 @@ GIT_OWNED = ("README.md", "supplemental", "legacy")  # maintained in git; seed -
 ARCHIVE = Path("site/archive/snapshots")
 
 
+def run_key(run_id: str) -> tuple[int, int]:
+    """A <run>-<attempt> id's sort key: by run, then attempt, as numbers (so 1-10 sorts after 1-9 and before 2-1)."""
+    run, _, attempt = run_id.partition("-")
+    return int(run), int(attempt or 0)
+
+
 def tree(root: Path) -> dict[str, Path]:
     """Every regular file under ROOT by its relative path. A symlink or other special file is refused."""
     files = {}
@@ -145,7 +151,7 @@ class Site:
     def view_ids(self) -> list[str]:
         """Run ids of the views, oldest first (GitHub run ids grow)."""
         ids = [p.name for p in self.views.iterdir() if p.is_dir()] if self.views.is_dir() else []
-        return sorted(ids, key=lambda i: (len(i), i))
+        return sorted(ids, key=run_key)
 
     # ---------------------------------------------------------------- seed
     def seed(self, run_id: str, source: Path | None = None, git: Path | None = None) -> Path:
@@ -193,7 +199,7 @@ class Site:
 
     def _pushed_staging(self, git: Path) -> Path | None:
         """The newest staging directory whose index.json is git's byte for byte: the night publish pushed."""
-        dirs = sorted((p for p in self.staging.iterdir() if p.is_dir()), key=lambda p: (len(p.name), p.name)) \
+        dirs = sorted((p for p in self.staging.iterdir() if p.is_dir()), key=lambda p: run_key(p.name)) \
             if self.staging.is_dir() else []
         return next((d for d in reversed(dirs) if (d / "index.json").is_file()
                      and validate_view.same_file(d / "index.json", git / "index.json")), None)
