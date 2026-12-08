@@ -336,6 +336,9 @@ _STATES_NO = re.compile(r"\bstates no ([A-Za-z_][A-Za-z0-9_.]*)")
 # The engine's refusal of a value it does not model: '<field> "<value>" ... is not modelled' (blis-vllm states the field,
 # the value and why, and links the issue that would model it).
 _NOT_MODELLED = re.compile(r'\b([a-z_][a-z0-9_]*) "[^"]*"[^"]*?\bis not modelled\b')
+# The same refusal in its key=value form (the SGLang Resolve step): '<field>=<value> is not modelled: Resolve models only [...]'.
+# It is tried first: the looser form above would otherwise take the word `scenario` of 'scenario "p-....yaml": ...' for the field.
+_NOT_MODELLED_KV = re.compile(r'\b([a-z_][a-z0-9_]*)=([^\s"=]+) is not modelled\b')
 # The engine's refusal of a value the scenario states for a field THIS model does not read:
 # '<field>="<value>" is read only for <model>'s <part>, and this model has none, so a stated value would be dropped'.
 # The model has no such part, so the field is not modelled for it (a gap of the model, not a fault of the run), and
@@ -386,7 +389,17 @@ def value_refusal(stderr: str, work: Path, field_list) -> str | None:
         return kernel
     slug = _blis_refusal(stderr, work)
     text = slug.partition(":")[2]
-    nm = _NOT_MODELLED.search(re.sub(r"\s+", " ", stderr).replace('\\"', '"'))
+    flat_err = re.sub(r"\s+", " ", stderr).replace('\\"', '"')
+    kv = _NOT_MODELLED_KV.search(flat_err)
+    if kv:
+        # The field and the value it was refused with: the cause names both.
+        name = kv.group(1)
+        path = name
+        if field_list is not None and field_list.lookup(name) is None:
+            hits = [f for f in field_list.fields if f.endswith("." + name)]
+            path = hits[0] if len(hits) == 1 else name
+        return f"field_not_modelled:{path}={kv.group(2)}"
+    nm = _NOT_MODELLED.search(flat_err)
     if nm:
         # The engine states that the scenario's value of a field is not modelled: the release's own classification
         # of the run's setting (design 11.4, field_not_modelled), named by the field's path in the field list.
