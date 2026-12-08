@@ -1092,12 +1092,15 @@ def _log_resolved(d: "Decided", settings: dict, field_list, facts_of, location) 
             continue
         value = _backend_word(got.value)
         passed = settings.get(name)
-        if passed is not None and passed.requested and passed.value is not None:
+        if passed is not None and passed.requested and passed.value is not None and _backend_word(passed.value) != "auto":
+            # "auto" asks the engine to pick: the log's backend is the answer, not a difference from the request.
             if _backend_word(passed.value) != value:
                 d.substitutions.append({"kind": "resolved_differs", "subject": name,
                                         "detail": f"the run passed {passed.value}; its server log shows the engine ran {value}"})
             continue
         rec = {"arg": name, "measured": value, "source": "engine_line"}
+        # One row per field: the log's reading replaces a loop row that left the same field unstated.
+        d.args[:] = [a for a in d.args if not (a.get("arg") == name and a.get("match") == "resolved_not_stated")]
         est = f.estimation
         if est.get("approximates") and f.status != fl.MODELLED:
             facts = facts_of(value, settings) if facts_of else {"value": value}

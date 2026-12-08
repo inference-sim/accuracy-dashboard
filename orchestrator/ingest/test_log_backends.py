@@ -130,3 +130,14 @@ def test_another_chat_template_kwarg_still_names_a_refusal():
     r.add("default_chat_template_kwargs.something_else", "x")
     c = st.decide(st.merge({"launch_config": r}, {}), KW_FIELDS, "h100")
     assert c.reasons and all("something_else" in x for x in c.reasons)
+
+
+def test_a_run_that_passed_auto_takes_the_backend_the_log_shows_not_a_difference():
+    c = _decide(OLD, passed={"moe_backend": "auto"})
+    assert [s for s in c.substitutions if s["kind"] == "resolved_differs"] == []
+    assert any(a["arg"] == "moe_backend" and a["measured"] == "flashinfer_trtllm" and a["match"] == "approximated" for a in c.args)
+
+
+def test_a_field_gets_one_row_when_the_log_names_what_the_resolved_config_left_unstated():
+    c = _decide(OLD)
+    assert len([a for a in c.args if a["arg"] == "moe_backend"]) == 1

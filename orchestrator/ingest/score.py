@@ -381,6 +381,14 @@ def kernel_refusal(stderr: str) -> str | None:
     return f"engine_unsupported:{KV_UNEQUAL_PAGES}" if _KV_UNEQUAL_PAGES.search(flat) else None
 
 
+def _field_path(name: str, field_list) -> str:
+    """The field list's path for a bare field name: the one path that ends in it, else the name."""
+    if field_list is not None and field_list.lookup(name) is None:
+        hits = [f for f in field_list.fields if f.endswith("." + name)]
+        return hits[0] if len(hits) == 1 else name
+    return name
+
+
 def value_refusal(stderr: str, work: Path, field_list) -> str | None:
     """The G5 reason for an engine refusal that says the scenario lacks a value ("states no
     <field>"), else None. The field is parsed from the refusal's text. The field's estimation rule
@@ -396,30 +404,22 @@ def value_refusal(stderr: str, work: Path, field_list) -> str | None:
     flat_err = re.sub(r"\s+", " ", stderr).replace('\\"', '"')
     kv = _NOT_MODELLED_KV.search(flat_err)
     if kv:
-        # The field and the value it was refused with: the cause names both.
+        # The cause names the field's path, as every other field_not_modelled cause does (the backlog and
+        # issue_for key on it); the value the engine refused is in the engine's message.
         name = kv.group(1)
-        path = name
-        if field_list is not None and field_list.lookup(name) is None:
-            hits = [f for f in field_list.fields if f.endswith("." + name)]
-            path = hits[0] if len(hits) == 1 else name
-        return f"field_not_modelled:{path}={kv.group(2)}"
+        path = _field_path(name, field_list)
+        return f"field_not_modelled:{path}"
     nm = _NOT_MODELLED.search(flat_err)
     if nm:
         # The engine states that the scenario's value of a field is not modelled: the release's own classification
         # of the run's setting (design 11.4, field_not_modelled), named by the field's path in the field list.
         name = nm.group(1)
-        path = name
-        if field_list is not None and field_list.lookup(name) is None:
-            hits = [f for f in field_list.fields if f.endswith("." + name)]
-            path = hits[0] if len(hits) == 1 else name
+        path = _field_path(name, field_list)
         return f"field_not_modelled:{path}"
     nr = _NOT_READ.search(re.sub(r"\s+", " ", stderr).replace('\\"', '"'))
     if nr:
         name = nr.group(1)
-        path = name
-        if field_list is not None and field_list.lookup(name) is None:
-            hits = [f for f in field_list.fields if f.endswith("." + name)]
-            path = hits[0] if len(hits) == 1 else name
+        path = _field_path(name, field_list)
         return f"field_not_modelled:{path}"
     miss = _NO_PROFILE.search(re.sub(r"\s+", " ", stderr))
     if miss:

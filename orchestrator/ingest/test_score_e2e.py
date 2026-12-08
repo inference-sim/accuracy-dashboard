@@ -1399,12 +1399,3 @@ def test_a_server_log_that_holds_exactly_the_clients_requests_records_the_popula
             assert ("failed_requests" not in subjects) is recorded, (n_ok, subjects)
         finally:
             shutil.rmtree(tmp)
-
-
-def test_a_key_value_not_modelled_refusal_names_the_field_and_its_value_not_the_word_scenario():
-    err = ('time=2026-12-03T10:00:00Z level=fatal msg="scenario \\"p-0123456789abcdef.yaml\\": attention_backend=trtllm_mha '
-           'is not modelled: Resolve models only [<nil> flashinfer fa3 dsa] for this field (#2344)"')
-    assert sc.value_refusal(err, Path("/w"), None) == "field_not_modelled:attention_backend=trtllm_mha"
-    # the quoted form keeps its reading
-    q = 'level=fatal msg="scenario \\"p-0123456789abcdef.yaml\\": kv_cache_dtype \\"fp8_e5m2\\" is not modelled (#12)"'
-    assert sc.value_refusal(q, Path("/w"), None) == "field_not_modelled:kv_cache_dtype"

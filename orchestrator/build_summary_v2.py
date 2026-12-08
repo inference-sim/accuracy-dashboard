@@ -379,7 +379,8 @@ def build(directory: Path, *, generated_at: str, evaluator_commit: str) -> dict:
     nf_units = nf.by_unit(nf_runs)
     for p in flat:
         # A unit in a replicate group carries its group's run-to-run spread (mean of the two objectives' median ape, percent);
-        # a unit with no replicate keeps None, which v1 aggregates to its documented fallback.
+        # a unit with no replicate keeps None; v1's aggregate uses its documented fallback only when no point in the cell has a floor,
+        # so a cell with one replicate point takes that point's floor as its own.
         fl = list(nf_units.get(p["point_id"], {}).values())
         p["noise_floor_pct"] = sum(fl) / len(fl) if fl else None
     for p in flat:
