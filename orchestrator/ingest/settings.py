@@ -436,6 +436,7 @@ def read_all(server_log: str, launch_config: dict | None) -> tuple[dict[str, Rea
 # bytes are the Deployment's offload block (_write_offload). Every other environment variable is
 # copied into the block's env as the launch gave it. The connector's own options go under the
 # Deployment's offload.connector_options, as blis-vllm rules/engineconfig/connector.go names them.
+# These are the scorer's internal names; an M2-or-later block is renamed to vLLM's by to_vllm_block.
 _SAME_NAME = (
     "all2all_backend", "async_scheduling", "block_size", "cpu_offload_gb", "cp_kv_cache_interleave_size", "dcp_comm_backend",
     "dcp_q_replicate", "disable_cascade_attn", "disable_custom_all_reduce", "disable_hybrid_kv_cache_manager",
@@ -446,10 +447,12 @@ _SAME_NAME = (
     "prefill_schedule_interval", "prefix_cache_retention_interval", "prefix_match_unit", "quantization",
     "scheduling_policy", "stream_interval", "swa_bounded_replay", "watermark",
 )
-# Block keys that only a blis-vllm release which models the field has (M2 added them). The value is
-# written only when the engine's field list calls the field modelled; an older engine's block
-# refuses the key, and its field list does not model the field.
-MODELLED_ONLY = ("engine.enable_chunked_prefill", "engine.language_model_only")
+# Block keys that only a release which models the field has: M2 added the first two, inference-sim#2890
+# (vLLM 3b3ffc977c2a) the rest. The value is written only when the engine's field list calls the field
+# modelled; an older engine's block refuses the key, and its field list does not model the field.
+MODELLED_ONLY = ("engine.enable_chunked_prefill", "engine.language_model_only",
+                 "engine.disable_flashinfer_q_quantization", "engine.speculative.attention_backend",
+                 "engine.attention_backend", "engine.attention_config_backend")
 # blis-vllm's engine block takes vLLM's own setting names from the M2 classification on (rules/
 # engineconfig/names.go "moves"): a nested config object under its class's name, the rest flat. The
 # scorer builds the block in the earlier names and translates it once, when the field list is the
@@ -459,6 +462,8 @@ VLLM_BLOCK_MOVES = (
     ("decoder_replay_cudagraph_capture_sizes", "compilation_config.decoder_replay_cudagraph_capture_sizes"),
     ("custom_ops", "compilation_config.custom_ops"),
     ("use_trtllm_attention", "attention_config.use_trtllm_attention"),
+    ("attention_config_backend", "attention_config.backend"),
+    ("disable_flashinfer_q_quantization", "attention_config.disable_flashinfer_q_quantization"),
     ("mla_prefill_backend", "attention_config.mla_prefill_backend"),
     ("indexer_kv_dtype", "attention_config.indexer_kv_dtype"),
     ("cache_dtype", "kv_cache_dtype"),
@@ -478,6 +483,7 @@ VLLM_BLOCK_MOVES = (
     ("speculative.kv_cache_dtype", "speculative_config.kv_cache_dtype"),
     ("speculative.draft_sample_method", "speculative_config.draft_sample_method"),
     ("speculative.rejection_sample_method", "speculative_config.rejection_sample_method"),
+    ("speculative.attention_backend", "speculative_config.attention_backend"),
     ("speculative.synthetic_acceptance_length", "speculative_config.synthetic_acceptance_length"),
     ("speculative.enable_adaptive_verification", "speculative_config.enable_adaptive_verification"),
 )
@@ -536,6 +542,9 @@ LOCATIONS = {
     "compilation_config.decoder_replay_cudagraph_capture_sizes": "engine.decoder_replay_cudagraph_capture_sizes",
     "compilation_config.custom_ops": "engine.custom_ops",
     "attention_config.use_trtllm_attention": "engine.use_trtllm_attention",
+    "attention_backend": "engine.attention_backend",
+    "attention_config.backend": "engine.attention_config_backend",
+    "attention_config.disable_flashinfer_q_quantization": "engine.disable_flashinfer_q_quantization",
     "attention_config.mla_prefill_backend": "engine.mla_prefill_backend",
     "attention_config.indexer_kv_dtype": "engine.indexer_kv_dtype",
     "kernel_config.linear_backend": "engine.linear_backend",
@@ -555,6 +564,7 @@ LOCATIONS = {
     "speculative_config.kv_cache_dtype": "engine.speculative.kv_cache_dtype",
     "speculative_config.draft_sample_method": "engine.speculative.draft_sample_method",
     "speculative_config.rejection_sample_method": "engine.speculative.rejection_sample_method",
+    "speculative_config.attention_backend": "engine.speculative.attention_backend",
     "speculative_config.enable_adaptive_verification": "engine.speculative.enable_adaptive_verification",
     "engram_config.cpu_offload": "engine.engram_config.cpu_offload",
     "engram_config.dp_shared_memory": "engine.engram_config.dp_shared_memory",
