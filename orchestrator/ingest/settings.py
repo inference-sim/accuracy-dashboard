@@ -449,7 +449,8 @@ _SAME_NAME = (
 # Block keys that only a blis-vllm release which models the field has (M2 added them). The value is
 # written only when the engine's field list calls the field modelled; an older engine's block
 # refuses the key, and its field list does not model the field.
-MODELLED_ONLY = ("engine.enable_chunked_prefill", "engine.language_model_only")
+MODELLED_ONLY = ("engine.enable_chunked_prefill", "engine.language_model_only",
+                 "engine.disable_flashinfer_q_quantization", "engine.speculative.attention_backend")
 # blis-vllm's engine block takes vLLM's own setting names from the M2 classification on (rules/
 # engineconfig/names.go "moves"): a nested config object under its class's name, the rest flat. The
 # scorer builds the block in the earlier names and translates it once, when the field list is the

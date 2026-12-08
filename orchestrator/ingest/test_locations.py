@@ -67,3 +67,20 @@ def test_a_location_is_translated_to_vllms_name_and_the_rest_are_unchanged():
     assert st.vllm_location("engine.cudagraph_mode") == "engine.compilation_config.cudagraph_mode"
     assert st.vllm_location("engine.speculative.num_spec_tokens") == "engine.speculative_config.num_speculative_tokens"
     assert st.vllm_location("engine.max_num_seqs") == "engine.max_num_seqs" and st.vllm_location("parallel.tp") == "parallel.tp"
+
+
+
+def test_q_quantization_and_draft_backend_are_not_written_for_a_release_that_does_not_model_them():
+    # inference-sim v0.23.0's engines/vllm/fields.json entries for both fields, verbatim except the note text: inert_unproven,
+    # leave_unset. Its engine block refuses either key ("field ... not found in type engineconfig.Engine / Speculative").
+    f = [{"name": n, "source": "config", "status": "inert_unproven", "evidence": {"note": "v0.23.0"},
+          "estimation": {"rule": "leave_unset"}}
+         for n in ("attention_config.disable_flashinfer_q_quantization", "speculative_config.attention_backend")]
+    lst = fl.parse(json.dumps({"kind": "FieldList", "engine": {"kind": "vllm", "version": "0.23.0"}, "fields": f}))
+    s = {"attention_config.disable_flashinfer_q_quantization": st.Setting(
+             path="attention_config.disable_flashinfer_q_quantization", value=True, source="config", requested=True),
+         "speculative_config.attention_backend": st.Setting(
+             path="speculative_config.attention_backend", value="FLASH_ATTN", source="config", requested=True)}
+    c = st.decide(s, lst)
+    assert "engine.disable_flashinfer_q_quantization" not in c.mapped
+    assert "engine.speculative.attention_backend" not in c.mapped
