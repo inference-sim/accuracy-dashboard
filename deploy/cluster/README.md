@@ -91,7 +91,7 @@ Edit `runner-values.yaml` and run `helm upgrade blis-dashboard-nightly <same cha
 A night that published bad data is undone by `rollback.yml` (discussion #207, 4.5), not by flipping `current` by hand: Pages reads the `site-view` artifact and git already holds the night's `data/`, so a flip alone would leave the three disagreeing.
 
 1. **Pick the view.** The store keeps the newest 7 views; each is named by the api-nightly run that promoted it (`ls /store/site/views` from a runner pod).
-2. **Roll back:** dispatch `rollback.yml` with `view` (e.g. `47657966850-1`) and `reason`. It checks the view, writes `/store/site/hold`, flips `current`, uploads the view as a new `site-view`, pushes its `data/` to `main` and deploys Pages from exactly that artifact.
+2. **Roll back:** dispatch `rollback.yml` with `view` (e.g. `47657966850-1`) and `reason`. It checks the view, writes `/store/site/hold`, flips `current`, uploads the view as a new `site-view`, pushes its `data/` to `main` (keeping git's `README.md`, `supplemental/` and `legacy/`, which are edited by hand) and deploys Pages from exactly that artifact.
 3. **While held,** nights still run and pull, but `promote` does nothing and `publish` is skipped (the validate job logs a warning naming the hold). A hold that outlasts the `site-view`'s 14 days needs `rollback.yml` rerun with the same view, or a push to `web/**` cannot deploy.
 4. **Release** once the cause is fixed: dispatch `rollback.yml` with `release: true`. It drops the views newer than the restored one (their snapshots stay in `archive/`), deletes the hold, and starts `api-nightly.yml` with `rescore_window: true`, which scores the whole window and publishes as usual.
 

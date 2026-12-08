@@ -3,8 +3,8 @@ name: rollback
 # Roll the published site back to a view the store kept, or release a rollback (discussion #207, 4.5).
 #
 # Rollback (view and reason set): restore checks views/<view> with promote's validations, writes /store/site/hold, flips
-# current to it and uploads it as a new site-view; revert-git pushes that view's data/ (all but README.md, which is edited by
-# hand) to main; pages deploys exactly that site-view. Pages, git's data/ and the store's current view then show one view.
+# current to it and uploads it as a new site-view; revert-git pushes that view's data/ (all but README.md, supplemental/ and
+# legacy/, which git owns and are edited by hand) to main; pages deploys exactly that site-view. Pages, git's data/ and the store's current view then show one view.
 # While the hold is in effect nights still run and pull, so nothing upstream deletes is lost, but promote does nothing and
 # api-nightly's publish is skipped. A held view's site-view expires after 14 days like any other: rerun the rollback with
 # the same view to upload it again.
@@ -109,7 +109,10 @@ jobs:
           set -euo pipefail
           pip install --quiet --require-hashes -r requirements-ci.txt
           python3 orchestrator/nightly/validate_view.py restored
-          if [ -f data/README.md ]; then cp data/README.md restored/README.md; fi
+          for name in README.md supplemental legacy; do  # git-owned (store_site.GIT_OWNED): a rollback never reverts a hand edit
+            rm -rf "restored/$name"
+            if [ -e "data/$name" ]; then cp -R "data/$name" "restored/$name"; fi
+          done
           rm -rf data; mv restored data
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -143,6 +146,7 @@ jobs:
       rescore: ${{ steps.rel.outputs.rescore }}
     env:
       NIGHTLY_STORE: ${{ vars.NIGHTLY_STORE }}
+      VIEW: ${{ inputs.view }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
@@ -154,6 +158,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${NIGHTLY_STORE:-}" ]; then echo "::error::set NIGHTLY_STORE: the hold lives in the store"; exit 1; fi
+          if [ -n "$VIEW" ]; then echo "::error::release ignores view; leave view empty to release, or release unset to roll back"; exit 1; fi
           dropped="$(python3 orchestrator/nightly/store_site.py release --store "$NIGHTLY_STORE")"
           echo "rescore=$([ -n "$dropped" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 

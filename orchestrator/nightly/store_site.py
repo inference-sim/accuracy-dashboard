@@ -295,7 +295,7 @@ class Site:
             found = check(view, None)  # not against current: current is the view being rolled back
             snaps = view / "snapshots"
             for d in sorted(snaps.iterdir()) if snaps.is_dir() else []:
-                if not (self.archive / d.name).is_dir() or (diff := differences(d, self.archive / d.name)):
+                if not (self.archive / d.name).is_dir() or differences(d, self.archive / d.name):
                     found.append(f"snapshot {d.name} is not in the archive byte for byte")
             if found:
                 raise SystemExit(f"site: view {run_id} fails validation; nothing was changed:\n  " + "\n  ".join(found))
