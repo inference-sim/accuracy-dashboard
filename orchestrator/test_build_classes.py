@@ -206,6 +206,32 @@ def test_sglang_points_that_do_not_add_up_to_the_coverage_are_refused(tmp_path):
         _build_summary(tmp_path, summary)
 
 
+def test_a_failed_sglang_point_is_counted_on_top_of_the_coverage(tmp_path):
+    """The coverage holds graded and refused points only; a night with a failed SGLang point still builds, and the card counts it."""
+    summary = _sglang_summary([1.0] * 12, [("x", "y")] * 3)
+    summary["failed"] = [{"framework": "sglang", "point_id": "f0"}, {"framework": "vllm", "point_id": "f1"}]
+    card = next(c for c in _build_summary(tmp_path, summary)["classes"] if c["id"] == "sglang")
+    assert card["counts"] == {"points": 16, "scored": 12, "refused": 3, "failed": 1, "withheld": 0}
+
+
+def test_a_folded_repeat_counts_each_run_and_scores_it_against_its_own_measurement(tmp_path):
+    """Ten single points err by +10 percent. One more matrix point folds two identical runs (merge_repeats): BLIS predicted 110 ms, the
+    runs measured 100 ms and 125 ms, so they err by +10 and -12 percent. The coverage counts 12 runs, and so does the card."""
+    summary = _sglang_summary([10.0] * 10, [("x", "y")] * 3)
+    topo = summary["matrix"][0]["rows"][0]["rows"][0]["rows"][0]
+    topo["rows"].append({"level": "point", "point_id": "r0", "error_pct": {"ttft": -1.0, "tpot": -1.0},
+                         "measured": {"ttft_ms": 112.5, "tpot_ms": 112.5}, "predicted": {"ttft_ms": 110.0, "tpot_ms": 110.0},
+                         "repeats": [{"point_id": "r0", "measured": {"ttft_ms": 100.0, "tpot_ms": 100.0}},
+                                     {"point_id": "r1", "measured": {"ttft_ms": 125.0, "tpot_ms": 125.0}}],
+                         "fidelity": {"grade": "G4", "substitutions": [SUB]}})
+    summary["coverage"]["by_engine"]["sglang"] = {"points": 15, "graded": 12, "grades": {"G4": 12, "G5": 3}}
+    card = next(c for c in _build_summary(tmp_path, summary)["classes"] if c["id"] == "sglang")
+    assert card["counts"]["scored"] == 12 and card["grades"]["G4"] == 12
+    ttft = card["accuracy_by_grade"]["G4"]["ttft"]
+    assert ttft["n"] == 12 and ttft["mape"] == pytest.approx((11 * 10 + 12) / 12)
+    assert card["substitutions"][0]["points"] == 12
+
+
 def test_a_leftover_committed_sglang_file_is_refused_by_name(tmp_path):
     """The SGLang card used to be a committed census file; a copy left in the supplemental folder would show stale figures."""
     (tmp_path / "supp").mkdir()

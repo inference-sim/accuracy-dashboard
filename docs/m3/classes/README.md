@@ -32,7 +32,6 @@ Each file under `data/supplemental/classes/` is derived once from a scoring run'
 
 ```
 python3 orchestrator/build_classes.py derive-contract CONTRACT_DIR --id inferencex-reconstructed --label L --note N --meta META.json --interim --out data/supplemental/classes/inferencex-reconstructed.json
-python3 orchestrator/build_classes.py derive-contract CONTRACT_DIR --kind regular --id sglang --label L --note N --meta META.json --itl-json itl.json --pull-manifest manifest.json --out data/supplemental/classes/sglang.json
 python3 orchestrator/build_classes.py derive-configiq SCORE_DIR    --id configiq --label L --note N --meta META.json --interim --out data/supplemental/classes/configiq.json
 python3 orchestrator/build_classes.py build
 python3 orchestrator/build_classes.py check data/latest/classes.json

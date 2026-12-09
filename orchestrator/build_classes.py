@@ -260,21 +260,30 @@ def engine_class(summary: dict, cid: str, engine: str, label: str) -> dict | Non
     cov = summary["coverage"]["by_engine"].get(engine)
     if not cov or not cov["points"]:
         return None
-    scored = list(_engine_points(summary, engine))
+    nodes = list(_engine_points(summary, engine))
     refused = [n for n in summary.get("not_scored", []) if n.get("framework") == engine]
+    # Failed points are not in the coverage (it is built from the graded and refused points), so they are added on top of it.
     failed = [n for n in summary.get("failed", []) if n.get("framework") == engine]
-    counts = {"points": cov["points"], "scored": len(scored), "refused": len(refused), "failed": len(failed), "withheld": 0}
-    if counts["points"] != counts["scored"] + counts["refused"] + counts["failed"] or counts["scored"] != cov["graded"]:
-        raise ClassesError(f"{engine}: the summary's points ({len(scored)} scored, {len(refused)} refused, {len(failed)} failed) do not "
-                           f"add up to its {engine} coverage ({cov['points']} points, {cov['graded']} graded)")
-    grades = Counter(p["fidelity"]["grade"] for p in scored)
+    # The coverage and the headline count runs; merge_repeats folds identical runs into one matrix point that lists every run in
+    # `repeats`, each with its own measured value against the point's one prediction. Count and score each run, as the headline does.
+    runs = [(p, r) for p in nodes for r in (p.get("repeats") or [None])]
+    scored = len(runs)
+    if cov["points"] != scored + len(refused) or scored != cov["graded"]:
+        raise ClassesError(f"{engine}: the summary's points ({scored} scored runs, {len(refused)} refused) do not add up to its "
+                           f"{engine} coverage ({cov['points']} points, {cov['graded']} graded)")
+    counts = {"points": cov["points"] + len(failed), "scored": scored, "refused": len(refused), "failed": len(failed), "withheld": 0}
+    grades = Counter(p["fidelity"]["grade"] for p, _ in runs)
     grades["G5"] = len(refused)
     err = {g: {s: [] for s in ("ttft", "tpot")} for g in GRADED}
     subs: dict = {}
-    for p in scored:
+    for p, run in runs:
         g = p["fidelity"]["grade"]
         for s in ("ttft", "tpot"):
-            e = (p.get("error_pct") or {}).get(s)
+            if run is None:
+                e = (p.get("error_pct") or {}).get(s)
+            else:
+                m, pred = (run.get("measured") or {}).get(f"{s}_ms"), (p.get("predicted") or {}).get(f"{s}_ms")
+                e = (pred - m) / m * 100 if m and pred is not None else None
             if g in err and e is not None:
                 err[g][s].append(e)
         # By kind and subject, as the configiq card does: the nightly's points carry one detail per run (the release a value was taken
