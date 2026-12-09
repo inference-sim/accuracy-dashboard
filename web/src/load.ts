@@ -13,8 +13,9 @@ import { DECISION_FRONTS, DECISION_GRADES, hasV3Shape, type Summary } from './ty
 
 export class SummaryLoadError extends Error {}
 
-/** The summary versions this build renders. Version 5 is version 3 plus the optional `decisions` block. */
-export const ACCEPTED_SCHEMA_VERSIONS: readonly unknown[] = [1, 2, 3, 5]
+/** The summary versions this build renders. Version 5 is version 3 plus the optional `decisions`
+ *  block; version 6 is version 5 plus a point's optional `estimate`/`estimate_error_pct`. */
+export const ACCEPTED_SCHEMA_VERSIONS: readonly unknown[] = [1, 2, 3, 5, 6]
 
 /** The current snapshot (CI keeps data/latest/ pointing at the newest run). */
 export const SUMMARY_URL = 'data/latest/summary.json'

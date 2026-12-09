@@ -9,7 +9,13 @@ joined by (scenario, label).
 
 Numbers in: signedprobe CSV columns, in MICROSECONDS --
     scenario, model, gpu, label, concurrency,
-    meas_tpot_us, pred_tpot_us, meas_ttft_us, pred_ttft_us, tier_unbracketed
+    meas_tpot_us, pred_tpot_us, meas_ttft_us, pred_ttft_us,
+    estimate_tpot_us, estimate_ttft_us, tier_unbracketed
+
+estimate_tpot_us and estimate_ttft_us are blis estimate's figure for the same point blis replay
+scored (0.0 -- the same "absent" convention as every other column here -- when blis estimate was
+not run or refused the point; estimate is a secondary, optional figure and never affects a
+point's grade or reasons).
 
 The MAPE / shape definitions replicated here are cmd/metricscore's simulatedErrors arithmetic
 (the documented meaning of the numbers), computed per point and averaged as the mean of
@@ -35,7 +41,8 @@ from typing import Any
 # (RFC A7), the same discipline as schema_version on summary.json.
 EXPECTED_HEADER = [
     "scenario", "model", "gpu", "label", "concurrency",
-    "meas_tpot_us", "pred_tpot_us", "meas_ttft_us", "pred_ttft_us", "tier_unbracketed",
+    "meas_tpot_us", "pred_tpot_us", "meas_ttft_us", "pred_ttft_us",
+    "estimate_tpot_us", "estimate_ttft_us", "tier_unbracketed",
 ]
 
 # signedprobe emits harness Tier.String(); map onto the schema's two reported tiers.
@@ -91,7 +98,8 @@ def read_signedprobe_csv(path: str) -> tuple[list[dict[str, Any]], list[dict[str
                 continue
             r = dict(zip(header, raw))
             r["concurrency"] = int(r["concurrency"])
-            for k in ("meas_tpot_us", "pred_tpot_us", "meas_ttft_us", "pred_ttft_us"):
+            for k in ("meas_tpot_us", "pred_tpot_us", "meas_ttft_us", "pred_ttft_us",
+                      "estimate_tpot_us", "estimate_ttft_us"):
                 r[k] = float(r[k])
             tier = r["tier_unbracketed"]
             if tier == TIER_UNSCORABLE:
@@ -298,6 +306,7 @@ def enrich_points(rows: list[dict[str, Any]], noise_by_sweep: dict[tuple[str, st
         for metric in ("ttft", "tpot"):
             for p in pts:
                 p[f"mape_{metric}"] = point_mape(p[f"pred_{metric}_us"], p[f"meas_{metric}_us"])
+                p[f"mape_estimate_{metric}"] = point_mape(p.get(f"estimate_{metric}_us"), p[f"meas_{metric}_us"])
             sh = sweep_shape(pts, metric)
             for p in pts:
                 p[f"shape_{metric}"] = sh.get(p["concurrency"])
@@ -332,6 +341,13 @@ def point_node(p: dict[str, Any]) -> dict[str, Any]:
     }
     if shape_reason:
         node["shape_reason"] = shape_reason
+    # blis estimate's figure for the same point, beside predicted/error_pct (v6). Absent (not
+    # just null) when blis estimate was not run or refused the point -- the "0.0 means absent"
+    # convention every other column here follows, so ms() already collapses it to None for both.
+    est_ttft_ms, est_tpot_ms = ms(p.get("estimate_ttft_us")), ms(p.get("estimate_tpot_us"))
+    if est_ttft_ms is not None or est_tpot_ms is not None:
+        node["estimate"] = {"ttft_ms": est_ttft_ms, "tpot_ms": est_tpot_ms}
+        node["estimate_error_pct"] = {"ttft": _r(p.get("mape_estimate_ttft")), "tpot": _r(p.get("mape_estimate_tpot"))}
     return node
 
 

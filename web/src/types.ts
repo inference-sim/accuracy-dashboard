@@ -1,9 +1,12 @@
 /**
- * TypeScript mirror of schemas/summary.v1.json, summary.v2.json and summary.v3.json (RFC §4.4).
+ * TypeScript mirror of schemas/summary.v1.json through summary.v6.json (RFC §4.4).
  * Hand-maintained alongside the local schemas: a format break is caught in CI by
  * validate_summary.py / validate_summary_v2.py, and `schema_version` gates the loader here
- * (load.ts) before the site renders anything. Everything v2 and v3 add is optional, so v1 data
- * types and renders exactly as before.
+ * (load.ts) before the site renders anything. Everything v2 and later adds is optional, so v1
+ * data types and renders exactly as before. v5 is v3 plus the optional `decisions` block; v6 is
+ * v5 plus a point's estimate/estimate_error_pct (the figure blis estimate gives, beside blis
+ * replay's predicted/error_pct). v4 (coverage.by_source) is a separate, dormant schema no
+ * builder writes and this build does not accept.
  */
 
 export type Metric = 'ttft' | 'tpot'
@@ -177,6 +180,11 @@ export interface PointNode {
   measured?: { ttft_ms: number | null; tpot_ms: number | null }
   predicted?: { ttft_ms: number | null; tpot_ms: number | null }
   error_pct?: { ttft: number | null; tpot: number | null }
+  /** v5: the figure blis estimate gives for this point (reduced/timed form, no event-stepping),
+   *  beside predicted (blis replay's). Absent when the point has not been scored by blis estimate. */
+  estimate?: { ttft_ms: number | null; tpot_ms: number | null }
+  /** v5: error_pct computed against estimate instead of predicted. Absent together with estimate. */
+  estimate_error_pct?: { ttft: number | null; tpot: number | null }
   shape?: { ttft: number | null; tpot: number | null } | null
   shape_reason?: string | null
   /** v2 only: the point's identity hash, its measurement date and its fidelity record. */
@@ -341,8 +349,8 @@ export interface HeadlineBlock {
 }
 
 export interface Summary {
-  /** 4 is v3 plus the optional `decisions` block. */
-  schema_version: 1 | 2 | 3 | 5
+  /** 5 is v3 plus the optional `decisions` block; 6 is 5 plus a point's optional estimate/estimate_error_pct. */
+  schema_version: 1 | 2 | 3 | 5 | 6
   snapshot_id: string
   generated_at: string
   provenance: Provenance
@@ -448,7 +456,7 @@ export interface DecisionCase {
   fronts: Record<DecisionFront, { measured: number[]; blis: number[]; stage?: number[] }>
 }
 
-/** The version a summary's shape follows: 5 reads as 3 plus `decisions`. */
+/** The version a summary's shape follows: 5 reads as 3 plus `decisions`, 6 as 5 plus a point's estimate. */
 export const hasV3Shape = (s: { schema_version: number }): boolean => s.schema_version >= 3
 
 /** Whether a point is below the strict tier: on v3 any grade but G1, on v2 an approximate

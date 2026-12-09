@@ -743,6 +743,7 @@ def points_csv(outcomes: list["Outcome"]) -> str:
         w.writerow([scen, o.model, i["accelerator"].lower(), label, i["concurrency"],
                     round(meas[HEADLINE["tpot"]] * 1e3, 3), round(o.predicted[HEADLINE["tpot"]] * 1e3, 3),
                     round(meas[HEADLINE["ttft"]] * 1e3, 3), round(o.predicted[HEADLINE["ttft"]] * 1e3, 3),
+                    0.0, 0.0,      # estimate_tpot_us, estimate_ttft_us: ConfigIQ does not run blis estimate
                     o.grade, p.unit_id, ""])
     return buf.getvalue()
 

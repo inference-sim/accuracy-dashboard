@@ -332,8 +332,9 @@ def test_validator_rejects_a_csv_concurrency_or_grade_that_disagrees():
     d = _copy("run-a")
     lines = (d / c.POINTS_CSV).read_text().splitlines()
     cols = lines[1].split(",")
-    cols[4] = str(int(cols[4]) + 1)
-    cols[9] = "G3" if cols[9] != "G3" else "G2"
+    conc_col, grade_col = c.POINTS_HEADER.index("concurrency"), c.POINTS_HEADER.index(c.GRADE_COLUMN)
+    cols[conc_col] = str(int(cols[conc_col]) + 1)
+    cols[grade_col] = "G3" if cols[grade_col] != "G3" else "G2"
     lines[1] = ",".join(cols)
     (d / c.POINTS_CSV).write_text("\n".join(lines) + "\n")
     problems = c.validate_dir(d)

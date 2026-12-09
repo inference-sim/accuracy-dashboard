@@ -51,8 +51,9 @@ import grade as gr  # noqa: E402
 import headline as hl  # noqa: E402
 
 # 5: v3 plus the `decisions` block (schemas/summary.v5.json). v4 (v3 plus coverage.by_source, the configiq source) is a schema of
-# its own and no builder writes it.
-SCHEMA_VERSION = 5
+# its own and no builder writes it. 6: v5 plus a point's optional estimate/estimate_error_pct (schemas/summary.v6.json) -- blis
+# estimate's figure beside blis replay's predicted/error_pct.
+SCHEMA_VERSION = 6
 BACKLOG_TOP = 10
 
 
@@ -76,7 +77,8 @@ def read_points(directory: Path, fidelity: dict) -> list[dict]:
         rows = []
         for r in reader:
             r["concurrency"] = int(r["concurrency"])
-            for k in ("meas_tpot_us", "pred_tpot_us", "meas_ttft_us", "pred_ttft_us"):
+            for k in ("meas_tpot_us", "pred_tpot_us", "meas_ttft_us", "pred_ttft_us",
+                      "estimate_tpot_us", "estimate_ttft_us"):
                 r[k] = float(r[k])
             r["tier"] = tier(fidelity[r["point_id"]]["grade"])
             rows.append(r)
@@ -172,6 +174,7 @@ def enrich(rows: list[dict], facets: dict) -> "OrderedDict[str, list[dict]]":
         for metric in ("ttft", "tpot"):
             for p in pts:
                 p[f"mape_{metric}"] = v1.point_mape(p[f"pred_{metric}_us"], p[f"meas_{metric}_us"])
+                p[f"mape_estimate_{metric}"] = v1.point_mape(p.get(f"estimate_{metric}_us"), p[f"meas_{metric}_us"])
             sh = v1.sweep_shape(pts, metric)
             for p in pts:
                 p[f"shape_{metric}"] = sh.get(p["concurrency"])
@@ -505,6 +508,8 @@ def summary_to_contract(summary: dict, out: Path) -> None:
                          "concurrency": p["concurrency"],
                          "meas_tpot_us": _us(meas.get("tpot_ms")), "pred_tpot_us": _us((p.get("predicted") or {}).get("tpot_ms")),
                          "meas_ttft_us": _us(meas.get("ttft_ms")), "pred_ttft_us": _us((p.get("predicted") or {}).get("ttft_ms")),
+                         "estimate_tpot_us": _us((p.get("estimate") or {}).get("tpot_ms")),
+                         "estimate_ttft_us": _us((p.get("estimate") or {}).get("ttft_ms")),
                          contract.GRADE_COLUMN: fid["grade"], "point_id": pid, "measured_date": p["measured_date"]})
             fids.append({"point_id": pid, **fid})
             facets[pid] = {"framework": t["framework"], "gpu": g["label"], "identity": ident,

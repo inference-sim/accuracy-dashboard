@@ -75,6 +75,42 @@ describe('App renders the real CI-shaped snapshot', () => {
     expect(html).not.toContain('ALL MODELS')
   })
 
+  it('the figure toggle is hidden with no banner when the run has no blis estimate figure at all (default fixture)', () => {
+    // The committed contract fixtures score only blis replay; render-fixture.summary.json here
+    // is hand-edited with estimate data for this test file alone, so this guards the OTHER
+    // direction: a real snapshot with no estimate data shows no toggle and no banner, never an
+    // empty "fast estimate" table.
+    const summary = { ...loadFixture() }
+    for (const m of summary.matrix) for (const w of m.rows) for (const g of w.rows) for (const t of g.rows)
+      for (const p of t.rows) { delete p.estimate; delete p.estimate_error_pct }
+    const html = renderToStaticMarkup(<App summary={summary} loadError={null} />)
+    expect(html).not.toContain('fast estimate')
+    expect(html).not.toContain('disclaimer-banner')
+  })
+
+  it('the estimate toggle swaps the shown figures, leaves the headline alone, and shows the banner', () => {
+    const errors: string[] = []
+    const spy = vi.spyOn(console, 'error').mockImplementation((...a) => {
+      errors.push(a.map(String).join(' '))
+    })
+    const summary = loadFixture()
+    const runHtml = renderToStaticMarkup(<App summary={summary} loadError={null} initialHash="#/?tier=all" />)
+    const estimateHtml = renderToStaticMarkup(
+      <App summary={summary} loadError={null} initialHash="#/?tier=all&mode=estimate" />,
+    )
+    spy.mockRestore()
+    expect(errors.join('\n')).toBe('')
+    // The headline (computed over DEFAULT_ROUTE, never the active mode) is byte-identical either way.
+    const headlineOf = (html: string) => html.slice(html.indexOf('class="stats"'), html.indexOf('class="context"'))
+    expect(headlineOf(estimateHtml)).toBe(headlineOf(runHtml))
+    // The banner and the per-model table's figures differ, and only the estimate view names the mode.
+    expect(runHtml).not.toContain('disclaimer-banner')
+    expect(estimateHtml).toContain('disclaimer-banner')
+    expect(estimateHtml).toContain('blis estimate')
+    const tableOf = (html: string) => html.slice(html.indexOf('Accuracy by model'))
+    expect(tableOf(estimateHtml)).not.toBe(tableOf(runHtml))
+  })
+
   it('renders every model when the populated tier is viewed (via deep-link)', () => {
     // The direct path leaves settings resolved, so every point lands in the "all" tier (zero in
     // measured·resolved). Every model must still render. Drive to the "all" tier via deep-link.

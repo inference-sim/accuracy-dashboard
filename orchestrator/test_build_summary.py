@@ -18,6 +18,28 @@ def test_point_mape_matches_metricscore_formula():
     assert math.isclose(bs.point_mape(149.0, 160.0), (149 / 160 - 1) * 100)
 
 
+def test_a_points_estimate_is_the_same_mape_arithmetic_against_a_different_figure():
+    # Two points of one sweep: p1 has an estimate for ttft only (tpot's 0.0 is the "absent"
+    # convention every other column here follows); p2 has no blis estimate at all (both 0.0).
+    p1 = {"scenario": "s", "label": "l", "concurrency": 1, "tier": "all",
+          "meas_ttft_us": 1000.0, "pred_ttft_us": 1100.0, "estimate_ttft_us": 900.0,
+          "meas_tpot_us": 500.0, "pred_tpot_us": 550.0, "estimate_tpot_us": 0.0}
+    p2 = {"scenario": "s", "label": "l", "concurrency": 2, "tier": "all",
+          "meas_ttft_us": 1000.0, "pred_ttft_us": 1100.0, "estimate_ttft_us": 0.0,
+          "meas_tpot_us": 500.0, "pred_tpot_us": 550.0, "estimate_tpot_us": 0.0}
+    bs.enrich_points([p1, p2], {})
+    n1, n2 = bs.point_node(p1), bs.point_node(p2)
+    # ttft: (900/1000 - 1) * 100 = -10.0; tpot absent (0.0), so no tpot mape and no tpot_ms.
+    assert n1["estimate"] == {"ttft_ms": 0.9, "tpot_ms": None}
+    assert n1["estimate_error_pct"] == {"ttft": -10.0, "tpot": None}
+    # A point with no blis estimate figure at all carries neither key -- "not yet scored by blis
+    # estimate" reads as absent, never as a pair of nulls.
+    assert "estimate" not in n2 and "estimate_error_pct" not in n2
+    # predicted/error_pct (blis replay's own figure) is unaffected either way.
+    assert n1["predicted"] == {"ttft_ms": 1.1, "tpot_ms": 0.55} == n2["predicted"]
+    assert n1["error_pct"] == {"ttft": 10.0, "tpot": 10.0} == n2["error_pct"]
+
+
 def test_point_mape_guards_nonpositive():
     assert bs.point_mape(100.0, 0.0) is None
     assert bs.point_mape(0.0, 100.0) is None
@@ -101,8 +123,8 @@ def test_unscorable_rows_are_held_out_of_scoring():
     header = ",".join(bs.EXPECTED_HEADER)
     with tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False) as fh:
         fh.write(header + "\n")
-        fh.write("ok.yaml,m,b200,1k1k,1,7000,8000,160000,150000,ALL (approximate)\n")
-        fh.write("mtp.yaml,m,b200,1k1k,1,7000,8000,160000,150000,UNSCORABLE\n")
+        fh.write("ok.yaml,m,b200,1k1k,1,7000,8000,160000,150000,0.0,0.0,ALL (approximate)\n")
+        fh.write("mtp.yaml,m,b200,1k1k,1,7000,8000,160000,150000,0.0,0.0,UNSCORABLE\n")
         path = fh.name
     try:
         rows, unscorable = bs.read_signedprobe_csv(path)
