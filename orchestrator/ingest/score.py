@@ -1122,7 +1122,8 @@ def score_point(entry: dict, pull_dir: Path, work: Path, env: Env, *, simulate: 
         o.reasons = [f"blis_refused:{e.slug}"]
         return o
     est_ttft_us, est_tpot_us = _run_estimate_us(estimate_argv(argv), f"estimate\0{key}",
-                                                work / "results" / f"{pid}.estimate.json", env)
+                                                work / "results" / f"{pid}.estimate.json", env,
+                                                runner=lambda a, timeout, cwd: run_capped(a, timeout=timeout, max_rss_mb=env.max_rss_mb, cwd=cwd))
 
     try:
         o.engine_commit = result.engine_commit(doc)
@@ -1227,7 +1228,7 @@ def _run_result(o: Outcome, argv: list[str], key: str, cache: Path, env: Env, wo
     return doc
 
 
-def _run_estimate_us(argv: list[str], key: str, cache: Path, env: Env) -> tuple[float | None, float | None]:
+def _run_estimate_us(argv: list[str], key: str, cache: Path, env: Env, runner=None) -> tuple[float | None, float | None]:
     """blis estimate's ttft_mean_ms/tpot_mean_ms for the same point a `blis replay` argv just
     scored, in microseconds -- best-effort and silent: any failure (timeout, OOM, a refusal, no
     metrics) returns (None, None). blis estimate is a secondary, optional figure beside blis
@@ -1239,7 +1240,8 @@ def _run_estimate_us(argv: list[str], key: str, cache: Path, env: Env) -> tuple[
         doc = json.loads(cache.read_text())
     else:
         try:
-            doc, raw, _ = result.run(argv, blis=env.blis, cwd=str(Path(env.blis).parent), timeout=env.timeout_s)
+            doc, raw, _ = result.run(argv, blis=env.blis, cwd=str(Path(env.blis).parent), timeout=env.timeout_s,
+                                     runner=runner)
         except (subprocess.TimeoutExpired, MemoryExceeded, result.RunFailed, result.ResultError):
             return None, None
         cache.parent.mkdir(parents=True, exist_ok=True)
@@ -1421,7 +1423,8 @@ def score_single_turn(o: Outcome, entry: dict, env: Env, work: Path, b: st.Built
         return o
     requests["achieved_concurrency"] = flight["achieved_concurrency"]
     est_ttft_us, est_tpot_us = _run_estimate_us(estimate_argv(argv), f"estimate\0{key}",
-                                                pdir / "estimate.json", env)
+                                                pdir / "estimate.json", env,
+                                                runner=lambda a, timeout, cwd: run_capped(a, timeout=timeout, max_rss_mb=env.max_rss_mb, cwd=cwd))
 
     try:
         o.engine_commit = result.engine_commit(doc)

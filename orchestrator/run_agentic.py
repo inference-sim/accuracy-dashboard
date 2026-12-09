@@ -109,10 +109,9 @@ AGENTIC_MODELS = {
 AGENTIC_CHIPS = {"h100": "h100", "h200": "h200", "b200": "b200", "b300": "b300"}
 
 # The CSV columns build_summary.py requires (its EXPECTED_HEADER). Latencies in MICROSECONDS.
-CSV_HEADER = [
-    "scenario", "model", "gpu", "label", "concurrency",
-    "meas_tpot_us", "pred_tpot_us", "meas_ttft_us", "pred_ttft_us", "tier_unbracketed",
-]
+# Derive from build_summary so a column added there never silently drifts here.
+import build_summary as _bs  # noqa: E402  (only for the header contract)
+CSV_HEADER = _bs.EXPECTED_HEADER
 
 # The scored tier. build_summary.py maps "ALL (approximate)" to the "all" bucket ONLY --
 # NOT the stricter "measured_or_resolved". Agentic points belong in "all": the deployment is
@@ -381,6 +380,8 @@ def csv_row(row: dict, sweep: dict, pred_ttft_us: float, pred_tpot_us: float) ->
         "pred_tpot_us": round(pred_tpot_us, 3),
         "meas_ttft_us": round(meas_ttft_us, 3),
         "pred_ttft_us": round(pred_ttft_us, 3),
+        "estimate_tpot_us": 0.0,
+        "estimate_ttft_us": 0.0,
         "tier_unbracketed": AGENTIC_TIER,
     }
 
