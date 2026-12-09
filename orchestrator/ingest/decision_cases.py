@@ -376,7 +376,7 @@ def summary_block(doc: dict, facets: dict | None = None, *, boot: int = dg.BOOT_
 
 def case_view(case: dict, graded: dict) -> dict:
     """What the page draws of one decision case: its points (a position, the configuration label, the concurrency, the measured
-    and the predicted objectives), and for each front the positions of the measured front and of each variant's predicted front,
+    and the predicted objectives), and for each front the positions of the measured front and of each variant's predicted front.
     Points are in name order, so a rerun gives the same view; no unit id is in it. No grade of the case is in the view: a
     decision grade is published only as an aggregate over cases and model-chip groups, with the groups minimum (design 15.6).
     `graded` is decision_grades.grade_case of the case, read here only for the fronts."""
