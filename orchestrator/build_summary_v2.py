@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Build summary.json v5 from a contract directory (orchestrator/ingest/CONTRACT.md).
+"""Build summary.json v6 from a contract directory (orchestrator/ingest/CONTRACT.md).
 
 Input: a contract directory -- points.csv, fidelity.jsonl, facets.json, not_scored.jsonl,
-failed.jsonl, provenance.json. Output: summary.json v5 (schemas/summary.v5.json).
+failed.jsonl, provenance.json. Output: summary.json v6 (schemas/summary.v6.json).
 
 The tree's arithmetic is v1's, imported from build_summary rather than copied: per-point error,
 sweep shape re-anchored at the lowest surviving concurrency, every level averaging |point
@@ -723,7 +723,7 @@ def main(argv=None) -> int:
     a.out.parent.mkdir(parents=True, exist_ok=True)
     a.out.write_text(dumps(summary))
     c = summary["coverage"]
-    print(f"summary.json v5 written: {a.out} (graded {c['graded']}, not scored {c['not_scored']}, "
+    print(f"summary.json v6 written: {a.out} (graded {c['graded']}, not scored {c['not_scored']}, "
           f"failed {c['failed']})", file=sys.stderr)
     return 0
 

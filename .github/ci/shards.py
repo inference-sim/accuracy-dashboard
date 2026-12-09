@@ -53,16 +53,17 @@ SHARDS: dict[str, list[Cmd]] = {
                "orchestrator/baseline/test_clients_fp.py"),
         Cmd("Schema validates the committed render fixture", argv=[
             "python3", "orchestrator/validate_summary.py", "--schema", "schemas/summary.v1.json", "web/testdata/render-fixture.summary.json"]),
-        Cmd("summary.json v5 builder + validator; the committed v5 web fixtures rebuild byte-for-byte; the frozen v2 and v3 ones validate",
+        Cmd("summary.json v6 builder + validator; the committed v6 web fixtures rebuild byte-for-byte; the frozen v5, v3 and v2 ones validate",
             tests=["orchestrator/test_build_summary_v2.py"], sh="""
 python3 orchestrator/test_build_summary_v2.py
 t="$(mktemp -d)"
-python3 orchestrator/build_summary_v2.py --contract orchestrator/ingest/testdata/contract/run-a --out "$t/v5a.json"
-python3 orchestrator/build_summary_v2.py --contract orchestrator/ingest/testdata/contract/run-b --out "$t/v5b.json" --generated-at 2026-10-22T00:00:00Z
-python3 orchestrator/ingest/interned.py expand "$t/v5a.json" "$t/v5a.full.json"
-python3 orchestrator/ingest/interned.py expand "$t/v5b.json" "$t/v5b.full.json"
-cmp "$t/v5a.full.json" web/testdata/render-fixture.v5.summary.json
-cmp "$t/v5b.full.json" web/testdata/render-fixture.v5b.summary.json
+python3 orchestrator/build_summary_v2.py --contract orchestrator/ingest/testdata/contract/run-a --out "$t/v6a.json"
+python3 orchestrator/build_summary_v2.py --contract orchestrator/ingest/testdata/contract/run-b --out "$t/v6b.json" --generated-at 2026-10-22T00:00:00Z
+python3 orchestrator/ingest/interned.py expand "$t/v6a.json" "$t/v6a.full.json"
+python3 orchestrator/ingest/interned.py expand "$t/v6b.json" "$t/v6b.full.json"
+cmp "$t/v6a.full.json" web/testdata/render-fixture.v6.summary.json
+cmp "$t/v6b.full.json" web/testdata/render-fixture.v6b.summary.json
+python3 orchestrator/validate_summary_v2.py web/testdata/render-fixture.v6.summary.json web/testdata/render-fixture.v6b.summary.json
 python3 orchestrator/validate_summary_v2.py web/testdata/render-fixture.v5.summary.json web/testdata/render-fixture.v5b.summary.json
 python3 orchestrator/validate_summary_v2.py web/testdata/render-fixture.v3.summary.json web/testdata/render-fixture.v3b.summary.json
 python3 orchestrator/validate_summary_v2.py web/testdata/render-fixture.v2.summary.json web/testdata/render-fixture.v2b.summary.json
