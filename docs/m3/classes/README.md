@@ -1,11 +1,11 @@
 # The classes page
 
-The dashboard counts four classes of points apart. No class is added into another's counts. The classes come from different scoring runs: the regular class is the nightly's summary, the others are the final census's runs, and the SGLang class's points overlap in part with the SGLang points the summary lists as not scored. The regular card says so beside its SGLang row.
+The dashboard counts four classes of points apart. No class is added into another's counts. The regular class and the SGLang class are the nightly's summary: the SGLang class is the regular class's SGLang points shown on their own, rebuilt each night by `build_classes.py build`, so it always shows the release the nightly ran. The regular card says so beside its SGLang row. The other classes are the final census's runs.
 
 | Class | What it is | Grades | Where its numbers come from |
 |---|---|---|---|
 | InferenceX, regular recipes | Every InferenceX point whose launch the run recorded, vLLM and SGLang, and the dump lane's units whose launch was rebuilt from the benchmark script (see [Two kinds of reconstruction](#two-kinds-of-reconstruction)). | G1 to G4, or G5 with a named reason | `data/latest/summary.json`, the nightly's own run. The headline is this class. |
-| InferenceX, SGLang (final census) | The SGLang points the final census scored (train and validation only), until the nightly's own summary scores SGLang points. | G1 to G4, or G5 with a named reason | `data/supplemental/classes/sglang.json` |
+| InferenceX, SGLang (nightly) | The regular class's SGLang points, shown on their own with their own accuracy, refusal reasons and substitutions, labelled with the BLIS release that scored them. Part of the regular class's counts, never added to them. | G1 to G4, or G5 with a named reason | `data/latest/summary.json`, built into `classes.json` by `build_classes.py build` |
 | InferenceX, reconstructed recipe | Llama-3.3-70B InferenceX points whose launch the run did not record; the recipe was reconstructed and the points are scored as a run of their own, never into the headline. | G4 at best, with the substitutions that say so | `data/supplemental/classes/inferencex-reconstructed.json` |
 | Red Hat configiq | The configiq dataset, scored by simulation (see [configiq scored by simulation](../configiq/README.md)). | Provisional, capped at G3 | `data/supplemental/classes/configiq.json` |
 
@@ -32,7 +32,6 @@ Each file under `data/supplemental/classes/` is derived once from a scoring run'
 
 ```
 python3 orchestrator/build_classes.py derive-contract CONTRACT_DIR --id inferencex-reconstructed --label L --note N --meta META.json --interim --out data/supplemental/classes/inferencex-reconstructed.json
-python3 orchestrator/build_classes.py derive-contract CONTRACT_DIR --kind regular --id sglang --label L --note N --meta META.json --itl-json itl.json --pull-manifest manifest.json --out data/supplemental/classes/sglang.json
 python3 orchestrator/build_classes.py derive-configiq SCORE_DIR    --id configiq --label L --note N --meta META.json --interim --out data/supplemental/classes/configiq.json
 python3 orchestrator/build_classes.py build
 python3 orchestrator/build_classes.py check data/latest/classes.json
@@ -43,4 +42,5 @@ python3 orchestrator/build_classes.py check data/latest/classes.json
 * Accuracy by grade is the mean absolute percent error (MAPE) and the signed median error of the simulator's TTFT and TPOT against the measurement, over the graded points of that grade. A figure over fewer than 10 points reads "too few points" (COV-11).
 * configiq's card shows the rows in the dataset, the rows scored and the partition (configiq is anchor-only, D9: every row is an anchor row and none is withheld as a test split; the card's `anchor` flag says so, apart from its provisional kind, which only keeps it outside the headline), and one plain line for the rows that are not scored. It lists no refusal. Its accuracy is TPOT (GuideLLM's median, which counts the first token) and ITL (its mean: the per-request time per output token after the first), by grade and by model. A model whose error is larger because of the simulator, not the data, is labelled as such.
 * configiq's first-token time (TTFT) is not shown as an accuracy figure, because its definition (client-side delay) is unconfirmed. That rule was fixed on the clarity of the data, before any error was looked at; the class's `figure_notes` says it and nothing else is hidden.
+* The SGLang card has TTFT and TPOT figures only. The census file it replaced also had an ITL figure, but the nightly's summary records no per-point ITL, so there is no ITL figure to show; the missing row is not a lost result.
 * A refusal reason with fewer than 6 points is counted under "other settings" of its code instead of being listed by name; its points stay in the refused count.

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """The classes page's data: one entry per class of points, each with its own counts, grades and accuracy by grade.
 
-The dashboard's summary (summary.json) is the regular InferenceX run: its headline, its coverage and its tree. Two further kinds of
-point are scored by the same harness but are not regular runs, and are never mixed into the summary's counts:
+The dashboard's summary (summary.json) is the regular InferenceX run: its headline, its coverage and its tree. An engine named in
+ENGINE_CLASSES (SGLang) also gets a card of its own, built from that same summary each night: the same points as its row of the regular
+card, never added to it. Two further kinds of point are scored by the same harness but are not regular runs, and are never mixed into
+the summary's counts:
 
   reconstructed recipe   InferenceX points (benchmark_run ids are InferenceX workflow runs) whose launch the run did not record;
                          the recipe was reconstructed from the model's published configuration. Graded G4 at best, with the
@@ -46,7 +48,12 @@ STATS = ("ttft", "tpot", "itl")
 # the first, the quantity the InferenceX harness calls TPOT); GuideLLM's own TPOT counts the first token and records no mean, so its
 # median stands for it.
 CONFIGIQ_STAT = {"ttft": "ttft_mean", "itl": "itl_mean", "tpot": "tpot_median"}
-SUPPLEMENTAL_ORDER = ("sglang", "inferencex-reconstructed", "configiq")
+SUPPLEMENTAL_ORDER = ("inferencex-reconstructed", "configiq")
+# Engines whose points the nightly scores and that also get a card of their own, built from the summary each night (never from a
+# committed file, so the card always shows the release the nightly ran). Each is (class id, engine, label).
+ENGINE_CLASSES = (("sglang", "sglang", "InferenceX, SGLang"),)
+# A class id that used to be a committed supplemental file and is now built from the summary: a leftover file is refused by name.
+FROM_SUMMARY = {cid for cid, _, _ in ENGINE_CLASSES}
 
 
 class ClassesError(ValueError):
@@ -232,26 +239,97 @@ def regular_class(summary: dict) -> dict:
                            "pulled_at": summary["provenance"]["pulled_at"]}}
 
 
+def _engine_points(summary: dict, engine: str):
+    """The summary's scored points of one framework: the point nodes of its matrix under a topology of that framework."""
+    def walk(node, framework=None):
+        framework = node.get("framework", framework)
+        if node.get("level") == "point":
+            if framework == engine:
+                yield node
+            return
+        for child in node.get("rows", []):
+            yield from walk(child, framework)
+    for model in summary.get("matrix", []):
+        yield from walk(model)
+
+
+def engine_class(summary: dict, cid: str, engine: str, label: str) -> dict | None:
+    """One framework's points of the nightly's own run, as a card: the same points as that framework's row of the regular card, with
+    their grade mix, accuracy by grade, refusal reasons and substitutions. Read from the summary and nothing else, so it shows the
+    release the nightly ran and never disagrees with the regular card. None when the run holds no point of that framework."""
+    cov = summary["coverage"]["by_engine"].get(engine)
+    if not cov or not cov["points"]:
+        return None
+    nodes = list(_engine_points(summary, engine))
+    refused = [n for n in summary.get("not_scored", []) if n.get("framework") == engine]
+    # Failed points are not in the coverage (it is built from the graded and refused points), so they are added on top of it.
+    failed = [n for n in summary.get("failed", []) if n.get("framework") == engine]
+    # The coverage and the headline count runs; merge_repeats folds identical runs into one matrix point that lists every run in
+    # `repeats`, each with its own measured value against the point's one prediction. Count and score each run, as the headline does.
+    runs = [(p, r) for p in nodes for r in (p.get("repeats") or [None])]
+    scored = len(runs)
+    if cov["points"] != scored + len(refused) or scored != cov["graded"]:
+        raise ClassesError(f"{engine}: the summary's points ({scored} scored runs, {len(refused)} refused) do not add up to its "
+                           f"{engine} coverage ({cov['points']} points, {cov['graded']} graded)")
+    counts = {"points": cov["points"] + len(failed), "scored": scored, "refused": len(refused), "failed": len(failed), "withheld": 0}
+    grades = Counter(p["fidelity"]["grade"] for p, _ in runs)
+    grades["G5"] = len(refused)
+    err = {g: {s: [] for s in ("ttft", "tpot")} for g in GRADED}
+    subs: dict = {}
+    for p, run in runs:
+        g = p["fidelity"]["grade"]
+        for s in ("ttft", "tpot"):
+            if run is None:
+                e = (p.get("error_pct") or {}).get(s)
+            else:
+                m, pred = (run.get("measured") or {}).get(f"{s}_ms"), (p.get("predicted") or {}).get(f"{s}_ms")
+                e = (pred - m) / m * 100 if m and pred is not None else None
+            if g in err and e is not None:
+                err[g][s].append(e)
+        # By kind and subject, as the configiq card does: the nightly's points carry one detail per run (the release a value was taken
+        # from, a recorded flag), which would list the same substitution hundreds of times.
+        for sub in p["fidelity"].get("substitutions", []):
+            k = (sub["kind"], sub["subject"])
+            entry = subs.setdefault(k, {"kind": sub["kind"], "subject": sub["subject"], "detail": "", "points": 0})
+            entry["points"] += 1
+    reasons = Counter((n["g5_reason"]["code"], n["g5_reason"].get("subject", "")) for n in refused)
+    simulator = summary["provenance"].get("simulator") or {}
+    release = simulator.get("build") or "an unrecorded release"
+    return {"id": cid, "label": f"{label} (nightly, BLIS {release})", "kind": "regular", "interim": False,
+            "note": (f"The {label.split(', ')[-1]} points of the nightly's own run, scored by BLIS {release}: the same points as the "
+                     f"{engine} row of the regular card, shown on their own. They are part of the regular card's counts, not added to them."),
+            "counts": counts,
+            "grades": {g: grades.get(g, 0) for g in GRADES},
+            "accuracy_by_grade": {g: {s: _figure(err[g][s]) for s in ("ttft", "tpot")} for g in GRADED},
+            "refusals": _refusal_rows(reasons),
+            "substitutions": sorted(subs.values(), key=lambda e: (-e["points"], e["kind"], e["subject"])),
+            "provenance": {"command": "orchestrator/build_classes.py build, from the nightly's summary",
+                           "heads": {"snapshot_id": summary.get("snapshot_id"), "blis": release,
+                                     "harness": simulator.get("harness_commit") or "unrecorded"},
+                           "pulled_at": summary["provenance"]["pulled_at"]}}
+
+
 def build(summary_path: Path, supplemental: Path, generated_at: str) -> dict:
     summary = interned.load(summary_path)
     classes = [regular_class(summary)]
     files = {p.stem: p for p in sorted(Path(supplemental).glob("*.json"))}
+    stale = sorted(set(files) & FROM_SUMMARY)
+    if stale:
+        raise ClassesError(f"{files[stale[0]]}: the {stale[0]!r} class is built from the nightly's summary now; remove the committed file")
     unknown = sorted(set(files) - set(SUPPLEMENTAL_ORDER))
     if unknown:
         raise ClassesError(f"{supplemental}: no class {unknown[0]!r} is defined; the classes are {SUPPLEMENTAL_ORDER}")
+    for cid, engine, label in ENGINE_CLASSES:
+        card = engine_class(summary, cid, engine, label)
+        if card is None:
+            continue
+        classes.append(card)
+        for e in classes[0].get("engines", []):
+            if e["engine"] == engine:
+                e["note"] = "Also shown on its own in its card below: the same points, not a separate run."
     for cid in SUPPLEMENTAL_ORDER:
         if cid in files:
             classes.append(json.loads(files[cid].read_text()))
-    if any(c["id"] == "sglang" for c in classes):
-        # The final census scored SGLang points in its own run. The two are different runs over partly the same points, so the
-        # SGLang card is never added to this card's counts; the note says whether this run scored SGLang points itself.
-        for e in classes[0].get("engines", []):
-            if e["engine"] == "sglang":
-                if e["graded"]:
-                    e["note"] = ("Scored in this run. The final census also scored SGLang points in its own run, shown in the SGLang card; "
-                                 "the two runs are counted apart and not added together.")
-                else:
-                    e["note"] = "Not scored in this run. The final census scored SGLang points in its own run, shown in the SGLang card and not added here."
     doc = {"format": FORMAT, "generated_at": generated_at, "snapshot_id": summary.get("snapshot_id"), "classes": classes}
     problems = check(doc)
     if problems:
