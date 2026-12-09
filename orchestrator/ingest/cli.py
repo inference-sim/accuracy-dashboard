@@ -20,6 +20,11 @@
       Run the decision stage (`blis front`) over the decision cases of a scored contract and write decision_cases.json
       beside it (decision_run.py). `score --decisions` does the same after it writes the contract.
 
+  cli.py parity --contract CONTRACT [--out DIR]
+      The parity of `blis estimate` with `blis run` per regime, from a contract scored with `score --estimate` (parity.py).
+      Writes parity-<release>.json, parity-<release>.csv and index.json into DIR (default: the contract directory).
+      `score --estimate` does the same after it writes the contract.
+
 Nothing in the nightly pipeline calls this. Run by path, like the other orchestrator scripts.
 """
 from __future__ import annotations
@@ -47,6 +52,7 @@ import commit_distance as cdist  # noqa: E402
 import contract  # noqa: E402
 import coverage as cv  # noqa: E402
 import decision_cases as dcs  # noqa: E402
+import parity as pty  # noqa: E402
 import decision_run as drun  # noqa: E402
 import dump_extract as dx  # noqa: E402
 import dump_lane as dl  # noqa: E402
@@ -514,6 +520,7 @@ def cmd_score(a) -> int:
         speculative_fallback_category=getattr(a, "speculative_fallback_category", None),
         router_checkout=Path(a.router_checkout).resolve() if getattr(a, "router_checkout", None) else None,
         sglang=sglang_kit,
+        estimate=bool(getattr(a, "estimate", False)),
         distance=distance)
     # The build every point records: --sim-build, else the release tag the checkout is at
     # (check_blis_inputs required one), with the engine release its stack.json names (COV-6).
@@ -569,6 +576,10 @@ def cmd_score(a) -> int:
                                            epsilon=dcs.DEFAULT_EPSILON))
         if rc != 0:
             return rc
+    if getattr(a, "estimate", False):
+        rc = cmd_parity(argparse.Namespace(contract=a.out, out=None))
+        if rc != 0:
+            return rc
     problems = contract.validate_dir(a.out)
     for p in problems:
         _log(f"INVALID: {p}")
@@ -598,6 +609,29 @@ def cmd_decide(a) -> int:
         return 2
     out = Path(a.out) if a.out else d / dcs.FILE
     out.write_text(contract.canonical_dumps(doc) + "\n")
+    return 0
+
+
+def cmd_parity(a) -> int:
+    """The parity table of a contract scored with `--estimate`: `blis estimate` against `blis run`, per regime (parity.py)."""
+    d = Path(a.contract)
+    facets = json.loads((d / contract.FACETS_JSON).read_text())
+    prov = json.loads((d / contract.PROVENANCE_JSON).read_text())
+    records = [f["parity"] for _, f in sorted(facets.items()) if "parity" in f]
+    if not records:
+        _log("FATAL: no point of the contract has a parity record; score it with --estimate")
+        return 2
+    blis = prov.get("blis") or {}
+    try:
+        doc = pty.build(records, release=blis.get("release") or "unknown", commit=blis.get("commit_sha"),
+                        harness_commit=prov.get("harness_commit"))
+        written = pty.publish(doc, Path(a.out) if a.out else d)
+    except (pty.ParityError, OSError, KeyError) as e:
+        _log(f"FATAL: parity: {e}")
+        return 2
+    c = doc["counts"]
+    _log(f"parity: {c['points']} points, {c['answered']} answered by estimate, {c['difference_pairs']} pairs -> "
+         f"{written[0].parent}")
     return 0
 
 
@@ -966,6 +1000,14 @@ def main(argv=None) -> int:
                    help="after the contract is written, run the decision stage over its decision cases and write "
                         "decision_cases.json beside it (the decide command)")
 
+    s.add_argument("--estimate", action="store_true",
+                   help="also run `blis estimate` on each single-turn point, from the replay's own scenario and trace, and "
+                        "write the parity table of estimate against run beside the contract (the parity command)")
+
+    pp = sub.add_parser("parity", help="the parity table of `blis estimate` against `blis run` for a contract scored with --estimate")
+    pp.add_argument("--contract", required=True, help="the scored contract directory")
+    pp.add_argument("--out", help="the directory to write parity-<release>.json, .csv and index.json into (default: the contract directory)")
+
     dp = sub.add_parser("decide", help="the decision stage over the decision cases of a scored contract")
     dp.add_argument("--contract", required=True, help="the scored contract directory")
     dp.add_argument("--work", required=True, help="the scorer's work directory, where it kept each point's Result")
@@ -1043,7 +1085,7 @@ def main(argv=None) -> int:
     if a.cmd == "nightly" and bool(a.dump_extract) != bool(a.dump_state):
         ap.error("--dump-extract and --dump-state go together")
     return {"pull": cmd_pull, "score": cmd_score, "coverage": cmd_coverage, "nightly": cmd_nightly,
-            "decide": cmd_decide}[a.cmd](a)
+            "decide": cmd_decide, "parity": cmd_parity}[a.cmd](a)
 
 
 if __name__ == "__main__":

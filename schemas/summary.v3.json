@@ -22,6 +22,7 @@
     "failed"
   ],
   "properties": {
+    "noise_floor": {"type": "object", "description": "The run-to-run noise floor (orchestrator/noise_floor.py): per stratum and objective, how far one run of a setup sits from the median of its replicate runs (MAPE, MdAPE, median |ln|), the error a perfect predictor would still show. A stratum with no replicate group has groups 0, null figures and the label 'no replicates'.", "additionalProperties": false, "required": ["definition", "reference", "strata"], "properties": {"definition": {"type": "string"}, "reference": {"type": "string"}, "units_in_groups": {"type": "integer"}, "strata": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["stratum_kind", "stratum", "objective", "groups", "units", "mape", "mdape", "median_abs_log", "label"], "properties": {"stratum_kind": {"type": "string"}, "stratum": {"type": "string"}, "objective": {"enum": ["ttft", "tpot"]}, "groups": {"type": "integer", "minimum": 0}, "units": {"type": "integer", "minimum": 0}, "mape": {"type": ["number", "null"]}, "mdape": {"type": ["number", "null"]}, "median_abs_log": {"type": ["number", "null"]}, "label": {"type": "string"}}}}}},
     "schema_version": {
       "const": 3
     },

@@ -102,3 +102,22 @@ def test_a_refusal_that_is_not_about_an_unread_part_is_not_taken_for_one(tmp_pat
     other = ('level=fatal msg="scenario \\"p-1.yaml\\": cache_dtype=\\"fp4\\" is read only for the draft, in a graph that '
              'is shared"')
     assert sc.value_refusal(other, tmp_path, None) is None
+
+
+KEY_VALUE = ('time=2026-12-03T10:00:00Z level=fatal msg="scenario \\"p-0123456789abcdef.yaml\\": attention_backend=trtllm_mha '
+             'is not modelled: Resolve models only [<nil> flashinfer fa3 dsa] for this field (#2344)"')
+
+
+def test_a_key_value_not_modelled_refusal_names_the_field_not_the_word_scenario(tmp_path):
+    assert sc.value_refusal(KEY_VALUE, tmp_path, None) == "field_not_modelled:attention_backend"
+    quoted = 'level=fatal msg="scenario \\"p-0123456789abcdef.yaml\\": kv_cache_dtype \\"fp8_e5m2\\" is not modelled (#12)"'
+    assert sc.value_refusal(quoted, tmp_path, None) == "field_not_modelled:kv_cache_dtype"
+
+
+def test_a_key_value_not_modelled_refusal_is_named_by_the_field_lists_path(tmp_path):
+    import fields as fl
+    import json
+    fls = fl.parse(json.dumps({"kind": "FieldList", "engine": {"kind": "sglang", "version": "0.5.0"}, "fields": [
+        {"name": "server_args.attention_backend", "source": "config", "status": "modelled",
+         "evidence": {"traces": ["t"]}, "estimation": {"rule": "none"}}]}))
+    assert sc.value_refusal(KEY_VALUE, tmp_path, fls) == "field_not_modelled:server_args.attention_backend"

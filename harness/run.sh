@@ -40,7 +40,7 @@
 #   run.sh --sim <tag|commit> [--sim-repo URL] --units FILE --pull DIR --out DIR
 #          --catalog DIR --registry DIR --corpus-dir DIR
 #          --fields FILE --catalog-release PIN --registry-release PIN [--max-rss-mb N]
-#          [--workers N] [--engine-report FILE]... [--engine-checkout DIR] [--resolve-builds]
+#          [--workers N] [--engine-report FILE]... [--engine-checkout DIR] [--resolve-builds] [--estimate]
 #          [--sglang-fields FILE [--sglang-declarations FILE]]
 #   run.sh --check-args <the same flags>     validate the flags, do nothing else
 #
@@ -57,12 +57,13 @@ refuse() {
 
 sim="" sim_repo="https://github.com/inference-sim/inference-sim.git"
 units="" pull="" out="" catalog="" registry="" corpus_dir="" fields="" max_rss_mb="" workers="" have_workers=0 check_only=0
-catalog_release="" registry_release="" engine_checkout="" engine_reports=() resolve_builds=0 sglang_fields="" sglang_declarations=""
+catalog_release="" registry_release="" engine_checkout="" engine_reports=() resolve_builds=0 estimate=0 sglang_fields="" sglang_declarations=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --check-args) check_only=1; shift; continue ;;
     --resolve-builds) resolve_builds=1; shift; continue ;;
+    --estimate) estimate=1; shift; continue ;;
     --sim|--sim-repo|--units|--pull|--out|--catalog|--registry|--corpus-dir|--catalog-release|--registry-release|--max-rss-mb|--workers|--fields|--engine-report|--engine-checkout|--sglang-fields|--sglang-declarations)
       [ $# -ge 2 ] || refuse "$1 needs a value"
       case "$1" in
@@ -196,6 +197,8 @@ for r in ${engine_reports[@]+"${engine_reports[@]}"}; do args+=(--engine-report 
 [ -z "$sglang_fields" ] || args+=(--sglang-fields "$sglang_fields")
 [ -z "$sglang_declarations" ] || args+=(--sglang-declarations "$sglang_declarations")
 [ "$resolve_builds" = 0 ] || args+=(--resolve-builds)
+# The parity table (parity.py): `blis estimate` is run beside each single-turn replay and compared with it, per regime.
+[ "$estimate" = 0 ] || args+=(--estimate)
 # The decision grades (design v5.0.0, section 15.6): `blis front` of the build just made runs over each decision case.
 args+=(--decisions)
 # The clone and the build take minutes: look at the harness again just before it runs.

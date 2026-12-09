@@ -44,6 +44,21 @@ The design's §11.2 (State) said a field the run records only as resolved "is co
 
 **Not graded.** A `resolved_not_stated` value is not compared with what BLIS ran, and is not a G2 substitution: when `resolved_differs` is evaluated (G1), it compares the Result's engine resolutions, which are other fields. A resolved-only value that differs from what the engine would choose in BLIS therefore stays unnamed on the point. Naming it is a decision the design has not made.
 
+## Backends the server log names (log-resolved settings)
+
+vLLM prints which MoE backend and which attention backend it chose, whether or not the run named one (`Using 'DEEPGEMM' MxFp8 MoE backend`, `Using FLASHINFER attention backend out of potential backends`). The scenario generator reads both lines (`settings.read_log_backends`) and decides each by the engine's field list:
+
+| What the log shows | What the scenario says | What the point names |
+|---|---|---|
+| a backend the field's `estimation.approximates` lists for this part | `engine.moe_backend` is stated | `execution_mode` (G2), and the setting is `approximated` |
+| any other MoE backend (DeepGEMM on Blackwell, the MXFP4 TRT-LLM variants, Triton on Blackwell), or any attention backend | left unset, as the engine resolves it | `estimated`, "backend not modelled": the point says which backend ran and that BLIS prices the experts or the attention as it does when the field is unset |
+| a backend the run also passed, and the log shows another | the run's value, as before | `resolved_differs` |
+| a log the dump kept in part (`server_logs.files_complete` false) | nothing | the setting stays `resolved_not_stated` with the reason; nothing is inferred from a partial log |
+
+The completeness flag travels in the pull: `dump_extract` writes `files.server_log.complete`, and a pull made before it has no flag and is read as complete. Two other records are unchanged: `max_seq_len` in the resolved configuration is the alias of `max_model_len`, which the scenario already states, and the block size is read from the lines vLLM prints (`Setting kv cache block size`) or the arguments it echoes; a log that prints neither gives no block size and the engine's own selection for the recorded release applies.
+
+None of this moves a point off G4: the grade is decided by the run's engine release (`grade.grade`), and no point's run release is the release the simulator models.
+
 ## Estimation rules (design §11.2)
 
 A field's estimation rule decides what the scenario states when the value is not the run's to state. The merged design (§11.2, published at <https://inference-sim.github.io/blis-design/>, blis-design main at 5e3e2bb) says: a rule applies in two cases, the run did not record the value, or the run recorded a setting the engine does not model. **A rule never replaces the recorded value of a field the engine models or proves inert**: that value is carried into the scenario as stated. For a setting the engine does not model, the rule's stand-in, or leaving the field unset, takes the place of the recorded value, and the point names the field, the recorded value and what stood in for it. A not-modelled field that the engine reads and prices when it is stated is a status to correct (modelled with its evidence, or refused when stated); the rule does not stand in for that. In the code: `leave_unset` leaves the field out so the engine resolves its upstream default, and names an `estimated` substitution; `substitute` writes the rule's stated setting and names it; `none` makes the point G5. The rule is consulted for a missing value only when the engine refuses it (`fields.estimate_missing`): the dashboard cannot name an unrecorded field the engine would accept.

@@ -15,6 +15,7 @@
     "orchestrator/extract_single_turn_bench_args.py",
     "orchestrator/gate/",
     "orchestrator/ingest/",
+    "orchestrator/noise_floor.py",
     "orchestrator/resolve_agentic_corpus.py",
     "orchestrator/resolve_blis.sh",
     "orchestrator/sglang_declarations.json",

@@ -20,6 +20,7 @@ from build_summary import EXPECTED_HEADER  # noqa: E402
 INGEST_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(INGEST_DIR))
 import decision_cases as dcs  # noqa: E402
+import parity as pty  # noqa: E402
 import grade as gr  # noqa: E402
 import interned  # noqa: E402
 
@@ -359,6 +360,8 @@ def validate_dir(directory: str | Path) -> list[str]:
                 rec = f["decision"]
                 if not bad and "excluded" not in rec and (rec["conc"] != ident["conc"] or rec["date"] != ident["measured_date"]):
                     problems.append(f"{FACETS_JSON}: {pid[:12]} decision disagrees with the point's identity (conc or date)")
+            if "parity" in f:
+                problems += [f"{FACETS_JSON}: {pid[:12]} parity: {b}" for b in pty.record_problems(f["parity"])]
         problems += _sweep_problems(facets, point_rows)
 
     # ---- decision_cases.json (optional: written by the decide step)

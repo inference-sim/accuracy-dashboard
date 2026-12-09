@@ -509,6 +509,15 @@ def test_resolve_builds_is_a_flag_and_reaches_the_scorer_only_when_given(tmp_pat
     assert "--resolve-builds" not in log.read_text().splitlines()
 
 
+def test_estimate_is_a_flag_and_reaches_the_scorer_only_when_given(tmp_path):
+    assert check("--sim", "v0.16.0", *GOOD, "--estimate").returncode == 0
+    p, _, log, *_ = run_real(mk(tmp_path, "given"), lambda c: "v0.16.0", extra=("--estimate",))
+    assert "--estimate" in log.read_text().splitlines()
+    p, _, log, *_ = run_real(mk(tmp_path, "absent"), lambda c: "v0.16.0")
+    assert p.returncode == 0, p.stderr
+    assert "--estimate" not in log.read_text().splitlines()
+
+
 def test_the_scorer_is_asked_for_the_decision_cases_and_writes_them_beside_the_contract(tmp_path):
     p, out, log, *_ = run_real(mk(tmp_path, "decisions"), lambda c: "v0.16.0")
     assert p.returncode == 0, p.stderr

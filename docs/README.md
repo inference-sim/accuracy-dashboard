@@ -6,9 +6,11 @@ The dashboard asks one question of every InferenceX benchmark point it can read:
 |---|---|
 | [Overview](overview.md) | What is measured, end to end, in one page. |
 | [The scoring pipeline](scoring-pipeline.md) | From the InferenceX API to a point's TTFT and TPOT: ingest, freezing a pull, recipes and checkpoints, ledger units, `harness/run.sh`, the replay, the harness commit. |
+| [Agentic anchors in the local loop](agentic-fast-loop.md) | Freezing agentic units and scoring them with the same scorer the nightly uses. |
 | [Closeness grades](closeness-grades.md) | G1 to G5 in prose: each condition, each G5 reason and how it is removed, what an unevaluated condition is, what the Result must carry. |
 | [The grade tables, generated](grades.md) | The same grades and reasons, generated from `grade.py` (do not edit). |
 | [Decision grades](decision-grades.md) | Whether BLIS picks the right configurations: front F1, configuration order and front distance on four fronts, for BLIS alone and with its decision stage; how a case is formed, what is published, how to read it, the limits. |
+| [Estimate against run](parity.md) | How far `blis estimate` is from `blis run` on the same points, by regime, dataset and engine: level errors and difference errors, the file a search tool reads as its error bound, how it is made and published. |
 | [Coverage accounting](coverage-accounting.md) | Reasons, blocks, alone and demotes; in scope and out of scope; the field-list gate; the label-record rule; estimation rules. |
 | [The evaluation protocol](m2/evaluation-protocol.md) | The development split, selection, the evaluation log, ranking metrics. |
 | [The evaluation log](m2/evaluation-log.md) | Every evaluation of a test set. |

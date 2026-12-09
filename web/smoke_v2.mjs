@@ -38,10 +38,20 @@ if (server) await new Promise((r) => server.listen(PORT, r))
 const problems = []
 const browser = await chromium.launch()
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 2 })
-page.on('console', (m) => m.type() === 'error' && problems.push(`console.error: ${m.text()}`))
+// data/parity/index.json is OPTIONAL: the page shows the parity section only when a table is published, and the
+// fixture site publishes none. Its 404 is expected; the browser's bare "Failed to load resource" line does not
+// name the URL, so it is judged at the end: ignored only when the sole 4xx was the optional index.
+const isOptionalParity = (u) => /\/data\/parity\/index\.json(\?|$)/.test(u)
+const consoleErrors = []
+let otherFailure = false
+page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()))
 page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`))
-page.on('requestfailed', (r) => problems.push(`requestfailed: ${r.url()}`))
-page.on('response', (r) => r.status() >= 400 && problems.push(`HTTP ${r.status()}: ${r.url()}`))
+page.on('requestfailed', (r) => { if (!isOptionalParity(r.url())) problems.push(`requestfailed: ${r.url()}`) })
+page.on('response', (r) => {
+  if (r.status() < 400 || isOptionalParity(r.url())) return
+  otherFailure = true
+  problems.push(`HTTP ${r.status()}: ${r.url()}`)
+})
 const shot = async (name) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true })
 
 let version = null
@@ -95,6 +105,11 @@ try {
 
 await browser.close()
 if (server) server.close()
+for (const t of consoleErrors) {
+  const bare404 = /Failed to load resource/.test(t) && /404|Not Found/.test(t)
+  if (bare404 && !otherFailure) continue
+  problems.push(`console.error: ${t}`)
+}
 if (problems.length) {
   console.error('V2 BROWSER SMOKE FAILED:')
   for (const p of problems) console.error(`  - ${p}`)

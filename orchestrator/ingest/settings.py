@@ -58,6 +58,19 @@ ENGINE_LINES = (
     (re.compile(r"The current --gpu-memory-utilization=([0-9.]+) is equivalent to"), ("gpu_memory_utilization", pyrepr.Float)),
     (re.compile(r"Chunked prefill is enabled with max_num_batched_tokens=(\d+)"), ("max_num_batched_tokens", int)),
 )
+# What the engine's own start-up lines say it chose for the two backends BLIS does not take as settings. vLLM prints the
+# MoE backend once per rank ("Using 'DEEPGEMM' MxFp8 MoE backend", "(user-requested)" when the run named it; older
+# builds print the name unquoted and add "out of potential backends") and the attention backend once ("Using
+# FLASHINFER attention backend out of potential backends"). They are readings of the log, kept under `log_resolved.`
+# so that no merge treats them as a setting the run passed (see decide's _log_resolved).
+LOG_PREFIX = "log_resolved."
+LOG_BACKENDS = ("moe_backend", "attention_backend")
+LOG_INCOMPLETE = LOG_PREFIX + "incomplete"
+_MOE_LINE = re.compile(r"\bUsing '?([A-Z][A-Z0-9_]+)'? (?:[A-Za-z0-9]+ )?MoE backend")
+_ATTENTION_LINE = re.compile(r"\bUsing ([A-Z][A-Z0-9_]+) attention backend")
+# vLLM's MoE backend names as the `moe_backend` argument spells them (vllm/config/kernel.py MoEBackend); every other
+# name is the enum member's lower-case form.
+_MOE_NAMES = {"DEEPGEMM": "deep_gemm"}
 _RUST_FRONTEND = re.compile(r"Launching Rust frontend")
 # vLLM warns about a deprecated environment variable only when it is set (envs.py deprecated_env:
 # "FutureWarning: <NAME> is deprecated and will be removed ..."), so the warning is the run
@@ -152,8 +165,34 @@ def read_resolved(log: str) -> Reading:
     return r
 
 
-def read_engine_lines(log: str) -> Reading:
+def read_log_backends(log: str) -> dict:
+    """{field: value} the engine's start-up lines name for the MoE and the attention backend. A field whose lines name
+    two different backends (a log of two engines, or two layer kinds) is left out: no single value says what ran."""
+    found = {"moe_backend": set(), "attention_backend": set()}
+    for line in log.splitlines():
+        if "backend" not in line:
+            continue
+        if "MoE backend" in line:
+            m = _MOE_LINE.search(line)
+            if m:
+                found["moe_backend"].add(_MOE_NAMES.get(m.group(1), m.group(1).lower()))
+        elif "attention backend" in line:
+            m = _ATTENTION_LINE.search(line)
+            if m:
+                found["attention_backend"].add(m.group(1).lower())
+    return {k: next(iter(v)) for k, v in found.items() if len(v) == 1}
+
+
+def read_engine_lines(log: str, complete: bool = True) -> Reading:
+    """The values the engine's own lines state. `complete` is whether the dump kept every file of the run's log
+    (server_logs.files_complete; True when the pull does not say). A log kept in part is never read for what it does
+    not print: the backends are not taken from it and the point says so (LOG_INCOMPLETE)."""
     r = Reading()
+    if not complete:
+        r.add(LOG_INCOMPLETE, True)
+    else:
+        for name, value in read_log_backends(log).items():
+            r.add(LOG_PREFIX + name, value)
     for pattern, (path, cast) in ENGINE_LINES:
         for m in pattern.finditer(log):
             r.add(path, cast(m.group(1)))
@@ -406,12 +445,12 @@ def _same(a, b, path: str = "") -> bool:
     return _canon(_parsed(path, a)) == _canon(_parsed(path, b))
 
 
-def read_all(server_log: str, launch_config: dict | None) -> tuple[dict[str, Reading], list[str]]:
+def read_all(server_log: str, launch_config: dict | None, log_complete: bool = True) -> tuple[dict[str, Reading], list[str]]:
     readings = {
         "launch_config": read_launch_config(launch_config),
         "args": read_args(server_log),
         "resolved_config": read_resolved(server_log),
-        "engine_line": read_engine_lines(server_log),
+        "engine_line": read_engine_lines(server_log, log_complete),
     }
     problems = [p for r in readings.values() for p in r.problems]
     # A vLLM engine log always prints both lines. A log missing either has changed shape (or
@@ -883,7 +922,7 @@ def decide(settings: dict[str, Setting], field_list, part: str | None = None, fa
     d = Decided(settings=settings)
     d.substitutions.extend(translated)
     for path, st in sorted(settings.items()):
-        if path in DERIVED:
+        if path in DERIVED or path.startswith(LOG_PREFIX):
             continue
         if path in ROLES:
             d.roles[ROLES[path]] = st.value
@@ -1026,9 +1065,70 @@ def decide(settings: dict[str, Setting], field_list, part: str | None = None, fa
             continue
         d.mapped[loc] = (path, value)
         d.args.append({**rec, "blis_field": loc, "_value": value})
+    _log_resolved(d, settings, field_list, facts_of, location)
     d.args.sort(key=lambda a: a["arg"])
     d.reasons = sorted(set(d.reasons))
     return d
+
+
+# The backend the engine's own start-up lines name, set against what the scenario can say (design 11.2, 11.3).
+# A value the run passed is decided by the loop above and is compared here with what the engine ran. A value the run did not
+# pass is the engine's choice for the part and the quantisation; the point records it in one of three ways, never silently:
+#   stated         the field's estimation lists the value for this part (`approximates.when`), so the scenario states it
+#                  (moe_backend only: the engine block has no attention backend) and the point names the execution mode;
+#   named          the field takes no such value, or the engine does not model the field: the scenario is left unset and
+#                  the point names an `estimated` substitution that says which backend the run used and that BLIS does not
+#                  price it ("backend not modelled"), so a score against another backend is visible on the point;
+#   not read       the log is only partly kept (files_complete false): nothing is inferred from it, and the arg says so.
+STATE_COVERED_BACKENDS = True
+
+
+def _backend_word(v) -> str:
+    return str(v).strip().lower().replace("-", "_")
+
+
+def _log_resolved(d: "Decided", settings: dict, field_list, facts_of, location) -> None:
+    import fields as fl
+    if LOG_INCOMPLETE in settings:
+        for name in LOG_BACKENDS:
+            if field_list.lookup(name) is not None and not (name in settings and settings[name].requested):
+                d.args.append({"arg": name, "measured": None, "source": "engine_line", "blis": None, "match": "resolved_not_stated",
+                               "note": "the server log is only partly kept (files_complete false): not read"})
+        return
+    for name in LOG_BACKENDS:
+        got = settings.get(LOG_PREFIX + name)
+        f = field_list.lookup(name)
+        if got is None or got.value is None or f is None:
+            continue
+        value = _backend_word(got.value)
+        passed = settings.get(name)
+        if passed is not None and passed.requested and passed.value is not None and _backend_word(passed.value) != "auto":
+            # "auto" asks the engine to pick: the log's backend is the answer, not a difference from the request.
+            if _backend_word(passed.value) != value:
+                d.substitutions.append({"kind": "resolved_differs", "subject": name,
+                                        "detail": f"the run passed {passed.value}; its server log shows the engine ran {value}"})
+            continue
+        rec = {"arg": name, "measured": value, "source": "engine_line"}
+        # One row per field: the log's reading replaces a loop row that left the same field unstated.
+        d.args[:] = [a for a in d.args if not (a.get("arg") == name and a.get("match") == "resolved_not_stated")]
+        est = f.estimation
+        if est.get("approximates") and f.status != fl.MODELLED:
+            facts = facts_of(value, settings) if facts_of else {"value": value}
+            appr = fl.approximate(est, facts)
+            sub = location(name)
+            if appr is not None and STATE_COVERED_BACKENDS and sub is not None and mode_value_fits(field_list, name, value):
+                d.substitutions.append({"kind": "execution_mode", "subject": name,
+                                        "detail": f"the run's log shows {value}; priced as {json.dumps(appr['mode'], sort_keys=True)}: "
+                                                  f"{appr['differs']} ({appr['evidence']})"})
+                d.args.append({**rec, "blis_field": sub, "blis": None, "match": "approximated",
+                               "note": d.substitutions[-1]["detail"]})
+                d.mapped[sub] = (name, value)
+                continue
+        d.substitutions.append({"kind": "estimated", "subject": name,
+                                "detail": f"backend not modelled: the run's log shows {value}, which BLIS does not price "
+                                          f"({name} is {f.status} in the engine's field list); the experts or attention are "
+                                          "priced as the engine resolves the field when it is unset"})
+        d.args.append({**rec, "blis": None, "match": "approximated", "note": d.substitutions[-1]["detail"]})
 
 
 # ------------------------------------------------------------------ the scenario BLIS is handed

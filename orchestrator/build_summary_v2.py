@@ -49,6 +49,7 @@ import contract  # noqa: E402
 import decision_cases as dcs  # noqa: E402
 import grade as gr  # noqa: E402
 import headline as hl  # noqa: E402
+import noise_floor as nf  # noqa: E402
 
 # 5: v3 plus the `decisions` block (schemas/summary.v5.json). v4 (v3 plus coverage.by_source, the configiq source) is a schema of
 # its own and no builder writes it.
@@ -374,6 +375,14 @@ def build(directory: Path, *, generated_at: str, evaluator_commit: str) -> dict:
     rows, runs = merge_repeats(rows, facets, fidelity)
     sweeps = enrich(rows, facets)
     flat = [p for pts in sweeps.values() for p in pts]
+    nf_runs = nf.read_runs(directory)
+    nf_units = nf.by_unit(nf_runs)
+    for p in flat:
+        # A unit in a replicate group carries its group's run-to-run spread (mean of the two objectives' median ape, percent);
+        # a unit with no replicate keeps None; v1's aggregate uses its documented fallback only when no point in the cell has a floor,
+        # so a cell with one replicate point takes that point's floor as its own.
+        fl = list(nf_units.get(p["point_id"], {}).values())
+        p["noise_floor_pct"] = sum(fl) / len(fl) if fl else None
     for p in flat:
         if p["point_id"] in runs:
             p["_repeats"] = runs[p["point_id"]]
@@ -435,6 +444,7 @@ def build(directory: Path, *, generated_at: str, evaluator_commit: str) -> dict:
         "totals": totals,
         "matrix": matrix,
         "scope": {"measured_exclusions": [], "vllm_version_filter": "all"},
+        "noise_floor": {**nf.block_of(nf_runs), "units_in_groups": len(nf_units)},
         "not_scored": not_scored,
         "failed": failed,
         **({"decisions": decisions} if decisions is not None else {}),

@@ -32,6 +32,7 @@ import assess as asx  # noqa: E402
 import commit_distance as cdist  # noqa: E402
 import contract  # noqa: E402
 import decision_cases as dcs  # noqa: E402
+import parity as pty  # noqa: E402
 import engines  # noqa: E402
 import fields as fl  # noqa: E402
 import g1  # noqa: E402
@@ -148,6 +149,9 @@ class Env:
     # A router table other than the catalog's own (cli score --router-table): for an experiment with a
     # candidate entry; a run that uses one is experimental.
     routers_dir: Path | None = None
+    # Also run `blis estimate` on each single-turn point, from the replay's own scenario and trace, and record both Results'
+    # figures on the point (facets `parity`, parity.py). Off by default: it adds one estimate per point.
+    estimate: bool = False
     # A router build (a full commit) to assume where a run records only a wheel version: for an experiment.
     assumed_router_revision: str | None = None
     # An llm-d policy to stand in for a router the table does not map, to measure the two-pool writer's accuracy
@@ -336,6 +340,9 @@ _STATES_NO = re.compile(r"\bstates no ([A-Za-z_][A-Za-z0-9_.]*)")
 # The engine's refusal of a value it does not model: '<field> "<value>" ... is not modelled' (blis-vllm states the field,
 # the value and why, and links the issue that would model it).
 _NOT_MODELLED = re.compile(r'\b([a-z_][a-z0-9_]*) "[^"]*"[^"]*?\bis not modelled\b')
+# The same refusal in its key=value form (the SGLang Resolve step): '<field>=<value> is not modelled: Resolve models only [...]'.
+# It is tried first: the looser form above would otherwise take the word `scenario` of 'scenario "p-....yaml": ...' for the field.
+_NOT_MODELLED_KV = re.compile(r'\b([a-z_][a-z0-9_]*)=([^\s"=]+) is not modelled\b')
 # The engine's refusal of a value the scenario states for a field THIS model does not read:
 # '<field>="<value>" is read only for <model>'s <part>, and this model has none, so a stated value would be dropped'.
 # The model has no such part, so the field is not modelled for it (a gap of the model, not a fault of the run), and
@@ -374,6 +381,14 @@ def kernel_refusal(stderr: str) -> str | None:
     return f"engine_unsupported:{KV_UNEQUAL_PAGES}" if _KV_UNEQUAL_PAGES.search(flat) else None
 
 
+def _field_path(name: str, field_list) -> str:
+    """The field list's path for a bare field name: the one path that ends in it, else the name."""
+    if field_list is not None and field_list.lookup(name) is None:
+        hits = [f for f in field_list.fields if f.endswith("." + name)]
+        return hits[0] if len(hits) == 1 else name
+    return name
+
+
 def value_refusal(stderr: str, work: Path, field_list) -> str | None:
     """The G5 reason for an engine refusal that says the scenario lacks a value ("states no
     <field>"), else None. The field is parsed from the refusal's text. The field's estimation rule
@@ -386,23 +401,25 @@ def value_refusal(stderr: str, work: Path, field_list) -> str | None:
         return kernel
     slug = _blis_refusal(stderr, work)
     text = slug.partition(":")[2]
-    nm = _NOT_MODELLED.search(re.sub(r"\s+", " ", stderr).replace('\\"', '"'))
+    flat_err = re.sub(r"\s+", " ", stderr).replace('\\"', '"')
+    kv = _NOT_MODELLED_KV.search(flat_err)
+    if kv:
+        # The cause names the field's path, as every other field_not_modelled cause does (the backlog and
+        # issue_for key on it); the value the engine refused is in the engine's message.
+        name = kv.group(1)
+        path = _field_path(name, field_list)
+        return f"field_not_modelled:{path}"
+    nm = _NOT_MODELLED.search(flat_err)
     if nm:
         # The engine states that the scenario's value of a field is not modelled: the release's own classification
         # of the run's setting (design 11.4, field_not_modelled), named by the field's path in the field list.
         name = nm.group(1)
-        path = name
-        if field_list is not None and field_list.lookup(name) is None:
-            hits = [f for f in field_list.fields if f.endswith("." + name)]
-            path = hits[0] if len(hits) == 1 else name
+        path = _field_path(name, field_list)
         return f"field_not_modelled:{path}"
     nr = _NOT_READ.search(re.sub(r"\s+", " ", stderr).replace('\\"', '"'))
     if nr:
         name = nr.group(1)
-        path = name
-        if field_list is not None and field_list.lookup(name) is None:
-            hits = [f for f in field_list.fields if f.endswith("." + name)]
-            path = hits[0] if len(hits) == 1 else name
+        path = _field_path(name, field_list)
         return f"field_not_modelled:{path}"
     miss = _NO_PROFILE.search(re.sub(r"\s+", " ", stderr))
     if miss:
@@ -755,6 +772,17 @@ def api_server_argv(b: st.Built) -> list[str]:
     return ["--api-server-count", b.api_server_count] if b.api_server_count is not None else []
 
 
+def output_length_ratio(row: dict) -> float | None:
+    """The mean actual output length over the mean expected one of an agentic run, when both are recorded and the server
+    generated less than the client asked for; else None (the replay generates the recorded length)."""
+    m = row.get("metrics") or {}
+    try:
+        actual, expected = float(m["mean_output_tokens_actual"]), float(m["mean_output_tokens_expected"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return actual / expected if expected > 0 and 0 < actual < expected else None
+
+
 def thinking_argv(b: st.Built) -> list[str]:
     """The workload's thinking mode, stated to `blis replay` where the run recorded it, with the fallback
     category a caller requested. A speculative run with neither is not given one (the profile it would
@@ -922,7 +950,8 @@ def score_point(entry: dict, pull_dir: Path, work: Path, env: Env, *, simulate: 
             # The printout resolves every field, so only the launch command says which the run set (sglang_settings).
             o.reasons.append(f"required_setting_missing:{ss.LAUNCH_COMMAND_SUBJECT}")
     else:
-        readings, problems = st.read_all(log, launch)
+        # A log the dump kept in part (files_complete false) is not read for the backends it may have lost (D5).
+        readings, problems = st.read_all(log, launch, (entry["files"].get("server_log") or {}).get("complete", True) is not False)
     # The API row's router is its own source: it states the frontend, nothing about the engine.
     rm = row.get("metrics") or {}
     if rm.get("router_name") and "frontend.router" not in readings["launch_config"].values:
@@ -1101,6 +1130,15 @@ def score_point(entry: dict, pull_dir: Path, work: Path, env: Env, *, simulate: 
             "--catalog", str(env.catalog), "--registry", str(env.registry), "--format", "json"]
     if b.acceptance_length is not None:
         argv += ["--speculative-acceptance-length", b.acceptance_length]
+    ratio = output_length_ratio(row)
+    if ratio is not None:
+        # The client sent the corpus's recorded length as max_tokens and the server stopped earlier at its own end of
+        # sequence; the row records both means, so the replay generates the recorded length scaled by their ratio.
+        argv += ["--output-length-ratio", f"{ratio:.6g}"]
+        o.subs.append({"kind": "client_difference", "subject": "output_length",
+                       "detail": f"the run's server generated {ratio:.3f} of the length the client asked for (mean actual over mean "
+                                 "expected output tokens); the replay scales every request by that ratio, because the row records "
+                                 "no per-request length"})
     argv += thinking_argv(b) + api_server_argv(b)
     if env.corpus_cache:
         argv += ["--corpus-cache", str(env.corpus_cache)]
@@ -1221,6 +1259,22 @@ def _run_result(o: Outcome, argv: list[str], key: str, cache: Path, env: Env, wo
     cache.write_bytes(raw)
     key_path.write_text(key)
     return doc
+
+
+def _estimate_parity(o: Outcome, argv: list[str], key: str, pdir: Path, env: Env, work: Path, run_doc: dict,
+                     row: dict, isl: int, osl: int, conc: int) -> dict:
+    """The `parity` facet of a point: the replay's figures beside those of `blis estimate` run on the same inputs (the replay's
+    argument list with the command changed). An estimate the simulator refuses is recorded with its reason, never skipped."""
+    est_argv = [argv[0], "estimate", *argv[2:]]
+    probe = Outcome(point_id=o.point_id, identity=o.identity, row=row, engine=o.engine)
+    est_doc = _run_result(probe, est_argv, hashlib.sha256((key + "\0estimate").encode()).hexdigest(),
+                          pdir / "estimate_result.json", env, work)
+    try:
+        case, config = dcs.case_key(row), dcs.configuration_key(row)
+    except (KeyError, TypeError, ValueError):
+        case = config = None
+    return pty.record_of(run_doc, est_doc, case=case, config=config, conc=conc, engine=o.engine, dataset=f"{isl}:{osl}",
+                         refused=(probe.reasons[0] if probe.reasons else None))
 
 
 # A single-turn point with data-parallel ranks is simulated as ONE instance whose engine holds
@@ -1394,7 +1448,10 @@ def score_single_turn(o: Outcome, entry: dict, env: Env, work: Path, b: st.Built
         o.reasons = [f"blis_refused:{e.slug}"]
         return o
     evaluate_g1(o, doc, env)
-    o.fidelity = {"build": entry["build"], "args": args, "resolved": [],
+    # The engine's own KV pool size against BLIS's, per point (a check of BLIS's capacity, never an input). A log the dump
+    # kept in part is not read.
+    kv_log = log if (entry["files"].get("server_log") or {}).get("complete", True) is not False else ""
+    o.fidelity = {"build": entry["build"], "args": args, "resolved": resolved_kv(kv_log, doc),
                   "blis_kernel_provenance": result.kernel_report(doc), "requests": requests}
     if pd_run is not None and pd_run.router:
         o.fidelity["router"] = pd_run.router
@@ -1418,6 +1475,8 @@ def score_single_turn(o: Outcome, entry: dict, env: Env, work: Path, b: st.Built
                 "image": row.get("image"), "vllm_version": _banner_version(log),
                 # What the decision grades read of this point (decision_cases.py): the measured and the simulated objectives.
                 "decision": dcs.decision_of(row, m, doc, date=ident["measured_date"], records=entry.get("records") or ())}
+    if env.estimate:
+        o.facets["parity"] = _estimate_parity(o, argv, key, pdir, env, work, doc, row, isl, osl, conc)
     o.csv_row = [scen, model, row["hardware"], label, ident["conc"],
                  round(meas_tpot_us, 3), round(s["mean_tpot_us"], 3),
                  round(meas_ttft_us, 3), round(s["mean_ttft_us"], 3),
