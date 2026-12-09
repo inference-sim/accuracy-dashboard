@@ -152,6 +152,10 @@ td .na { color: var(--line-strong); font-family: var(--font-mono); }
 .disclaimer-banner { border: 1px solid var(--warn-line); background: var(--warn-bg);
   color: var(--warn-ink); padding: 10px 14px; border-radius: 8px; margin: 12px 0; font-size: 13px; }
 
+/* confirm banner (full-run mode: the dashboard's real accuracy data) */
+.confirm-banner { border: 1px solid var(--accent); background: var(--accent-soft);
+  color: var(--accent-ink); padding: 10px 14px; border-radius: 8px; margin: 12px 0; font-size: 13px; }
+
 /* loading state */
 .loading { color: var(--muted); padding: 40px 0; font-size: 14px; }
 

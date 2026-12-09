@@ -180,11 +180,16 @@ export interface PointNode {
   measured?: { ttft_ms: number | null; tpot_ms: number | null }
   predicted?: { ttft_ms: number | null; tpot_ms: number | null }
   error_pct?: { ttft: number | null; tpot: number | null }
-  /** v5: the figure blis estimate gives for this point (reduced/timed form, no event-stepping),
+  /** v6: the figure blis estimate gives for this point (reduced/timed form, no event-stepping),
    *  beside predicted (blis replay's). Absent when the point has not been scored by blis estimate. */
   estimate?: { ttft_ms: number | null; tpot_ms: number | null }
-  /** v5: error_pct computed against estimate instead of predicted. Absent together with estimate. */
+  /** v6: error_pct computed against estimate instead of predicted. Absent together with estimate. */
   estimate_error_pct?: { ttft: number | null; tpot: number | null }
+  /** v6: shape (the re-anchored-sweep trend error) computed against estimate instead of
+   *  predicted. Absent together with estimate. */
+  estimate_shape?: { ttft: number | null; tpot: number | null } | null
+  /** v6: why estimate_shape is absent, mirroring shape_reason. */
+  estimate_shape_reason?: string | null
   shape?: { ttft: number | null; tpot: number | null } | null
   shape_reason?: string | null
   /** v2 only: the point's identity hash, its measurement date and its fidelity record. */

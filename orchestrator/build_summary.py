@@ -237,15 +237,19 @@ def point_mape(pred_us: float, meas_us: float) -> float | None:
     return (pred_us / meas_us - 1.0) * 100.0
 
 
-def sweep_shape(points: list[dict[str, Any]], metric: str) -> dict[int, float | None]:
+def sweep_shape(points: list[dict[str, Any]], metric: str, pred_col: str | None = None) -> dict[int, float | None]:
     """Signed shape error per concurrency for one metric across a sweep.
 
     Both sides are re-anchored at the sweep's LOWEST SURVIVING concurrency and the anchor is
     excluded (its shape is 0 by construction). shape = (pred/pred_anchor / meas_relative - 1)*100
     where meas_relative = meas/meas_anchor -- identical to metricscore, both anchors cancelled to
     the same surviving point. Returns {} (no shape) if < 3 points survive.
+
+    pred_col names the predicted-side column; default pred_{metric}_us (blis replay's figure).
+    Pass estimate_{metric}_us for blis estimate's shape over the same sweep -- the formula and
+    the "0 means absent" convention are identical, only the column differs.
     """
-    pcol, mcol = f"pred_{metric}_us", f"meas_{metric}_us"
+    pcol, mcol = pred_col or f"pred_{metric}_us", f"meas_{metric}_us"
     usable = [p for p in points if p[mcol] > 0 and p[pcol] > 0]
     usable.sort(key=lambda p: p["concurrency"])
     if len(usable) < MIN_SHAPE_POINTS:
@@ -308,12 +312,16 @@ def enrich_points(rows: list[dict[str, Any]], noise_by_sweep: dict[tuple[str, st
                 p[f"mape_{metric}"] = point_mape(p[f"pred_{metric}_us"], p[f"meas_{metric}_us"])
                 p[f"mape_estimate_{metric}"] = point_mape(p.get(f"estimate_{metric}_us"), p[f"meas_{metric}_us"])
             sh = sweep_shape(pts, metric)
+            sh_est = sweep_shape(pts, metric, pred_col=f"estimate_{metric}_us")
             for p in pts:
                 p[f"shape_{metric}"] = sh.get(p["concurrency"])
+                p[f"shape_estimate_{metric}"] = sh_est.get(p["concurrency"])
             p0 = pts[0]  # record whether this sweep is shapeless, for shape_reason
         shapeless = len([p for p in pts if p["meas_ttft_us"] > 0 and p["pred_ttft_us"] > 0]) < MIN_SHAPE_POINTS
+        shapeless_estimate = len([p for p in pts if p["meas_ttft_us"] > 0 and p.get("estimate_ttft_us", 0) > 0]) < MIN_SHAPE_POINTS
         for p in pts:
             p["_shapeless"] = shapeless
+            p["_shapeless_estimate"] = shapeless_estimate
             p["noise_floor_pct"] = noise_by_sweep.get(key)
     return sweeps
 
@@ -348,6 +356,14 @@ def point_node(p: dict[str, Any]) -> dict[str, Any]:
     if est_ttft_ms is not None or est_tpot_ms is not None:
         node["estimate"] = {"ttft_ms": est_ttft_ms, "tpot_ms": est_tpot_ms}
         node["estimate_error_pct"] = {"ttft": _r(p.get("mape_estimate_ttft")), "tpot": _r(p.get("mape_estimate_tpot"))}
+        # The trend/shape error against blis estimate, same arithmetic as shape/shape_reason
+        # above but anchored on estimate_{ttft,tpot}_us. Computed over whichever points of the
+        # sweep carry a blis estimate figure, independently of the full-run shape's own anchor.
+        if p.get("_shapeless_estimate"):
+            node["estimate_shape_reason"] = "< 3 concurrencies"
+        else:
+            est_shape_ttft, est_shape_tpot = p.get("shape_estimate_ttft"), p.get("shape_estimate_tpot")
+            node["estimate_shape"] = {"ttft": _r(est_shape_ttft), "tpot": _r(est_shape_tpot)}
     return node
 
 

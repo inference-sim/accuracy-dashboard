@@ -82,6 +82,7 @@ describe('App renders the real CI-shaped snapshot', () => {
     const html = renderToStaticMarkup(<App summary={loadFixture()} loadError={null} />)
     expect(html).not.toContain('fast estimate')
     expect(html).not.toContain('disclaimer-banner')
+    expect(html).not.toContain('confirm-banner')
   })
 
   /** A copy of the real fixture with a synthetic (test-only, never committed) estimate figure on
@@ -119,9 +120,12 @@ describe('App renders the real CI-shaped snapshot', () => {
     // The headline (computed over DEFAULT_ROUTE, never the active mode) is byte-identical either way.
     const headlineOf = (html: string) => html.slice(html.indexOf('class="stats"'), html.indexOf('class="context"'))
     expect(headlineOf(estimateHtml)).toBe(headlineOf(runHtml))
-    // The banner and the per-model table's figures differ, and only the estimate view names the mode.
+    // Each view shows exactly one banner, naming its own mode: full run gets the green confirm
+    // banner, estimate gets the warn disclaimer banner, never both and never the other's.
+    expect(runHtml).toContain('confirm-banner')
     expect(runHtml).not.toContain('disclaimer-banner')
     expect(estimateHtml).toContain('disclaimer-banner')
+    expect(estimateHtml).not.toContain('confirm-banner')
     expect(estimateHtml).toContain('blis estimate')
     const tableOf = (html: string) => html.slice(html.indexOf('Accuracy by model'))
     expect(tableOf(estimateHtml)).not.toBe(tableOf(runHtml))

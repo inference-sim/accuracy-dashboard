@@ -13,7 +13,7 @@ import { SummaryTable } from './components/SummaryTable'
 import { Dropdown } from './components/Dropdown'
 import { Compare } from './components/Compare'
 import { DecisionGrades } from './components/Decisions'
-import { EstimateBanner } from './components/Banner'
+import { EstimateBanner, FullRunBanner } from './components/Banner'
 import { Headline } from './components/Headline'
 import { Slices } from './components/Slices'
 import { gateHeadline, MIN_ROLE_KEYS } from './slice'
@@ -427,7 +427,9 @@ function Overview({
           </span>
         )}
     </div>
-      {effectiveMode === 'estimate' && <EstimateBanner />}
+      {/* Only shown when the toggle itself is (estimateAvailable): a run with no blis estimate
+          figure at all has nothing to disambiguate, so neither banner adds anything. */}
+      {estimateAvailable && (effectiveMode === 'estimate' ? <EstimateBanner /> : <FullRunBanner />)}
 
       <SummaryTable
         rows={orderedRows}

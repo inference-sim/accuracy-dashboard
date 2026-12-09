@@ -176,11 +176,15 @@ def enrich(rows: list[dict], facets: dict) -> "OrderedDict[str, list[dict]]":
                 p[f"mape_{metric}"] = v1.point_mape(p[f"pred_{metric}_us"], p[f"meas_{metric}_us"])
                 p[f"mape_estimate_{metric}"] = v1.point_mape(p.get(f"estimate_{metric}_us"), p[f"meas_{metric}_us"])
             sh = v1.sweep_shape(pts, metric)
+            sh_est = v1.sweep_shape(pts, metric, pred_col=f"estimate_{metric}_us")
             for p in pts:
                 p[f"shape_{metric}"] = sh.get(p["concurrency"])
+                p[f"shape_estimate_{metric}"] = sh_est.get(p["concurrency"])
         shapeless = len([p for p in pts if p["meas_ttft_us"] > 0 and p["pred_ttft_us"] > 0]) < v1.MIN_SHAPE_POINTS
+        shapeless_estimate = len([p for p in pts if p["meas_ttft_us"] > 0 and p.get("estimate_ttft_us", 0) > 0]) < v1.MIN_SHAPE_POINTS
         for p in pts:
             p["_shapeless"] = shapeless
+            p["_shapeless_estimate"] = shapeless_estimate
             p["noise_floor_pct"] = None
     return sweeps
 

@@ -115,12 +115,9 @@ export function flattenPoints(summary: Summary, mode: FigureMode = 'run'): FlatP
               predTpotMs: figure?.tpot_ms ?? null,
               errTtft: errorPct?.ttft ?? null,
               errTpot: errorPct?.tpot ?? null,
-              // Shape (the concurrency-curve error) is defined only for a full run today; an
-              // estimate-mode view shows no shape rather than a figure computed against the
-              // wrong basis.
-              shapeTtft: mode === 'estimate' ? null : p.shape?.ttft ?? null,
-              shapeTpot: mode === 'estimate' ? null : p.shape?.tpot ?? null,
-              shapeReason: mode === 'estimate' ? null : p.shape_reason ?? null,
+              shapeTtft: (mode === 'estimate' ? p.estimate_shape?.ttft : p.shape?.ttft) ?? null,
+              shapeTpot: (mode === 'estimate' ? p.estimate_shape?.tpot : p.shape?.tpot) ?? null,
+              shapeReason: (mode === 'estimate' ? p.estimate_shape_reason : p.shape_reason) ?? null,
               sweepKey: `${m.model}|${w.label}|${g.label}|${t.label}`,
               ...(p.measured_date ? { measuredDate: p.measured_date } : {}),
               ...(p.point_id ? { pointId: p.point_id } : {}),

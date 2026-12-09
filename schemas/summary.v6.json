@@ -2,7 +2,7 @@
     "$schema": "http://json-schema.org/draft-07/schema#",
     "$id": "https://inference-sim.github.io/accuracy-dashboard/schemas/summary.v6.json",
     "title": "summary.json v6",
-    "description": "summary.json v3 (design \u00a711.3 to \u00a711.6) plus `decisions` (design v5.0.0 \u00a715.6): the decision grades, front F1, configuration order and front distance, for the simulator alone and for the simulator with its decision stage, aggregated over decision cases and model-chip groups with 95 percent bootstrap intervals over groups. Anchor units only; nothing of one point or one case is published. The key is absent when the run computed no decision grades. Built by orchestrator/build_summary_v2.py from the contract (orchestrator/ingest/CONTRACT.md); docs/decision-grades.md says how to read the block. Published v2 and v3 snapshots keep schemas/summary.v2.json and summary.v3.json (COV-8). v4 (v3 plus coverage.by_source, the configiq source) is a separate schema that no builder writes; v5 does not contain it. v6 adds a point's `estimate` and `estimate_error_pct`: the figure blis estimate gives for the same point (reduced or timed form, no event-stepping) beside blis replay's `predicted`/`error_pct`, so the UI can toggle between them. Both are optional - a v6 point without them (not yet scored by blis estimate) renders exactly as v5.",
+    "description": "summary.json v3 (design \u00a711.3 to \u00a711.6) plus `decisions` (design v5.0.0 \u00a715.6): the decision grades, front F1, configuration order and front distance, for the simulator alone and for the simulator with its decision stage, aggregated over decision cases and model-chip groups with 95 percent bootstrap intervals over groups. Anchor units only; nothing of one point or one case is published. The key is absent when the run computed no decision grades. Built by orchestrator/build_summary_v2.py from the contract (orchestrator/ingest/CONTRACT.md); docs/decision-grades.md says how to read the block. Published v2 and v3 snapshots keep schemas/summary.v2.json and summary.v3.json (COV-8). v4 (v3 plus coverage.by_source, the configiq source) is a separate schema that no builder writes; v5 does not contain it. v6 adds a point's `estimate` and `estimate_error_pct`: the figure blis estimate gives for the same point (reduced or timed form, no event-stepping) beside blis replay's `predicted`/`error_pct`, so the UI can toggle between them. estimate_shape/estimate_shape_reason mirror shape/shape_reason, against the estimate figure. All four are optional - a v6 point without them (not yet scored by blis estimate) renders exactly as v5.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -1299,6 +1299,35 @@
                             ]
                         }
                     }
+                },
+                "estimate_shape": {
+                    "description": "The trend/shape error against blis estimate (same re-anchored-sweep arithmetic as `shape`, over whichever points of the sweep carry an estimate figure). Absent together with `estimate`.",
+                    "type": [
+                        "object",
+                        "null"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                        "ttft": {
+                            "type": [
+                                "number",
+                                "null"
+                            ]
+                        },
+                        "tpot": {
+                            "type": [
+                                "number",
+                                "null"
+                            ]
+                        }
+                    }
+                },
+                "estimate_shape_reason": {
+                    "description": "Why estimate_shape is absent (e.g. fewer than 3 concurrencies carry an estimate figure in this sweep), mirroring shape_reason.",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 }
             },
             "allOf": [

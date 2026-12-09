@@ -190,7 +190,7 @@ def test_the_frozen_schemas_keep_their_versions_and_v5_adds_only_decisions():
     assert v5["required"] == v3["required"]               # the key stays optional
 
 
-def test_v6_adds_only_a_points_estimate_and_estimate_error_pct_beside_v5():
+def test_v6_adds_only_a_points_estimate_figure_and_its_error_and_shape_beside_v5():
     load = lambda n: json.loads((REPO / "schemas" / n).read_text())  # noqa: E731
     v5, v6 = load("summary.v5.json"), load("summary.v6.json")
     assert v6["properties"]["schema_version"] == {"const": 6}
@@ -198,7 +198,7 @@ def test_v6_adds_only_a_points_estimate_and_estimate_error_pct_beside_v5():
     assert set(v6["properties"]) == set(v5["properties"])
     point5 = v5["definitions"]["pointNode"]["properties"]
     point6 = v6["definitions"]["pointNode"]["properties"]
-    assert set(point6) - set(point5) == {"estimate", "estimate_error_pct"}
+    assert set(point6) - set(point5) == {"estimate", "estimate_error_pct", "estimate_shape", "estimate_shape_reason"}
     assert v6["definitions"]["pointNode"]["required"] == v5["definitions"]["pointNode"]["required"]  # both stay optional
 
 
