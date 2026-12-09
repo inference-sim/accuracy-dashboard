@@ -13,6 +13,7 @@
  */
 import { TOO_FEW } from './types'
 import type { Fidelity, LegacyPointIdentity, Metric, MetricBlock, MetricBlockPair, PointIdentity, PointNode, Summary, TierKey, UnitIdentity } from './types'
+import type { FigureMode } from './route'
 
 /** A leaf point flattened out of the tree with its full ancestry, for filtering + regrouping. */
 export interface FlatPoint {
@@ -76,14 +77,20 @@ export function countRoleKeys(points: FlatPoint[]): number {
   return new Set(points.map(roleKeyOf)).size
 }
 
-/** Flatten the whole matrix into leaf points carrying their ancestry. */
-export function flattenPoints(summary: Summary): FlatPoint[] {
+/** Flatten the whole matrix into leaf points carrying their ancestry. `mode` ('run', reading a
+ *  point's predicted/error_pct, or 'estimate', reading its estimate/estimate_error_pct - see
+ *  types.ts PointNode) is route.ts's FigureMode. Everything downstream (aggregate, tree,
+ *  PointsTable, Compare) reads only predTtftMs/predTpotMs/errTtft/errTpot, so swapping the
+ *  source here is the one place a mode toggle has to touch. */
+export function flattenPoints(summary: Summary, mode: FigureMode = 'run'): FlatPoint[] {
   const out: FlatPoint[] = []
   for (const m of summary.matrix) {
     for (const w of m.rows) {
       for (const g of w.rows) {
         for (const t of g.rows) {
           for (const p of t.rows) {
+            const figure = mode === 'estimate' ? p.estimate : p.predicted
+            const errorPct = mode === 'estimate' ? p.estimate_error_pct : p.error_pct
             out.push({
               model: m.model,
               modelVllm: m.vllm_version,
@@ -104,13 +111,13 @@ export function flattenPoints(summary: Summary): FlatPoint[] {
               tier: p.tier,
               measTtftMs: p.measured?.ttft_ms ?? null,
               measTpotMs: p.measured?.tpot_ms ?? null,
-              predTtftMs: p.predicted?.ttft_ms ?? null,
-              predTpotMs: p.predicted?.tpot_ms ?? null,
-              errTtft: p.error_pct?.ttft ?? null,
-              errTpot: p.error_pct?.tpot ?? null,
-              shapeTtft: p.shape?.ttft ?? null,
-              shapeTpot: p.shape?.tpot ?? null,
-              shapeReason: p.shape_reason ?? null,
+              predTtftMs: figure?.ttft_ms ?? null,
+              predTpotMs: figure?.tpot_ms ?? null,
+              errTtft: errorPct?.ttft ?? null,
+              errTpot: errorPct?.tpot ?? null,
+              shapeTtft: (mode === 'estimate' ? p.estimate_shape?.ttft : p.shape?.ttft) ?? null,
+              shapeTpot: (mode === 'estimate' ? p.estimate_shape?.tpot : p.shape?.tpot) ?? null,
+              shapeReason: (mode === 'estimate' ? p.estimate_shape_reason : p.shape_reason) ?? null,
               sweepKey: `${m.model}|${w.label}|${g.label}|${t.label}`,
               ...(p.measured_date ? { measuredDate: p.measured_date } : {}),
               ...(p.point_id ? { pointId: p.point_id } : {}),
@@ -125,6 +132,14 @@ export function flattenPoints(summary: Summary): FlatPoint[] {
     }
   }
   return out
+}
+
+/** Whether any point of `summary` carries a blis estimate figure (so the toggle can be hidden
+ *  or disabled when there is nothing to show). */
+export function hasAnyEstimate(summary: Summary): boolean {
+  return summary.matrix.some((m) =>
+    m.rows.some((w) => w.rows.some((g) => g.rows.some((t) => t.rows.some((p) => p.estimate != null)))),
+  )
 }
 
 /**

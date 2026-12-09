@@ -294,6 +294,7 @@ def write_run(name: str, run: dict, base: Path) -> Path:
         rows.append([f["scenario"], f["model"], f["gpu"], f["label"], ident["conc"],
                      round(p["meas"][1] * 1000, 3), round(ptpot * 1000, 3),
                      round(p["meas"][0] * 1000, 3), round(pttft * 1000, 3),
+                     0.0, 0.0,      # estimate_tpot_us, estimate_ttft_us: the fixture has no blis estimate run
                      g.grade, pid, ident["measured_date"]])
         fidelity.append({"point_id": pid, **fid})
     for row, image, meas, reasons in NOT_SCORED:

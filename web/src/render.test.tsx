@@ -75,6 +75,62 @@ describe('App renders the real CI-shaped snapshot', () => {
     expect(html).not.toContain('ALL MODELS')
   })
 
+  it('the figure toggle is hidden with no banner when the run has no blis estimate figure at all (real fixture, unmodified)', () => {
+    // render-fixture.summary.json is real signedprobe-derived data (its own comment at the top
+    // of this file) and carries no blis estimate figures at all -- no nightly has ever run one
+    // yet. That must render as "no toggle, no banner", never an empty "fast estimate" table.
+    const html = renderToStaticMarkup(<App summary={loadFixture()} loadError={null} />)
+    expect(html).not.toContain('fast estimate')
+    expect(html).not.toContain('disclaimer-banner')
+    expect(html).not.toContain('confirm-banner')
+  })
+
+  /** A copy of the real fixture with a synthetic (test-only, never committed) estimate figure on
+   *  every point, so the toggle has something to swap to. Never written back to the fixture
+   *  file: that file stays real signedprobe-derived data, as documented above. */
+  function withSyntheticEstimate(summary: Summary): Summary {
+    const clone: Summary = JSON.parse(JSON.stringify(summary))
+    for (const m of clone.matrix) for (const w of m.rows) for (const g of w.rows) for (const t of g.rows)
+      for (const p of t.rows) {
+        if (p.predicted?.ttft_ms == null || p.predicted?.tpot_ms == null) continue
+        const estTtft = p.predicted.ttft_ms * 1.07
+        const estTpot = p.predicted.tpot_ms * 0.94
+        p.estimate = { ttft_ms: estTtft, tpot_ms: estTpot }
+        const meas = p.measured
+        p.estimate_error_pct = {
+          ttft: meas?.ttft_ms ? (estTtft / meas.ttft_ms - 1) * 100 : null,
+          tpot: meas?.tpot_ms ? (estTpot / meas.tpot_ms - 1) * 100 : null,
+        }
+      }
+    return clone
+  }
+
+  it('the estimate toggle swaps the shown figures, leaves the headline alone, and shows the banner', () => {
+    const errors: string[] = []
+    const spy = vi.spyOn(console, 'error').mockImplementation((...a) => {
+      errors.push(a.map(String).join(' '))
+    })
+    const summary = withSyntheticEstimate(loadFixture())
+    const runHtml = renderToStaticMarkup(<App summary={summary} loadError={null} initialHash="#/?tier=all" />)
+    const estimateHtml = renderToStaticMarkup(
+      <App summary={summary} loadError={null} initialHash="#/?tier=all&mode=estimate" />,
+    )
+    spy.mockRestore()
+    expect(errors.join('\n')).toBe('')
+    // The headline (computed over DEFAULT_ROUTE, never the active mode) is byte-identical either way.
+    const headlineOf = (html: string) => html.slice(html.indexOf('class="stats"'), html.indexOf('class="context"'))
+    expect(headlineOf(estimateHtml)).toBe(headlineOf(runHtml))
+    // Each view shows exactly one banner, naming its own mode: full run gets the green confirm
+    // banner, estimate gets the warn disclaimer banner, never both and never the other's.
+    expect(runHtml).toContain('confirm-banner')
+    expect(runHtml).not.toContain('disclaimer-banner')
+    expect(estimateHtml).toContain('disclaimer-banner')
+    expect(estimateHtml).not.toContain('confirm-banner')
+    expect(estimateHtml).toContain('blis estimate')
+    const tableOf = (html: string) => html.slice(html.indexOf('Accuracy by model'))
+    expect(tableOf(estimateHtml)).not.toBe(tableOf(runHtml))
+  })
+
   it('renders every model when the populated tier is viewed (via deep-link)', () => {
     // The direct path leaves settings resolved, so every point lands in the "all" tier (zero in
     // measured·resolved). Every model must still render. Drive to the "all" tier via deep-link.

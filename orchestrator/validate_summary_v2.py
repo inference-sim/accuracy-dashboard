@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate a summary.json v2, v3 or v5 against its schema (schemas/summary.v2.json, summary.v3.json, summary.v5.json).
+"""Validate a summary.json v2, v3, v5 or v6 against its schema (schemas/summary.v2.json, summary.v3.json, summary.v5.json, summary.v6.json).
 
 Each $refs its fidelity record's schema (schemas/fidelity.v2.json for v2; v3 defines none: the per-point record is the substrate's) by its $id,
 so the validator is given a registry holding it. v2 is what snapshots published before grades
@@ -44,7 +44,8 @@ import headline as hl  # noqa: E402
 
 SCHEMAS = {2: (REPO / "schemas" / "summary.v2.json", REPO / "schemas" / "fidelity.v2.json"),
            3: (REPO / "schemas" / "summary.v3.json", None),      # v3 defines no fidelity schema: the per-point record is the substrate's (SUB-19)
-           5: (REPO / "schemas" / "summary.v5.json", None)}      # v5 is v3 plus `decisions`; v4 (coverage.by_source) is never written by the builder
+           5: (REPO / "schemas" / "summary.v5.json", None),      # v5 is v3 plus `decisions`; v4 (coverage.by_source) is never written by the builder
+           6: (REPO / "schemas" / "summary.v6.json", None)}      # v6 is v5 plus a point's optional estimate/estimate_error_pct
 
 
 def validator(version: int):

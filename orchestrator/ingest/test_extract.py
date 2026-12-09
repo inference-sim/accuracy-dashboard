@@ -1006,7 +1006,7 @@ def test_no_point_is_g1_while_four_of_the_g1_conditions_are_not_graded():
     # coefficient, a value class per modelled field, and no resolved value that differs. No source
     # carries these yet, so each scored point names them (grade.UNCHECKED_KINDS) and is G2 at best.
     o = _graded()
-    assert o.fidelity["grade"] == "G2" and o.csv_row[9] == "G2"
+    assert o.fidelity["grade"] == "G2" and o.csv_row[11] == "G2"  # csv_row's grade column (contract.GRADE_COLUMN)
     assert o.fidelity["substitutions"] == UNCHECKED
     assert o.fidelity["run_release"] == "0.32.0"
     # build.match is not a grade input: the build decides G2 or G4 through its release alone.

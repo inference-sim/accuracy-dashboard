@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Build summary.json v5 from a contract directory (orchestrator/ingest/CONTRACT.md).
+"""Build summary.json v6 from a contract directory (orchestrator/ingest/CONTRACT.md).
 
 Input: a contract directory -- points.csv, fidelity.jsonl, facets.json, not_scored.jsonl,
-failed.jsonl, provenance.json. Output: summary.json v5 (schemas/summary.v5.json).
+failed.jsonl, provenance.json. Output: summary.json v6 (schemas/summary.v6.json).
 
 The tree's arithmetic is v1's, imported from build_summary rather than copied: per-point error,
 sweep shape re-anchored at the lowest surviving concurrency, every level averaging |point
@@ -51,8 +51,9 @@ import grade as gr  # noqa: E402
 import headline as hl  # noqa: E402
 
 # 5: v3 plus the `decisions` block (schemas/summary.v5.json). v4 (v3 plus coverage.by_source, the configiq source) is a schema of
-# its own and no builder writes it.
-SCHEMA_VERSION = 5
+# its own and no builder writes it. 6: v5 plus a point's optional estimate/estimate_error_pct (schemas/summary.v6.json) -- blis
+# estimate's figure beside blis replay's predicted/error_pct.
+SCHEMA_VERSION = 6
 BACKLOG_TOP = 10
 
 
@@ -76,7 +77,8 @@ def read_points(directory: Path, fidelity: dict) -> list[dict]:
         rows = []
         for r in reader:
             r["concurrency"] = int(r["concurrency"])
-            for k in ("meas_tpot_us", "pred_tpot_us", "meas_ttft_us", "pred_ttft_us"):
+            for k in ("meas_tpot_us", "pred_tpot_us", "meas_ttft_us", "pred_ttft_us",
+                      "estimate_tpot_us", "estimate_ttft_us"):
                 r[k] = float(r[k])
             r["tier"] = tier(fidelity[r["point_id"]]["grade"])
             rows.append(r)
@@ -172,12 +174,17 @@ def enrich(rows: list[dict], facets: dict) -> "OrderedDict[str, list[dict]]":
         for metric in ("ttft", "tpot"):
             for p in pts:
                 p[f"mape_{metric}"] = v1.point_mape(p[f"pred_{metric}_us"], p[f"meas_{metric}_us"])
+                p[f"mape_estimate_{metric}"] = v1.point_mape(p.get(f"estimate_{metric}_us"), p[f"meas_{metric}_us"])
             sh = v1.sweep_shape(pts, metric)
+            sh_est = v1.sweep_shape(pts, metric, pred_col=f"estimate_{metric}_us")
             for p in pts:
                 p[f"shape_{metric}"] = sh.get(p["concurrency"])
+                p[f"shape_estimate_{metric}"] = sh_est.get(p["concurrency"])
         shapeless = len([p for p in pts if p["meas_ttft_us"] > 0 and p["pred_ttft_us"] > 0]) < v1.MIN_SHAPE_POINTS
+        shapeless_estimate = len([p for p in pts if p["meas_ttft_us"] > 0 and p.get("estimate_ttft_us", 0) > 0]) < v1.MIN_SHAPE_POINTS
         for p in pts:
             p["_shapeless"] = shapeless
+            p["_shapeless_estimate"] = shapeless_estimate
             p["noise_floor_pct"] = None
     return sweeps
 
@@ -505,6 +512,8 @@ def summary_to_contract(summary: dict, out: Path) -> None:
                          "concurrency": p["concurrency"],
                          "meas_tpot_us": _us(meas.get("tpot_ms")), "pred_tpot_us": _us((p.get("predicted") or {}).get("tpot_ms")),
                          "meas_ttft_us": _us(meas.get("ttft_ms")), "pred_ttft_us": _us((p.get("predicted") or {}).get("ttft_ms")),
+                         "estimate_tpot_us": _us((p.get("estimate") or {}).get("tpot_ms")),
+                         "estimate_ttft_us": _us((p.get("estimate") or {}).get("ttft_ms")),
                          contract.GRADE_COLUMN: fid["grade"], "point_id": pid, "measured_date": p["measured_date"]})
             fids.append({"point_id": pid, **fid})
             facets[pid] = {"framework": t["framework"], "gpu": g["label"], "identity": ident,
@@ -714,7 +723,7 @@ def main(argv=None) -> int:
     a.out.parent.mkdir(parents=True, exist_ok=True)
     a.out.write_text(dumps(summary))
     c = summary["coverage"]
-    print(f"summary.json v5 written: {a.out} (graded {c['graded']}, not scored {c['not_scored']}, "
+    print(f"summary.json v6 written: {a.out} (graded {c['graded']}, not scored {c['not_scored']}, "
           f"failed {c['failed']})", file=sys.stderr)
     return 0
 

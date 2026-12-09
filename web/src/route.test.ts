@@ -8,7 +8,7 @@ describe('deep-link round-trips (RFC B3)', () => {
   })
 
   it('round-trips a selected row + grade + multinode', () => {
-    const state = { view: 'overview' as const, run: '2026-10-16_blis-v0.10.0_ix-2026-09-28', runB: null, sel: 'minimax-m3|1024:1024|H200|tp8', grade: 'G2' as const, multinode: true, by: null, sv: null }
+    const state = { view: 'overview' as const, run: '2026-10-16_blis-v0.10.0_ix-2026-09-28', runB: null, sel: 'minimax-m3|1024:1024|H200|tp8', grade: 'G2' as const, multinode: true, by: null, sv: null, mode: 'run' as const }
     const hash = routeToHash(state)
     expect(parseRoute(hash)).toEqual(state)
   })
@@ -17,14 +17,23 @@ describe('deep-link round-trips (RFC B3)', () => {
     expect(parseRoute('#/?tier=all&vllm=v%3A0.29.0')).toEqual({ ...DEFAULT_ROUTE, grade: 'all' })
   })
 
+  it('round-trips mode=estimate and defaults an unknown mode to run', () => {
+    const state = { ...DEFAULT_ROUTE, mode: 'estimate' as const }
+    const hash = routeToHash(state)
+    expect(hash).toContain('mode=estimate')
+    expect(parseRoute(hash)).toEqual(state)
+    expect(parseRoute('#/?mode=bogus')).toEqual(DEFAULT_ROUTE)
+    expect(routeToHash(DEFAULT_ROUTE)).not.toContain('mode') // the default is omitted, not spelled out
+  })
+
   it('encodes a sel with reserved characters', () => {
-    const state = { view: 'overview' as const, run: null, runB: null, sel: 'a model|w & co|H200|tp8·ep8', grade: 'G1' as const, multinode: false, by: null, sv: null }
+    const state = { view: 'overview' as const, run: null, runB: null, sel: 'a model|w & co|H200|tp8·ep8', grade: 'G1' as const, multinode: false, by: null, sv: null, mode: 'run' as const }
     const hash = routeToHash(state)
     expect(parseRoute(hash).sel).toBe(state.sel)
   })
 
   it('round-trips a two-run (A-vs-B) compare state', () => {
-    const state = { view: 'dev' as const, run: '2026-10-18_blis-v0.10.0_ix-2026-09-28', runB: '2026-10-19_blis-v0.10.1_ix-2026-09-28', sel: null, grade: 'all' as const, multinode: false, by: null, sv: null }
+    const state = { view: 'dev' as const, run: '2026-10-18_blis-v0.10.0_ix-2026-09-28', runB: '2026-10-19_blis-v0.10.1_ix-2026-09-28', sel: null, grade: 'all' as const, multinode: false, by: null, sv: null, mode: 'run' as const }
     const hash = routeToHash(state)
     expect(hash).toContain('runB=')
     expect(parseRoute(hash)).toEqual(state)

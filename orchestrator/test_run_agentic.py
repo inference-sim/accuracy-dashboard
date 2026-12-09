@@ -114,8 +114,9 @@ def test_pure_functions():
         ck("a Result without tpot_mean_ms is rejected", True)
 
     r = ra.csv_row(ROW, sweep, pt, pp)
+    import build_summary as bs
     ck("the CSV row has exactly build_summary's columns",
-       list(r.keys()) == ra.CSV_HEADER, str(list(r.keys())))
+       list(r.keys()) == bs.EXPECTED_HEADER, str(list(r.keys())))
     ck("measured and predicted land in the right columns",
        r["meas_ttft_us"] == round(mt, 3) and r["pred_ttft_us"] == round(pt, 3)
        and r["meas_tpot_us"] == round(mp, 3) and r["pred_tpot_us"] == round(pp, 3))
@@ -411,9 +412,10 @@ def test_driver_scores_a_supported_row():
         if csv.exists():
             lines = csv.read_text().strip().splitlines()
             ck("the CSV has a header + one data row", len(lines) == 2, str(lines))
+            import build_summary as bs2
             ck("the header is build_summary's EXPECTED_HEADER",
-               lines[0] == ",".join(ra.CSV_HEADER))
-            row_cells = dict(zip(ra.CSV_HEADER, lines[1].split(",")))
+               lines[0] == ",".join(bs2.EXPECTED_HEADER))
+            row_cells = dict(zip(bs2.EXPECTED_HEADER, lines[1].split(",")))
             # Predicted TPOT = tpot_mean_ms (4.5ms = 4500us), NOT itl_mean_ms (17ms).
             ck("predicted TPOT in the CSV is the per-token metric (4500us, not 17000)",
                row_cells["pred_tpot_us"] == "4500.0", row_cells["pred_tpot_us"])

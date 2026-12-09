@@ -52,9 +52,9 @@ def with_decisions(tmp_path, name="c", **row_over) -> Path:
     return d
 
 
-def test_the_summary_is_version_5_and_has_no_decisions_without_decision_cases_json(tmp_path):
+def test_the_summary_is_the_current_version_and_has_no_decisions_without_decision_cases_json(tmp_path):
     doc = b2.build(contract_copy(tmp_path), generated_at=STAMP, evaluator_commit="test")
-    assert doc["schema_version"] == 5 == b2.SCHEMA_VERSION and "decisions" not in doc
+    assert doc["schema_version"] == b2.SCHEMA_VERSION and "decisions" not in doc
     assert vs2.problems(doc) == []
 
 
@@ -167,12 +167,16 @@ def test_the_contract_validator_refuses_a_malformed_decision_cases_file(tmp_path
 
 # ------------------------------------------------------------------------ the version and the frozen older ones
 
-def test_older_summaries_still_validate_and_a_prior_of_another_version_is_never_merged_into_a_v5_one():
+def test_older_summaries_still_validate_and_a_prior_of_another_version_is_never_merged_into_the_current_one():
     for name in ("render-fixture.v3.summary.json", "render-fixture.v3b.summary.json", "render-fixture.v2.summary.json"):
         assert vs2.problems(json.loads((REPO / "web" / "testdata" / name).read_text())) == [], name
     v3 = json.loads((REPO / "web" / "testdata" / "render-fixture.v3.summary.json").read_text())
     assert cli.mergeable(v3, b2.SCHEMA_VERSION) is False
-    assert cli.mergeable({**v3, "schema_version": 5}, b2.SCHEMA_VERSION) is True
+    # A prior tagged exactly the current version merges; one tagged an older version (5, before a
+    # point's estimate/estimate_error_pct existed) does not -- mergeable() is a strict version
+    # match, by design (COV-8): a version mismatch always rescores the whole window.
+    assert cli.mergeable({**v3, "schema_version": b2.SCHEMA_VERSION}, b2.SCHEMA_VERSION) is True
+    assert cli.mergeable({**v3, "schema_version": 5}, b2.SCHEMA_VERSION) is False
 
 
 def test_the_frozen_schemas_keep_their_versions_and_v5_adds_only_decisions():
@@ -184,6 +188,18 @@ def test_the_frozen_schemas_keep_their_versions_and_v5_adds_only_decisions():
     assert set(v3["properties"]) - set(v5["properties"]) == set()
     assert "decisions" not in v3["properties"] and "decisions" not in v4["properties"]
     assert v5["required"] == v3["required"]               # the key stays optional
+
+
+def test_v6_adds_only_a_points_estimate_figure_and_its_error_and_shape_beside_v5():
+    load = lambda n: json.loads((REPO / "schemas" / n).read_text())  # noqa: E731
+    v5, v6 = load("summary.v5.json"), load("summary.v6.json")
+    assert v6["properties"]["schema_version"] == {"const": 6}
+    # Only the point node gains anything; every other top-level property is unchanged from v5.
+    assert set(v6["properties"]) == set(v5["properties"])
+    point5 = v5["definitions"]["pointNode"]["properties"]
+    point6 = v6["definitions"]["pointNode"]["properties"]
+    assert set(point6) - set(point5) == {"estimate", "estimate_error_pct", "estimate_shape", "estimate_shape_reason"}
+    assert v6["definitions"]["pointNode"]["required"] == v5["definitions"]["pointNode"]["required"]  # both stay optional
 
 
 def test_the_night_validator_reads_a_v5_summary_and_names_a_summary_of_another_version(tmp_path):

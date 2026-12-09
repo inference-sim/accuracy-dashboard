@@ -71,7 +71,7 @@ def problems(view: Path, dumps_from: Path | None = None) -> list[str]:
         return out + [err]
     out += schema_problems(view / "latest" / "summary.json")
     missing = [k for k in COVERAGE_KEYS if k not in (s.get("coverage") or {})]
-    if s.get("schema_version") not in (3, 5) or missing:
+    if s.get("schema_version") not in (3, 5, 6) or missing:
         out.append(f"the summary publishes no coverage {missing or ''} (schema_version {s.get('schema_version')}) (COV-7)")
     b, err = _load(view / "latest" / "backlog.json")
     if err:
