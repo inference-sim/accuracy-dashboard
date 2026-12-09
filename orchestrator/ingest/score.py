@@ -1253,6 +1253,41 @@ def _run_estimate_us(argv: list[str], key: str, cache: Path, env: Env, runner=No
         return None, None
 
 
+def _run_estimate_us_single_turn(argv: list[str], key: str, cache: Path, env: Env, ins, outs, primed: bool, header: dict, runner=None) -> tuple[float | None, float | None]:
+    """Single-turn estimate via the same per-request summarize as replay (primed → main-phase only).
+    If the estimate Result carries per-request rows, summarize with the same ignore as replay;
+    otherwise skip on primed points (no comparable figure) and fall back to Result-level means
+    for cold points."""
+    key_path = cache.with_suffix(".key")
+    if cache.exists() and key_path.exists() and key_path.read_text() == key:
+        doc = json.loads(cache.read_text())
+    else:
+        try:
+            doc, raw, _ = result.run(argv, blis=env.blis, cwd=str(Path(env.blis).parent), timeout=env.timeout_s, runner=runner)
+        except (subprocess.TimeoutExpired, MemoryExceeded, result.RunFailed, result.ResultError):
+            return None, None
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_bytes(raw)
+        key_path.write_text(key)
+    # Try per-request summarize first (comparable to single-turn predicted).
+    try:
+        rows = result.rows(doc)
+        s = ix.summarize(rows, ins, outs, ignore=ix.main_phase_only(len(ins)) if primed else None)
+        if s.get("mean_ttft_us") is not None and s.get("mean_tpot_us") is not None:
+            return s["mean_ttft_us"], s["mean_tpot_us"]
+        # summarize succeeded but metrics incomplete → treat as no estimate
+        if primed:
+            return None, None
+    except (result.ResultError, ValueError, KeyError):
+        if primed:
+            return None, None
+    # Fallback: Result-level means (cold points, or old estimate without per-request rows).
+    try:
+        return (result.figure(doc, result.TTFT_MEAN_MS) * 1e3, result.figure(doc, result.TPOT_MEAN_MS) * 1e3)
+    except result.ResultError:
+        return None, None
+
+
 def estimate_argv(replay_argv: list[str]) -> list[str]:
     """The `blis estimate` command line for the point a `blis replay` argv just scored: the same
     blis binary and every flag, "replay" read as "estimate" (registerTraceSourceFlags and
@@ -1422,9 +1457,14 @@ def score_single_turn(o: Outcome, entry: dict, env: Env, work: Path, b: st.Built
         o.reasons = ["blis_refused:request_pattern_not_the_clients"]
         return o
     requests["achieved_concurrency"] = flight["achieved_concurrency"]
-    est_ttft_us, est_tpot_us = _run_estimate_us(estimate_argv(argv), f"estimate\0{key}",
-                                                pdir / "estimate.json", env,
-                                                runner=lambda a, timeout, cwd: run_capped(a, timeout=timeout, max_rss_mb=env.max_rss_mb, cwd=cwd))
+    # Single-turn estimate must be comparable to predicted: same per-request means over
+    # main-phase only (primed points include warm-up copies in the Result-level means).
+    # If the estimate Result carries per-request rows, summarize them with the same ignore;
+    # otherwise skip the estimate on primed points until a comparable figure exists.
+    est_ttft_us, est_tpot_us = _run_estimate_us_single_turn(
+        estimate_argv(argv), f"estimate\0{key}", pdir / "estimate.json", env,
+        ins, outs, primed, replay.header,
+        runner=lambda a, timeout, cwd: run_capped(a, timeout=timeout, max_rss_mb=env.max_rss_mb, cwd=cwd))
 
     try:
         o.engine_commit = result.engine_commit(doc)

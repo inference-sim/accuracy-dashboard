@@ -71,8 +71,10 @@ The summary builder refuses to publish a contract holding a failed point unless 
 The per-point columns `build_summary.py` already reads (`EXPECTED_HEADER`), then two more:
 
 ```
-scenario,model,gpu,label,concurrency,meas_tpot_us,pred_tpot_us,meas_ttft_us,pred_ttft_us,grade,point_id,measured_date
+scenario,model,gpu,label,concurrency,meas_tpot_us,pred_tpot_us,meas_ttft_us,pred_ttft_us,estimate_tpot_us,estimate_ttft_us,grade,point_id,measured_date
 ```
+
+`estimate_tpot_us` and `estimate_ttft_us` are `blis estimate`'s figure for the same point (`0.0` means absent — not run or refused).
 
 - Latencies are **microseconds**. Measured values come from the InferenceX row; predicted values from BLIS.
 - A measured and a predicted value are compared only under one definition (DEV-8). The scorer compares the two figures under the InferenceX client's definitions (`result.CLIENT_DEFINITIONS`): `ttft_mean_ms` is the mean over requests of each request's TTFT, and `tpot_mean_ms` the mean, over requests with two or more output tokens, of each request's (E2E - TTFT) / (output tokens - 1), both over the measured window in milliseconds, unfinished requests excluded. The Result's own validation refuses a figure whose identifier is not in the metric registry; comparing the simulator's definitions with these before scoring waits for a simulator command that prints them.
