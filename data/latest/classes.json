@@ -40,13 +40,13 @@
     },
     "G4": {
      "tpot": {
-      "mape": 11.6787013980425,
-      "n": 5740,
+      "mape": 11.698540547089424,
+      "n": 5736,
       "signed_median": null
      },
      "ttft": {
-      "mape": 23.555514916061895,
-      "n": 5740,
+      "mape": 23.576943779775085,
+      "n": 5736,
       "signed_median": null
      }
     }
@@ -54,8 +54,8 @@
    "counts": {
     "failed": 0,
     "points": 20364,
-    "refused": 14624,
-    "scored": 5740,
+    "refused": 14628,
+    "scored": 5736,
     "withheld": 0
    },
    "engines": [
@@ -182,13 +182,13 @@
     },
     {
      "engine": "vllm",
-     "graded": 4769,
+     "graded": 4765,
      "grades": {
       "G1": 0,
       "G2": 0,
       "G3": 0,
-      "G4": 4769,
-      "G5": 4671
+      "G4": 4765,
+      "G5": 4675
      },
      "points": 9440
     },
@@ -209,8 +209,8 @@
     "G1": 0,
     "G2": 0,
     "G3": 0,
-    "G4": 5740,
-    "G5": 14624
+    "G4": 5736,
+    "G5": 14628
    },
    "id": "inferencex",
    "interim": false,
@@ -220,9 +220,9 @@
    "provenance": {
     "command": "orchestrator/build_summary_v2.py (the nightly)",
     "heads": {
-     "snapshot_id": "2026-12-08_blis-v0.23.0_ix-api-2026-12-08"
+     "snapshot_id": "2026-12-09_blis-v0.24.0_ix-api-2026-12-09"
     },
-    "pulled_at": "2026-12-08T16:52:01Z"
+    "pulled_at": "2026-12-09T19:16:31Z"
    },
    "refusals": [
     {
@@ -261,13 +261,13 @@
      "subject": ""
     },
     {
-     "code": "measurement_contaminated",
-     "points": 5,
+     "code": "blis_refused",
+     "points": 7,
      "subject": ""
     },
     {
-     "code": "blis_refused",
-     "points": 3,
+     "code": "measurement_contaminated",
+     "points": 5,
      "subject": ""
     }
    ],
@@ -1140,14 +1140,14 @@
     },
     "G4": {
      "itl": {
-      "mape": 22.63754920805414,
+      "mape": 22.433589545964345,
       "n": 267,
       "signed_median": -2.254092909243746
      },
      "tpot": {
-      "mape": 23.258190566854992,
+      "mape": 23.56698832630083,
       "n": 267,
-      "signed_median": 0.5573710741449809
+      "signed_median": 0.5631138054502004
      }
     }
    },
@@ -1156,14 +1156,14 @@
     {
      "accuracy": {
       "itl": {
-       "mape": 19.598365897010034,
+       "mape": 19.583660653888906,
        "n": 150,
-       "signed_median": -14.394037168805806
+       "signed_median": -14.452047014632626
       },
       "tpot": {
-       "mape": 20.006081835787175,
+       "mape": 19.99766305476616,
        "n": 150,
-       "signed_median": -11.654749658584237
+       "signed_median": -11.610029103517212
       }
      },
      "gap": null,
@@ -1173,14 +1173,14 @@
     {
      "accuracy": {
       "itl": {
-       "mape": 45.27617645347509,
+       "mape": 43.80747664751894,
        "n": 36,
-       "signed_median": 18.950582891115225
+       "signed_median": 18.104499853007717
       },
       "tpot": {
-       "mape": 46.086666807510085,
+       "mape": 48.3926469854039,
        "n": 36,
-       "signed_median": 27.650844499914122
+       "signed_median": 29.455072443693666
       }
      },
      "gap": null,
@@ -1190,12 +1190,12 @@
     {
      "accuracy": {
       "itl": {
-       "mape": 14.668660151614926,
+       "mape": 14.680160523490885,
        "n": 35,
        "signed_median": 10.250006033830779
       },
       "tpot": {
-       "mape": 17.944010227669942,
+       "mape": 17.938899964979516,
        "n": 35,
        "signed_median": 11.024503751593743
       }
@@ -1207,14 +1207,14 @@
     {
      "accuracy": {
       "itl": {
-       "mape": 25.747118180475006,
+       "mape": 25.75378397530523,
        "n": 30,
-       "signed_median": -16.975569798216185
+       "signed_median": -16.995471026181693
       },
       "tpot": {
-       "mape": 25.201664110313654,
+       "mape": 25.214898946707237,
        "n": 30,
-       "signed_median": -17.494381630468034
+       "signed_median": -17.49409227103729
       }
      },
      "gap": null,
@@ -1224,14 +1224,14 @@
     {
      "accuracy": {
       "itl": {
-       "mape": 11.794484434567151,
+       "mape": 11.79568836232032,
        "n": 16,
-       "signed_median": -10.583389368179034
+       "signed_median": -10.598643507185681
       },
       "tpot": {
-       "mape": 10.363394977124166,
+       "mape": 10.393291641084797,
        "n": 16,
-       "signed_median": 3.3762477032888563
+       "signed_median": 3.389826754975015
       }
      },
      "gap": null,
@@ -1267,13 +1267,13 @@
     "command": "orchestrator/nightly/configiq_night.py: score_configiq.py over every configiq anchor unit, then build_classes.py derive-configiq",
     "dataset": "21cc6eb06b1934485a83b17a93e634ef38b5799e",
     "heads": {
-     "blis": "a4207bedc7ecc372391f4bc81620793387300b02",
-     "catalog": "a4207bedc7ecc372391f4bc81620793387300b02",
+     "blis": "b6d6537b8ffbf9b713948101601328da8d1e5862",
+     "catalog": "b6d6537b8ffbf9b713948101601328da8d1e5862",
      "dataset": "21cc6eb06b1934485a83b17a93e634ef38b5799e",
-     "harness": "d47b00b5609894a8b077b7bb80786c202fd7a0c5",
-     "registry": "a4207bedc7ecc372391f4bc81620793387300b02"
+     "harness": "61ea4c444d3bce1c994d6bbe18c2f5359a2fb544",
+     "registry": "b6d6537b8ffbf9b713948101601328da8d1e5862"
     },
-    "pulled_at": "2026-12-08",
+    "pulled_at": "2026-12-09",
     "split": "none (anchor-only, D9)"
    },
    "refusals": [],
@@ -1295,6 +1295,12 @@
      "kind": "coefficient_method",
      "points": 267,
      "subject": "cost-model-attention/attention_decode_floor_mla"
+    },
+    {
+     "detail": "",
+     "kind": "coefficient_method",
+     "points": 267,
+     "subject": "cost-model-host-overheads/host_admission_per_request"
     },
     {
      "detail": "",
@@ -1516,6 +1522,6 @@
   }
  ],
  "format": "classes-1",
- "generated_at": "2026-12-08T16:52:01Z",
- "snapshot_id": "2026-12-08_blis-v0.23.0_ix-api-2026-12-08"
+ "generated_at": "2026-12-09T19:16:31Z",
+ "snapshot_id": "2026-12-09_blis-v0.24.0_ix-api-2026-12-09"
 }

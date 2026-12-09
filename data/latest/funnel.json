@@ -138,6 +138,11 @@
      "units": 69
     },
     {
+     "reason": "blis_refused",
+     "stage": "g5",
+     "units": 7
+    },
+    {
      "reason": "engine_unsupported",
      "stage": "g5",
      "units": 6
@@ -146,11 +151,6 @@
      "reason": "measurement_contaminated",
      "stage": "g5",
      "units": 5
-    },
-    {
-     "reason": "blis_refused",
-     "stage": "g5",
-     "units": 3
     }
    ],
    "excluded": {
@@ -163,7 +163,7 @@
    },
    "failed": {},
    "g5": {
-    "blis_refused": 3,
+    "blis_refused": 7,
     "engine_unsupported": 6,
     "field_not_in_release": 184,
     "field_not_modelled": 260,
@@ -244,7 +244,7 @@
      },
      "failed": {},
      "g5": {
-      "blis_refused": 3,
+      "blis_refused": 7,
       "field_not_modelled": 2,
       "measurement_contaminated": 5,
       "router_unsupported": 120,
@@ -260,13 +260,13 @@
       "G1": 0,
       "G2": 0,
       "G3": 0,
-      "G4": 4769
+      "G4": 4765
      },
      "stages": {
       "in_scope": 5425,
       "recoverable": 1139,
       "rows_held": 0,
-      "scored": 4769,
+      "scored": 4765,
       "units": 9764
      }
     }
@@ -294,14 +294,14 @@
     "G1": 0,
     "G2": 0,
     "G3": 0,
-    "G4": 5740
+    "G4": 5736
    },
    "source": "inferencex",
    "stages": {
     "in_scope": 8695,
     "recoverable": 1753,
     "rows_held": 85325,
-    "scored": 5740,
+    "scored": 5736,
     "units": 20364
    },
    "unresolved": {
@@ -315,8 +315,8 @@
  "problems": [],
  "scored": {
   "configiq": 0,
-  "inferencex": 5740
+  "inferencex": 5736
  },
- "snapshot_id": "2026-12-08_blis-v0.23.0_ix-api-2026-12-08",
+ "snapshot_id": "2026-12-09_blis-v0.24.0_ix-api-2026-12-09",
  "training": {}
 }
