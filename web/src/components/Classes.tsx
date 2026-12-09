@@ -233,9 +233,9 @@ export function Classes({ doc, error }: { doc: ClassesDoc | null; error: string 
     <div className="classes">
       <h2 className="viewhead">Classes of points</h2>
       <p className="context">
-        Each class is counted on its own: the regular InferenceX run, the SGLang points the final census scored, InferenceX points
-        scored from a reconstructed recipe (kept apart, graded G4 at best), and Red Hat's configiq dataset scored by simulation
-        (provisional). Counts are never added across classes.
+        Each class is counted on its own: the regular InferenceX run, its SGLang points shown on their own (the same points as the
+        regular card's SGLang row, from the same nightly), InferenceX points scored from a reconstructed recipe (kept apart, graded G4
+        at best), and Red Hat's configiq dataset scored by simulation (provisional). Counts are never added across classes.
       </p>
       {error ? (
         <div className="viewerror" role="alert">

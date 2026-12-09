@@ -140,27 +140,79 @@ def test_one_off_refusal_reasons_are_one_row_per_code_and_keep_their_count(tmp_p
                              {"code": "value_not_recorded", "subject": bc.OTHER_SETTINGS, "points": 2}]
 
 
-def test_the_regular_card_says_its_sglang_points_are_not_the_sglang_cards(tmp_path):
-    before = _build(tmp_path)
-    assert all("note" not in e for e in before["classes"][0]["engines"])  # no SGLang class: nothing to point at
-    (tmp_path / "supp" / "sglang.json").write_text(json.dumps({**derive(contract(tmp_path, [1.0] * 12)), "id": "sglang", "kind": "regular"}))
-    after = bc.build(tmp_path / "summary.json", tmp_path / "supp", "t")
-    notes = {e["engine"]: e.get("note") for e in after["classes"][0]["engines"]}
-    assert notes["vllm"] is None and "not added here" in notes["sglang"]
-    assert after["classes"][0]["counts"] == before["classes"][0]["counts"]  # the SGLang class changes none of the regular counts
+def _sglang_summary(errors, reasons):
+    """_summary() with SGLang points the nightly scored: one G4 point per error (its TTFT and TPOT percent error, at concurrency 1..n,
+    under a topology of framework sglang) and one refused point per (code, subject) reason; vLLM is unchanged."""
+    s = _summary()
+    scored = [{"level": "point", "concurrency": i + 1, "tier": "all", "point_id": f"s{i}", "error_pct": {"ttft": e, "tpot": e},
+               "fidelity": {"grade": "G4", "substitutions": [{**SUB, "detail": f"run {i}"}]}} for i, e in enumerate(errors)]
+    s["matrix"] = [{"level": "model", "model": "m", "rows": [{"level": "workload", "rows": [{"level": "gpu", "rows": [
+        {"level": "topology", "framework": "sglang", "rows": scored},
+        {"level": "topology", "framework": "vllm", "rows": [{"level": "point", "point_id": "v0", "error_pct": {"ttft": 500, "tpot": 500},
+                                                             "fidelity": {"grade": "G4", "substitutions": []}}]}]}]}]}]
+    s["not_scored"] = [{"framework": "sglang", "g5_reason": {"code": c, "subject": sub}} for c, sub in reasons]
+    n = len(errors) + len(reasons)
+    s["coverage"]["by_engine"]["sglang"] = {"points": n, "graded": len(errors), "grades": {"G4": len(errors), "G5": len(reasons)}}
+    s["provenance"]["simulator"] = {"build": "v9.9.9", "harness_commit": "h"}
+    return s
 
 
-
-def test_the_regular_cards_sglang_note_says_scored_when_this_run_grades_sglang_points(tmp_path):
-    summary = _summary()
-    summary["coverage"]["by_engine"]["sglang"] = {"points": 40, "graded": 25, "grades": {"G4": 25, "G5": 15}}
+def _build_summary(tmp_path, summary):
     (tmp_path / "summary.json").write_text(json.dumps(summary))
+    (tmp_path / "supp").mkdir(exist_ok=True)
+    return bc.build(tmp_path / "summary.json", tmp_path / "supp", "t")
+
+
+def test_the_sglang_card_is_the_nightlys_own_sglang_points_worked_by_hand(tmp_path):
+    """Eleven scored SGLang points err by +-10 .. +-50 and +60 percent; seven are refused, six for one setting and one for another. The
+    card counts exactly those points, its error is theirs alone (the vLLM point's 500 percent is not in it), and it names the release."""
+    errors = [10, -10, 20, -20, 30, -30, 40, -40, 50, -50, 60]
+    reasons = [("field_not_modelled", "speculative_eagle_topk")] * bc.MIN_NAMED_POINTS + [("value_not_recorded", "launch_command")]
+    doc = _build_summary(tmp_path, _sglang_summary(errors, reasons))
+    card = next(c for c in doc["classes"] if c["id"] == "sglang")
+    assert card["counts"] == {"points": 18, "scored": 11, "refused": 7, "failed": 0, "withheld": 0}
+    assert card["grades"] == {"G1": 0, "G2": 0, "G3": 0, "G4": 11, "G5": 7}
+    ttft = card["accuracy_by_grade"]["G4"]["ttft"]
+    assert ttft["n"] == 11 and ttft["mape"] == pytest.approx(sum(abs(e) for e in errors) / 11) and ttft["signed_median"] == pytest.approx(10)
+    assert card["accuracy_by_grade"]["G3"]["tpot"] == {"n": 0, "mape": bc.TOO_FEW, "signed_median": bc.TOO_FEW}
+    assert card["refusals"] == [{"code": "field_not_modelled", "subject": "speculative_eagle_topk", "points": bc.MIN_NAMED_POINTS},
+                                {"code": "value_not_recorded", "subject": bc.OTHER_SETTINGS, "points": 1}]
+    assert card["substitutions"] == [{**SUB, "detail": "", "points": 11}]  # one row although each point's detail differs
+    assert "v9.9.9" in card["label"] and card["provenance"]["heads"]["blis"] == "v9.9.9"
+    assert bc.check(doc) == []
+
+
+def test_the_sglang_card_changes_none_of_the_regular_counts_and_the_regular_row_points_to_it(tmp_path):
+    summary = _sglang_summary([1.0] * 12, [("x", "y")] * 3)
+    doc = _build_summary(tmp_path, summary)
+    assert [c["id"] for c in doc["classes"]] == ["inferencex", "sglang"]
+    reg = doc["classes"][0]
+    assert reg["counts"]["points"] == summary["coverage"]["points"] and reg["counts"]["scored"] == summary["coverage"]["graded"]
+    notes = {e["engine"]: e.get("note") for e in reg["engines"]}
+    assert notes["vllm"] is None and "same points" in notes["sglang"]
+
+
+def test_no_sglang_point_means_no_sglang_card(tmp_path):
+    summary = _summary()
+    del summary["coverage"]["by_engine"]["sglang"]
+    doc = _build_summary(tmp_path, summary)
+    assert [c["id"] for c in doc["classes"]] == ["inferencex"]
+
+
+def test_sglang_points_that_do_not_add_up_to_the_coverage_are_refused(tmp_path):
+    summary = _sglang_summary([1.0] * 12, [("x", "y")] * 3)
+    summary["coverage"]["by_engine"]["sglang"]["points"] += 1  # one point the coverage counts but the summary does not hold
+    with pytest.raises(bc.ClassesError, match="do not add up"):
+        _build_summary(tmp_path, summary)
+
+
+def test_a_leftover_committed_sglang_file_is_refused_by_name(tmp_path):
+    """The SGLang card used to be a committed census file; a copy left in the supplemental folder would show stale figures."""
     (tmp_path / "supp").mkdir()
-    (tmp_path / "supp" / "sglang.json").write_text(json.dumps({**derive(contract(tmp_path, [1.0] * 12)), "id": "sglang", "kind": "regular"}))
-    doc = bc.build(tmp_path / "summary.json", tmp_path / "supp", "t")
-    sglang = next(e for e in doc["classes"][0]["engines"] if e["engine"] == "sglang")
-    assert sglang["graded"] == 25
-    assert not sglang["note"].startswith("Not scored") and "counted apart" in sglang["note"]
+    (tmp_path / "supp" / "sglang.json").write_text("{}")
+    with pytest.raises(bc.ClassesError, match="built from the nightly's summary"):
+        _build_summary(tmp_path, _summary())
+
 
 def _regular(points=100, graded=40):
     grades = {"G1": 0, "G2": 0, "G3": 0, "G4": graded, "G5": points - graded}
@@ -180,6 +232,7 @@ def _summary(points=100, graded=40):
                          "g5_reasons": {"no_recipe": points - graded},
                          "by_engine": {"vllm": {"points": 60, "graded": graded, "grades": {"G4": graded, "G5": 20}},
                                        "sglang": {"points": 40, "graded": 0, "grades": {"G5": 40}}}},
+            "not_scored": [{"framework": "sglang", "g5_reason": {"code": "no_recipe", "subject": "x"}}] * 40,
             "headline": {"grades": g}}
 
 
@@ -195,9 +248,9 @@ def _build(tmp_path, supplemental_points=None):
 def test_the_reconstructed_class_never_changes_the_regular_counts(tmp_path):
     without = _build(tmp_path)
     with_it = _build(tmp_path, [1.0] * 12)
-    assert [c["id"] for c in with_it["classes"]] == ["inferencex", "inferencex-reconstructed"]
+    assert [c["id"] for c in with_it["classes"]] == ["inferencex", "sglang", "inferencex-reconstructed"]
     assert with_it["classes"][0] == without["classes"][0]
-    assert with_it["classes"][0]["counts"]["scored"] == 40 and with_it["classes"][1]["counts"]["scored"] == 12
+    assert with_it["classes"][0]["counts"]["scored"] == 40 and with_it["classes"][2]["counts"]["scored"] == 12
     assert [e["engine"] for e in with_it["classes"][0]["engines"]] == ["sglang", "vllm"]
 
 

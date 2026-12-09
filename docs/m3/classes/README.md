@@ -1,11 +1,11 @@
 # The classes page
 
-The dashboard counts four classes of points apart. No class is added into another's counts. The classes come from different scoring runs: the regular class is the nightly's summary, the others are the final census's runs, and the SGLang class's points overlap in part with the SGLang points the summary lists as not scored. The regular card says so beside its SGLang row.
+The dashboard counts four classes of points apart. No class is added into another's counts. The regular class and the SGLang class are the nightly's summary: the SGLang class is the regular class's SGLang points shown on their own, rebuilt each night by `build_classes.py build`, so it always shows the release the nightly ran. The regular card says so beside its SGLang row. The other classes are the final census's runs.
 
 | Class | What it is | Grades | Where its numbers come from |
 |---|---|---|---|
 | InferenceX, regular recipes | Every InferenceX point whose launch the run recorded, vLLM and SGLang, and the dump lane's units whose launch was rebuilt from the benchmark script (see [Two kinds of reconstruction](#two-kinds-of-reconstruction)). | G1 to G4, or G5 with a named reason | `data/latest/summary.json`, the nightly's own run. The headline is this class. |
-| InferenceX, SGLang (final census) | The SGLang points the final census scored (train and validation only), until the nightly's own summary scores SGLang points. | G1 to G4, or G5 with a named reason | `data/supplemental/classes/sglang.json` |
+| InferenceX, SGLang (nightly) | The regular class's SGLang points, shown on their own with their own accuracy, refusal reasons and substitutions, labelled with the BLIS release that scored them. Part of the regular class's counts, never added to them. | G1 to G4, or G5 with a named reason | `data/latest/summary.json`, built into `classes.json` by `build_classes.py build` |
 | InferenceX, reconstructed recipe | Llama-3.3-70B InferenceX points whose launch the run did not record; the recipe was reconstructed and the points are scored as a run of their own, never into the headline. | G4 at best, with the substitutions that say so | `data/supplemental/classes/inferencex-reconstructed.json` |
 | Red Hat configiq | The configiq dataset, scored by simulation (see [configiq scored by simulation](../configiq/README.md)). | Provisional, capped at G3 | `data/supplemental/classes/configiq.json` |
 
