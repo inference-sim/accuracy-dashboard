@@ -1,5 +1,5 @@
-"""The classes page's data (orchestrator/build_classes.py): the regular InferenceX class, the reconstructed-recipe class and the
-configiq class, each counted on its own and never mixed.
+"""The classes page's data (orchestrator/build_classes.py): the regular InferenceX class, the SGLang class built from the same summary,
+the reconstructed-recipe class and the configiq class, each counted on its own and never mixed.
 
 Every input here is synthetic (X12); expectations are worked by hand from the fixtures, never read back from the builder. What is
 asserted is the document a reader would see: how many points, how many of each grade, what error, and that a class never leaks into

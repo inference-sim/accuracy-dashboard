@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "classes.json (format classes-1)",
-  "description": "The classes page's data (orchestrator/build_classes.py): one entry per class of points, each with its own counts, grade mix and accuracy by grade. The regular InferenceX class is read from summary.json; the reconstructed-recipe class and the configiq class are read from the derived files under data/supplemental/classes/. A figure over fewer than 10 points is the string \"too few points\" (COV-11).",
+  "description": "The classes page's data (orchestrator/build_classes.py): one entry per class of points, each with its own counts, grade mix and accuracy by grade. The regular InferenceX class and the SGLang class (the regular class's SGLang points, shown on their own) are read from summary.json; the reconstructed-recipe class and the configiq class are read from the derived files under data/supplemental/classes/. A figure over fewer than 10 points is the string \"too few points\" (COV-11).",
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "generated_at", "snapshot_id", "classes"],
