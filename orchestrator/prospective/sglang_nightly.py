@@ -196,4 +196,3 @@ def points(docs: list[tuple[str, dict]], freeze: fz.Freeze, known_hardware=None)
                             "reasons": sorted(set(reasons))})
     out.sort(key=lambda p: p["point_id"])
     return out
-
