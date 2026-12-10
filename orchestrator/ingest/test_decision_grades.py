@@ -446,4 +446,3 @@ def test_descriptive_pooled_is_absent_at_the_group_minimum_and_reproducible():
     assert dg.descriptive_pooled(cases, min_groups=10, boot=50) == {}
     few = cases[:4]
     assert dg.descriptive_pooled(few, min_groups=10, boot=100) == dg.descriptive_pooled(few, min_groups=10, boot=100)
-
