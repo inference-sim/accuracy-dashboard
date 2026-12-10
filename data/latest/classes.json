@@ -40,12 +40,12 @@
     },
     "G4": {
      "tpot": {
-      "mape": 11.698540547089424,
+      "mape": 11.69913695512007,
       "n": 5736,
       "signed_median": null
      },
      "ttft": {
-      "mape": 23.576943779775085,
+      "mape": 23.590983329032618,
       "n": 5736,
       "signed_median": null
      }
@@ -222,7 +222,7 @@
     "heads": {
      "snapshot_id": "2026-12-10_blis-v0.24.1_ix-api-2026-12-10"
     },
-    "pulled_at": "2026-12-10T01:00:51Z"
+    "pulled_at": "2026-12-10T21:54:08Z"
    },
    "refusals": [
     {
@@ -313,14 +313,14 @@
     },
     "G4": {
      "tpot": {
-      "mape": 9.775772708547889,
+      "mape": 9.779296910401648,
       "n": 971,
-      "signed_median": -3.4384
+      "signed_median": -3.4487
      },
      "ttft": {
-      "mape": 33.45649536560247,
+      "mape": 33.5394306900103,
       "n": 971,
-      "signed_median": -23.2792
+      "signed_median": -23.3795
      }
     }
    },
@@ -347,10 +347,10 @@
     "command": "orchestrator/build_classes.py build, from the nightly's summary",
     "heads": {
      "blis": "v0.24.1",
-     "harness": "c50c902d1bd96dd3f99d72e7fecbc206abb2e0ca",
+     "harness": "66d2a31f6f5db7346d4cbf561481ea2b625a705f",
      "snapshot_id": "2026-12-10_blis-v0.24.1_ix-api-2026-12-10"
     },
-    "pulled_at": "2026-12-10T01:00:51Z"
+    "pulled_at": "2026-12-10T21:54:08Z"
    },
    "refusals": [
     {
@@ -1710,6 +1710,6 @@
   }
  ],
  "format": "classes-1",
- "generated_at": "2026-12-10T01:00:51Z",
+ "generated_at": "2026-12-10T21:54:08Z",
  "snapshot_id": "2026-12-10_blis-v0.24.1_ix-api-2026-12-10"
 }
