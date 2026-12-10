@@ -472,6 +472,29 @@ def test_prefix_caching_on_replays_the_main_phase_primed():
         shutil.rmtree(tmp)
 
 
+# ------------------------------------------------------------------ prefix-cache detection (issue #246)
+# Whether a pool's warm-up primes the main phase is "is the prefix cache on", and each engine names
+# that knob differently: vLLM enable_prefix_caching (on unless false), SGLang disable_radix_cache (the
+# radix cache is the prefix cache, on unless true). Reading only the vLLM knob tagged every SGLang
+# point primed, blanking blis estimate for the ones that actually ran cold.
+
+def test_prefix_cache_on_reads_the_vllm_knob():
+    assert sc._prefix_cache_on({"enable_prefix_caching": True}) is True
+    assert sc._prefix_cache_on({"enable_prefix_caching": False}) is False
+
+
+def test_prefix_cache_on_reads_the_sglang_knob():
+    # SGLang states disable_radix_cache, not enable_prefix_caching. Radix cache disabled => cold.
+    assert sc._prefix_cache_on({"disable_radix_cache": True}) is False
+    assert sc._prefix_cache_on({"disable_radix_cache": False}) is True
+
+
+def test_prefix_cache_on_defaults_to_the_engine_default_when_unstated():
+    # Neither knob set: both engines default the prefix cache on, so the point primes.
+    assert sc._prefix_cache_on({}) is True
+    assert sc._prefix_cache_on(None) is True
+
+
 def test_a_primed_run_whose_warmup_was_not_drained_is_refused():
     tmp = Path(tempfile.mkdtemp())
     try:
