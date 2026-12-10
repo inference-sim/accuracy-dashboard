@@ -80,6 +80,19 @@ def test_a_point_after_the_freeze_is_prospective_whatever_its_series_hashes_to()
     assert sp.kind_of(train, None) == "train"
 
 
+def test_another_source_is_prospective_after_its_own_freeze_date():
+    train = {**SERIES, "hardware": "h200"}
+    # vllm-ci-perf's last-fit cutoff is 2026-11-19: a row of 2026-11-15 is after InferenceX's freeze and before its own.
+    assert sp.kind_of(train, "2026-11-15") == "prospective"
+    assert sp.kind_of(train, "2026-11-15", "2026-11-19") == "train"
+    assert sp.kind_of(train, "2026-11-20 08:00:00", "2026-11-19") == "prospective"
+    assert not sp.usable_for_fit(train, "2026-11-20", "2026-11-19") and sp.usable_for_fit(train, "2026-11-19", "2026-11-19")
+    assert not sp.usable_for_selection(train, "2026-11-20", "2026-11-19")
+    assert sp.is_prospective("2026-11-20", "2026-11-19") and not sp.is_prospective(None, "2026-11-19")
+    with pytest.raises(sp.SplitError):
+        sp.is_prospective("2026-11-20", "19 Nov 2026")
+
+
 def test_only_train_feeds_a_fit_and_train_with_validation_a_selection():
     by = {}
     for i in range(200):

@@ -8,7 +8,10 @@ The dashboard publishes accuracy on anchor units only. D9 sets the rule per sour
                 partition-prep report found read under a training role are left out (rules.configiq.left_out of the next
                 ledger.yaml), not made anchors.
   every other   (vllm-ci-perf, sglang-nightly, sglang-traces) training roles only: never accuracy. The dashboard may
-                show how the fitted model reproduces them, labelled a training diagnostic.
+                show how the fitted model reproduces them, labelled a training diagnostic. That rule is for the ledger's
+                units. The vllm-ci-perf and sglang-nightly rows published after each source's freeze (orchestrator/prospective,
+                issue #237) are not ledger units: they are never fit or selected, and are reported apart as prospective
+                rows, labeled "development split, not the ledger's official held-out".
 
 `check_cut_points` reads a ledger.yaml and returns every way it disagrees with that rule. Today's ledger.yaml
 (partition version 1) still gives configiq InferenceX's cut-points (fit, select, validate, held, anchor), so the check

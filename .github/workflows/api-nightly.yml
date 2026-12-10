@@ -415,7 +415,8 @@ jobs:
           }
           rescore() {
             rm -rf "$OUT"
-            eval "$(python3 orchestrator/resolve_stack.py "$SIM")" || return 1
+            stack=$(python3 orchestrator/resolve_stack.py "$SIM") || return 1
+            eval "$stack"
             if [ "${substrate_embedded:-}" != true ]; then
               warn "$BLIS_TAG keeps its substrate outside its tree; the committed configiq files stand"
               return 0
@@ -445,6 +446,68 @@ jobs:
             rm -f "$CLS.new" "$FUN.new"
             warn "scoring with $BLIS_TAG failed or wrote only part of its output; the committed configiq files stand and now describe an older build"
           fi
+          exit 0
+
+      # Pull and score the prospective rows of vllm-ci-perf and sglang-nightly (issue #237): rows published after each source's
+      # freeze in the substrate's catalog/ledger/sources.yaml, never fit or selected, reported apart and labelled "development
+      # split, not the ledger's official held-out". The pulls accumulate in the store (prospective/), so only a night with a store
+      # runs it. It scores with the last build the night scored ($SIM holds it). Each source's class file replaces the committed
+      # one only when that source wrote it and the classes build accepts it, one file at a time. Nothing here can fail the night: no `set -e`, and it ends 0.
+      - name: Score the prospective rows of vllm-ci-perf and sglang-nightly
+        if: ${{ vars.NIGHTLY_STORE != '' }}
+        continue-on-error: true
+        timeout-minutes: 60
+        env:
+          BLIS_TAGS: ${{ needs.resolve.outputs.blis_tags }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -u
+          SIM="$RUNNER_TEMP/sim"
+          OUT="$RUNNER_TEMP/prospective"
+          BLIS_TAG="${BLIS_TAGS##* }"
+          warn() { echo "::warning title=prospective rows not rescored::$1"; }
+          # The class file of `src`, checked by building classes.json from it and the committed files, as the next step will.
+          fits() {
+            [ -f data/latest/summary.json ] || return 0
+            t="$RUNNER_TEMP/prospective-check"
+            rm -rf "$t" && mkdir -p "$t/classes" || return 1
+            cp data/supplemental/classes/*.json "$t/classes/" 2>/dev/null
+            cp "$2" "$t/classes/$1.json" || return 1
+            python3 orchestrator/build_classes.py build --summary data/latest/summary.json --supplemental "$t/classes" \
+                --out "$t/classes.json"
+          }
+          run() {
+            rm -rf "$OUT"
+            stack=$(python3 orchestrator/resolve_stack.py "$SIM") || return 1
+            eval "$stack"
+            if [ "${substrate_embedded:-}" != true ]; then
+              warn "$BLIS_TAG keeps its substrate outside its tree; the committed prospective files stand"
+              return 0
+            fi
+            SUBSTRATE_DIR="$SIM/substrate"
+            T=""; command -v timeout >/dev/null 2>&1 && T="timeout 50m"
+            $T python3 orchestrator/nightly/prospective_night.py \
+                --sources-yaml "$SUBSTRATE_DIR/catalog/ledger/sources.yaml" --store "$NIGHTLY_STORE" --out "$OUT" \
+                --blis "$SIM/blis" --catalog "$SUBSTRATE_DIR/catalog" --registry "$SUBSTRATE_DIR/registry" \
+                --fields "$RUNNER_TEMP/fields.json" --sim-build "$BLIS_TAG" --harness-commit "$GITHUB_SHA" --workers 2
+            rc=$?
+            mkdir -p data/supplemental/classes || return 1
+            for src in vllm-ci-perf sglang-nightly; do
+              if [ ! -s "$OUT/classes/$src.json" ]; then
+                warn "$src wrote no class file; its committed file, if any, stands"
+              elif ! fits "$src" "$OUT/classes/$src.json"; then
+                warn "$src wrote a class file the classes build refuses (see the log above); its committed file, if any, stands"
+              elif cp "$OUT/classes/$src.json" "data/supplemental/classes/$src.json.new" \
+                  && mv -f "data/supplemental/classes/$src.json.new" "data/supplemental/classes/$src.json"; then
+                echo "$src prospective rows scored with $BLIS_TAG"
+              else
+                rm -f "data/supplemental/classes/$src.json.new"
+                warn "$src: its class file could not be copied; its committed file, if any, stands"
+              fi
+            done
+            return $rc
+          }
+          run || warn "the prospective night failed for a source or wrote only part of its output (see the log above)"
           exit 0
 
       - name: Build the classes page data from the night's summary and the committed derived files

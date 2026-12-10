@@ -3,7 +3,8 @@
  * counts, grade mix and accuracy by grade. Classes sit side by side and are never summed; a reconstructed or provisional class
  * carries its tag in its heading. The numbers are the published classes.json's, not recomputed here.
  */
-import { formatCount, formatFigure, formatSignedPct } from '../format'
+import { formatCount, formatFigure, formatPct, formatScore, formatSignedPct } from '../format'
+import { Banner } from './Banner'
 import {
   CLASS_GRADES,
   GRADED,
@@ -14,9 +15,13 @@ import {
   type ClassFigure,
   type ClassStat,
   type ClassesDoc,
+  type RankFigure,
 } from '../classes'
 
-const STAT_LABEL: Record<ClassStat, string> = { ttft: 'TTFT', tpot: 'TPOT', itl: 'ITL' }
+/** ranking.MIN_GROUPS: the groups a regret needs. */
+const MIN_GROUPS = 10
+
+const STAT_LABEL: Record<ClassStat, string> = { ttft: 'TTFT', tpot: 'TPOT', itl: 'ITL', tput: 'Throughput' }
 const GRADE_LABEL: Record<string, string> = {
   G1: 'exact',
   G2: 'estimated',
@@ -36,6 +41,46 @@ function FigureCell({ f }: { f: ClassFigure | undefined }) {
   )
 }
 
+/** A named rank figure as a percent (regret, top-1, top-3 are fractions) or a correlation, or why it has none. */
+function rank(name: string, f: RankFigure | undefined, pct: boolean): string {
+  if (typeof f !== 'number') return `${name}: ${f ?? 'too few groups'}`
+  return `${name} ${pct ? formatPct(f * 100) : formatScore(f)}`
+}
+
+/** Why a prospective class has no regret: too few groups to rank, or enough groups none of which could be ranked. */
+function noRegret(groups: number): string {
+  return groups >= MIN_GROUPS
+    ? `Ranking regret: none of the ${formatCount(groups)} groups with 3 or more configurations could be ranked.`
+    : `Ranking regret: too few groups (${formatCount(groups)} with 3 or more configurations; ${MIN_GROUPS} are needed).`
+}
+
+/** A prospective class's freeze and ranking, each one line under its banner. */
+function Prospective({ c }: { c: ClassEntry }) {
+  const r = c.regret
+  const d = c.measured_dates
+  return (
+    <>
+      {c.disclaimer ? <Banner>{c.disclaimer}</Banner> : null}
+      {c.freeze ? (
+        <p className="context">
+          {`Frozen ${c.freeze.date ?? 'on a day not yet read'}: points are ${c.freeze.basis}; none is ever fit or selected on.`}
+        </p>
+      ) : null}
+      {d?.first ? <p className="stat-hint">{`Measured ${d.first} to ${d.last ?? d.first}.`}</p> : null}
+      {r ? (
+        <p className="context">
+          {typeof r.regret === 'number'
+            ? `${rank('Ranking regret', r.regret, true)} over ${formatCount(r.groups)} groups of ${formatCount(r.configs ?? 0)} configurations; ${rank('top-1', r.top1, true)}, ${rank('Spearman', r.spearman, false)}.`
+            : noRegret(r.groups)}
+        </p>
+      ) : null}
+      {r?.value === 'output_tput_per_gpu' ? (
+        <p className="stat-hint">Ranked by output throughput per GPU: the benchmark's recorded figure against the simulated run's.</p>
+      ) : null}
+    </>
+  )
+}
+
 function ClassCard({ c }: { c: ClassEntry }) {
   const tag = kindTag(c.kind)
   const stats = statsOf(c)
@@ -48,6 +93,7 @@ function ClassCard({ c }: { c: ClassEntry }) {
         {tag ? <span className="pill classtag"> {tag}</span> : null}
         {c.interim ? <span className="pill classtag interim"> interim</span> : null}
       </h2>
+      {c.kind === 'prospective' ? <Prospective c={c} /> : null}
       <p className="context">{c.note}</p>
       <div className="stats">
         <div className="stat">
@@ -235,7 +281,8 @@ export function Classes({ doc, error }: { doc: ClassesDoc | null; error: string 
       <p className="context">
         Each class is counted on its own: the regular InferenceX run, its SGLang points shown on their own (the same points as the
         regular card's SGLang row, from the same nightly), InferenceX points scored from a reconstructed recipe (kept apart, graded G4
-        at best), and Red Hat's configiq dataset scored by simulation (provisional). Counts are never added across classes.
+        at best), Red Hat's configiq dataset scored by simulation (provisional), and the vllm-ci-perf and sglang-nightly rows
+        published after each source's freeze (prospective, a development split). Counts are never added across classes.
       </p>
       {error ? (
         <div className="viewerror" role="alert">

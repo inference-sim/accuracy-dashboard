@@ -7,8 +7,10 @@ export const CLASSES_URL = 'data/latest/classes.json'
 export const CLASSES_FORMAT = 'classes-1'
 export const TOO_FEW = 'too few points'
 
-export type ClassKind = 'regular' | 'reconstructed' | 'provisional'
-export type ClassStat = 'ttft' | 'tpot' | 'itl'
+export type ClassKind = 'regular' | 'reconstructed' | 'provisional' | 'prospective'
+export const TOO_FEW_GROUPS = 'too few groups'
+export type RankFigure = number | typeof TOO_FEW_GROUPS
+export type ClassStat = 'ttft' | 'tpot' | 'itl' | 'tput'
 export const CLASS_GRADES = ['G1', 'G2', 'G3', 'G4', 'G5'] as const
 export const GRADED = ['G1', 'G2', 'G3', 'G4'] as const
 
@@ -47,6 +49,13 @@ export interface ClassEntry {
   plain_line?: string
   by_model?: { model: string; scored: number; gap: string | null; accuracy: Partial<Record<ClassStat, ClassFigure>> }[]
   itl_streamed_in_chunks_left_out?: number
+  /** A prospective class's label, shown on its card as a banner: "development split, not the ledger's official held-out". */
+  disclaimer?: string
+  /** A prospective class's freeze: rows measured after `date` are its points (null while the day is not yet read). */
+  freeze?: { date: string | null; basis: string }
+  /** A prospective class's ranking over its scored points (orchestrator/baseline/ranking.py evaluate). */
+  regret?: { value?: string; groups: number; left_out?: number; configs?: number; regret: RankFigure; spearman?: RankFigure; kendall?: RankFigure; top1?: RankFigure; top3?: RankFigure }
+  measured_dates?: { first?: string | null; last?: string | null }
   provenance: { command: string; heads: Record<string, unknown>; pulled_at: string; derived_at?: string; dataset?: string; split?: string }
 }
 export interface ClassesDoc {
@@ -58,7 +67,7 @@ export interface ClassesDoc {
 
 export class ClassesLoadError extends Error {}
 
-const KINDS = ['regular', 'reconstructed', 'provisional']
+const KINDS = ['regular', 'reconstructed', 'provisional', 'prospective']
 
 export function validateClasses(raw: unknown): ClassesDoc {
   if (raw == null || typeof raw !== 'object') throw new ClassesLoadError('classes.json is not a JSON object')
@@ -73,6 +82,11 @@ export function validateClasses(raw: unknown): ClassesDoc {
       if (c == null || !(k in c)) throw new ClassesLoadError(`classes.json class ${id} lacks "${k}"`)
     }
     if (!KINDS.includes(String(c.kind))) throw new ClassesLoadError(`classes.json class ${id} has the unknown kind ${JSON.stringify(c.kind)}`)
+    if (c.kind === 'prospective') {
+      for (const k of ['disclaimer', 'freeze', 'regret']) {
+        if (!(k in c)) throw new ClassesLoadError(`classes.json prospective class ${id} lacks "${k}"`)
+      }
+    }
   }
   return raw as ClassesDoc
 }
@@ -86,12 +100,13 @@ export function anchorTag(c: Pick<ClassEntry, 'anchor'>): string | null {
 export function kindTag(kind: ClassKind): string | null {
   if (kind === 'reconstructed') return 'reconstructed recipe, G4'
   if (kind === 'provisional') return 'provisional, capped at G3, outside the headline'
+  if (kind === 'prospective') return 'prospective, development split'
   return null
 }
 
 /** The statistics a class reports, in column order: a statistic only when some grade has a figure for it (configiq has no TTFT figure; most classes have no ITL). */
 export function statsOf(c: ClassEntry): ClassStat[] {
-  return (['ttft', 'tpot', 'itl'] as ClassStat[]).filter((s) => Object.values(c.accuracy_by_grade).some((g) => g[s]))
+  return (['ttft', 'tpot', 'itl', 'tput'] as ClassStat[]).filter((s) => Object.values(c.accuracy_by_grade).some((g) => g[s]))
 }
 
 /** The Classes tab fetches classes.json only when it is open, once, and only in a browser: not while a document or an error is already held. */

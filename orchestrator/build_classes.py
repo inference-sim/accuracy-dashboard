@@ -10,9 +10,14 @@ the summary's counts:
                          the recipe was reconstructed from the model's published configuration. Graded G4 at best, with the
                          substitutions that say so. The summary builder refuses a contract carrying the marker, by design.
   configiq               Red Hat's GuideLLM aggregates, scored by simulation (configiq_score.py), provisional and capped at G3.
+  prospective            vllm-ci-perf and sglang-nightly rows published after each source's freeze (orchestrator/prospective, issue
+                         #237): a development split, never the ledger's official held-out, never fed into a fit or a selection, and
+                         always carrying that disclaimer, with the ranking's regret over the source's scored rows.
 
     build_classes.py derive-contract CONTRACT_DIR --id ID --label L --note N --meta META.json --out data/supplemental/classes/X.json
     build_classes.py derive-configiq SCORE_DIR    --id ID --label L --note N --meta META.json --out data/supplemental/classes/X.json
+    build_classes.py derive-vllmci DIR            --label L --note N --meta META.json --out data/supplemental/classes/vllm-ci-perf.json
+    build_classes.py derive-sglangnightly DIR     --label L --note N --meta META.json --out data/supplemental/classes/sglang-nightly.json
     build_classes.py build [--summary data/latest/summary.json] [--supplemental data/supplemental/classes] --out data/latest/classes.json
     build_classes.py check classes.json
 
@@ -40,7 +45,7 @@ FORMAT = "classes-1"
 SCHEMA = HERE.parent / "docs" / "m3" / "classes" / "classes.v1.schema.json"
 GRADES = ("G1", "G2", "G3", "G4", "G5")
 GRADED = GRADES[:4]
-KINDS = ("regular", "reconstructed", "provisional")
+KINDS = ("regular", "reconstructed", "provisional", "prospective")
 TOO_FEW = hl.TOO_FEW
 MIN_POINTS = hl.MIN_POINTS
 STATS = ("ttft", "tpot", "itl")
@@ -48,7 +53,11 @@ STATS = ("ttft", "tpot", "itl")
 # the first, the quantity the InferenceX harness calls TPOT); GuideLLM's own TPOT counts the first token and records no mean, so its
 # median stands for it.
 CONFIGIQ_STAT = {"ttft": "ttft_mean", "itl": "itl_mean", "tpot": "tpot_median"}
-SUPPLEMENTAL_ORDER = ("inferencex-reconstructed", "configiq")
+SUPPLEMENTAL_ORDER = ("inferencex-reconstructed", "configiq", "vllm-ci-perf", "sglang-nightly")
+# The prospective classes (orchestrator/prospective): their label, said on the card in these words (freeze.DISCLAIMER).
+PROSPECTIVE = ("vllm-ci-perf", "sglang-nightly")
+DISCLAIMER = "development split, not the ledger's official held-out"
+PROSPECTIVE_STAT = {"ttft": "ttft_us", "tpot": "tpot_us", "tput": "output_tput_per_gpu"}
 # Engines whose points the nightly scores and that also get a card of their own, built from the summary each night (never from a
 # committed file, so the card always shows the release the nightly ran). Each is (class id, engine, label).
 ENGINE_CLASSES = (("sglang", "sglang", "InferenceX, SGLang"),)
@@ -215,6 +224,61 @@ def derive_configiq(directory: Path, *, cid: str, label: str, note: str, meta: d
     return out
 
 
+def derive_prospective(directory: Path, *, source: str, label: str, note: str, meta: dict) -> dict:
+    """A prospective class from a prospective_night.py output directory for one source (summary.json, outcomes.jsonl): the rows the
+    source published after its freeze, scored against BLIS. Errors are by grade over every scored row; refusals and substitutions
+    are counted by code and subject; the freeze, the disclaimer and the ranking's regret are the summary's. Derived values only: the
+    rows' own measured values stay in the store."""
+    if source not in PROSPECTIVE:
+        raise ClassesError(f"{source!r} is not a prospective source ({', '.join(PROSPECTIVE)})")
+    directory = Path(directory)
+    doc = json.loads((directory / "summary.json").read_text())
+    if doc.get("source") != source:
+        raise ClassesError(f"{directory}/summary.json is the summary of {doc.get('source')!r}, not {source!r}")
+    if doc.get("disclaimer") != DISCLAIMER:
+        raise ClassesError(f"{directory}/summary.json does not carry the prospective disclaimer")
+    recs = _lines(directory / "outcomes.jsonl")
+    err = {g: {s: [] for s in PROSPECTIVE_STAT} for g in GRADED}
+    grades: Counter = Counter()
+    refusals: Counter = Counter()
+    subs: dict = {}
+    for r in recs:
+        if r.get("status") == "refused":
+            g5 = r.get("g5_reason") or {}
+            refusals[(g5.get("code", ""), g5.get("subject", ""))] += 1
+            grades["G5"] += 1
+        if r.get("status") != "scored" or r.get("grade") not in err:
+            continue
+        grades[r["grade"]] += 1
+        for s, k in PROSPECTIVE_STAT.items():
+            e = (r.get("errors") or {}).get(k)
+            if e is not None:
+                err[r["grade"]][s].append(e)
+        for sub in r.get("substitutions", []):
+            e = subs.setdefault((sub["kind"], sub["subject"]), {"kind": sub["kind"], "subject": sub["subject"], "detail": "", "points": 0})
+            e["points"] += 1
+    counts = {"points": len(recs), "scored": sum(grades[g] for g in GRADED), "refused": sum(r.get("status") == "refused" for r in recs),
+              "failed": sum(r.get("status") == "failed" for r in recs), "withheld": 0}
+    if counts["points"] != doc.get("points"):
+        raise ClassesError(f"{directory}: outcomes.jsonl holds {counts['points']} rows, the summary {doc.get('points')}")
+    return {"id": source, "label": label, "kind": "prospective", "interim": False, "note": note, "disclaimer": DISCLAIMER,
+            "freeze": {"date": doc["freeze"]["date"], "basis": doc["freeze"]["basis"]},
+            "counts": counts, "grades": {g: grades.get(g, 0) for g in GRADES},
+            "accuracy_by_grade": {g: {s: _figure(err[g][s]) for s in PROSPECTIVE_STAT} for g in GRADED},
+            "regret": doc["regret"], "measured_dates": doc.get("measured_dates") or {},
+            "refusals": _refusal_rows(refusals),
+            "substitutions": sorted(subs.values(), key=lambda e: (-e["points"], e["kind"], e["subject"])),
+            "provenance": {**meta, "freeze_basis": doc["freeze"]["basis"]}}
+
+
+def derive_vllmci(directory: Path, **kw) -> dict:
+    return derive_prospective(directory, source="vllm-ci-perf", **kw)
+
+
+def derive_sglangnightly(directory: Path, **kw) -> dict:
+    return derive_prospective(directory, source="sglang-nightly", **kw)
+
+
 # ---------------------------------------------------------------------------------------------- build
 
 def regular_class(summary: dict) -> dict:
@@ -378,6 +442,13 @@ def check(doc: dict) -> list[str]:
             out.append(f"{w}: a reconstructed-recipe point is never better than G4")
         if c["kind"] == "provisional" and any(g.get(x, 0) for x in ("G1", "G2")):
             out.append(f"{w}: a provisional point is capped at G3")
+        if (c["kind"] == "prospective") != (w in PROSPECTIVE):
+            out.append(f"{w}: the prospective kind is the prospective sources' ({', '.join(PROSPECTIVE)}) and only theirs")
+        if c["kind"] == "prospective":
+            if c.get("disclaimer") != DISCLAIMER:
+                out.append(f"{w}: a prospective class always carries the disclaimer {DISCLAIMER!r}")
+            if not (c.get("freeze") or {}).get("basis") or "regret" not in c:
+                out.append(f"{w}: a prospective class states its freeze and its regret")
         for gr, figs in c.get("accuracy_by_grade", {}).items():
             for s, f in figs.items():
                 if f["n"] < MIN_POINTS and f["mape"] != TOO_FEW:
@@ -408,6 +479,13 @@ def main(argv=None) -> int:
             p.add_argument("--kind", default="reconstructed", choices=KINDS)
             p.add_argument("--itl-json", default=None, help="the run's simulated ITL per point (itl.json)")
             p.add_argument("--pull-manifest", default=None, help="the pull's manifest.json (the measured ITL)")
+    for name in ("derive-vllmci", "derive-sglangnightly"):
+        p = sub.add_parser(name, help="a prospective class from prospective_night.py's output for the source")
+        p.add_argument("dir")
+        p.add_argument("--label", required=True)
+        p.add_argument("--note", required=True)
+        p.add_argument("--meta", required=True)
+        p.add_argument("--out", required=True)
     b = sub.add_parser("build")
     b.add_argument("--summary", default="data/latest/summary.json")
     b.add_argument("--supplemental", default="data/supplemental/classes")
@@ -425,6 +503,10 @@ def main(argv=None) -> int:
             doc = derive_configiq(Path(a.dir), cid=a.id, label=a.label, note=a.note, meta=_meta(a.meta), interim=a.interim,
                                   withheld_figures=dict(x.split("=", 1) for x in a.withhold_figure), plain_line=a.plain_line,
                                   model_gaps=dict(x.split("=", 1) for x in a.model_gap))
+            Path(a.out).write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
+        elif a.cmd in ("derive-vllmci", "derive-sglangnightly"):
+            derive = derive_vllmci if a.cmd == "derive-vllmci" else derive_sglangnightly
+            doc = derive(Path(a.dir), label=a.label, note=a.note, meta=_meta(a.meta))
             Path(a.out).write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
         elif a.cmd == "build":
             summary = interned.load(a.summary)
