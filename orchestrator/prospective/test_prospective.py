@@ -328,6 +328,17 @@ def test_a_prospective_vllm_row_is_simulated_as_its_recipe_and_graded_g4(tmp_pat
     assert o["errors"]["output_tput_per_gpu"] == pytest.approx((tput - 100.0) / 100.0 * 100)
 
 
+def test_a_chip_whose_catalog_entry_fixes_no_node_size_is_scored_on_an_assumed_hgx_node(tmp_path, perf_eval):
+    p = vcp.point_of(row(), fz.freeze_of(SOURCES, fz.VLLM_CI_PERF), vcp.Recipes(perf_eval))
+    env = _env(tmp_path)
+    env.catalog_obj = e2e._catalog(tmp_path, {"org/m": "m"}, {"b200": (None, None)}, {})
+    text, reasons, subs, b = ps.scenario(p, env)
+    assert reasons == [] and "gpus_per_node: 8" in text
+    o = ps.score_point(p, env, tmp_path / "work")
+    assert o["status"] == "scored", (o.get("g5_reason"), o.get("g5_further"), o.get("fault"))
+    assert ("estimated", "cluster.gpus_per_node") in {(s["kind"], s["subject"]) for s in o["substitutions"]}
+
+
 @pytest.mark.parametrize("tp", [None, "", "two"])
 def test_a_row_without_tp_is_refused(tmp_path, perf_eval, tp):
     p = vcp.point_of(row(tp=tp), fz.freeze_of(SOURCES, fz.VLLM_CI_PERF), vcp.Recipes(perf_eval))

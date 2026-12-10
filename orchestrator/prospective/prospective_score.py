@@ -35,6 +35,13 @@ import ranking  # noqa: E402
 
 SEED = 42
 GRADED = ("G1", "G2", "G3", "G4")
+# A chip whose catalog entry fixes no node size: as configiq_score, an HGX baseboard of 8 GPUs (InferenceX's runner table
+# says 8 for H200 and B200).
+ASSUMED_GPUS_PER_NODE = 8
+NODE_SUBSTITUTION = {"kind": "estimated", "subject": "cluster.gpus_per_node",
+                     "detail": f"perf-eval records no node size (a recipe's num_gpus is the job's GPU request); "
+                               f"{ASSUMED_GPUS_PER_NODE} GPUs, an HGX baseboard (the catalog's B200 comment names it the "
+                               f"common chassis)"}
 
 
 @dataclass
@@ -135,11 +142,15 @@ def scenario(p: dict, env: Env) -> tuple[str | None, list[str], list[dict], obje
         missing = f"model_not_in_catalog:{p['launch']['model']}" if sup.model is None else f"hardware_no_coefficients:{part_name}"
         return None, sorted(set(reasons or [missing])), subs, None
     catalog_size = cat.packaging(sup.chip)["gpus_per_node"]
+    node = ir.NodeSize()
     if catalog_size is None:
-        return None, ["value_not_recorded:cluster.gpus_per_node: perf-eval records no node size"], subs, None
+        # As configiq_score.build: perf-eval records no node size (the recipe's num_gpus is the job's GPU request), so an
+        # HGX baseboard is assumed and named.
+        node = ir.NodeSize(gpus_per_node=ASSUMED_GPUS_PER_NODE, provenance="cluster.gpus_per_node: assumed HGX baseboard",
+                           substitution=dict(NODE_SUBSTITUTION))
     name = f"p-{p['point_id'][:16]}"
     b = st.build(c, name=name, model=sup.model, part=st.Part(name=part_name), field_list=env.field_list,
-                 catalog_node_size=catalog_size, node=ir.NodeSize(), draft_model=sup.drafter, launch_config=launch,
+                 catalog_node_size=catalog_size, node=node, draft_model=sup.drafter, launch_config=launch,
                  engine_kind="vllm")
     reasons += b.reasons
     subs += b.substitutions
