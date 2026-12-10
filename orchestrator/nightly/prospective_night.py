@@ -70,9 +70,17 @@ def make_env(a) -> ps.Env:
     return env
 
 
+def score_one(p: dict, env, work: Path) -> dict:
+    """One point scored; an exception costs that point (failed), not the whole source."""
+    try:
+        return ps.score_point(p, env, work)
+    except Exception as e:  # noqa: BLE001  one bad stored row never stops the rest
+        return {**p, "status": "failed", "fault": f"harness_error:{type(e).__name__}: {e}"}
+
+
 def score_all(points: list[dict], env, work: Path, workers: int) -> list[dict]:
     with cf.ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        return list(pool.map(lambda p: ps.score_point(p, env, work), points))
+        return list(pool.map(lambda p: score_one(p, env, work), points))
 
 
 def write_source(out: Path, source: str, freeze: fz.Freeze, outcomes: list[dict], pull: dict, meta: dict) -> Path:
@@ -115,7 +123,7 @@ def run_sglang(a, doc: dict, store: Path, out: Path, env_of) -> Path:
     except NightError:
         env = None
     pts = sgn.points(sgn.stored_docs(store), freeze, known_hardware=known)
-    outcomes = [ps.score_point(p, env, out / "work") for p in pts]
+    outcomes = [score_one(p, env, out / "work") for p in pts]
     meta = {"command": "orchestrator/nightly/prospective_night.py: sglang_nightly pull, prospective_score.py, build_classes.py "
                        "derive-sglangnightly",
             "heads": {"harness": a.harness_commit, "workflow": f"{sgn.REPO} actions workflow {sgn.WORKFLOW}"},

@@ -254,6 +254,23 @@ def test_a_prospective_vllm_row_is_simulated_as_its_recipe_and_graded_g4(tmp_pat
     assert o["errors"]["output_tput_per_gpu"] == pytest.approx((tput - 100.0) / 100.0 * 100)
 
 
+@pytest.mark.parametrize("tp", [None, "", "two"])
+def test_a_row_without_tp_is_refused(tmp_path, perf_eval, tp):
+    p = vcp.point_of(row(tp=tp), fz.freeze_of(SOURCES, fz.VLLM_CI_PERF), vcp.Recipes(perf_eval))
+    assert "value_not_recorded:parallel.tp: the row records no tensor-parallel size" in p["reasons"]
+    assert ps.score_point(p, _env(tmp_path), tmp_path / "work")["status"] == "refused"
+
+
+def test_an_exception_scoring_one_point_fails_that_point_only(tmp_path, perf_eval, monkeypatch):
+    good = vcp.point_of(row(), fz.freeze_of(SOURCES, fz.VLLM_CI_PERF), vcp.Recipes(perf_eval))
+    bad = {**good, "point_id": "bad"}
+    real = ps.score_point
+    monkeypatch.setattr(ps, "score_point", lambda p, env, work: (_ for _ in ()).throw(TypeError("boom"))
+                        if p["point_id"] == "bad" else real(p, env, work))
+    out = pn.score_all([good, bad], _env(tmp_path), tmp_path / "work", 2)
+    assert [o["status"] for o in out] == ["scored", "failed"] and out[1]["fault"] == "harness_error:TypeError: boom"
+
+
 def test_simulated_throughput_is_output_tokens_over_the_runs_duration_per_gpu():
     rows = [{"fate": "completed", "arrival_us": 0, "e2e_us": 2_000_000, "output_tokens": 100},
             {"fate": "completed", "arrival_us": 1_000_000, "e2e_us": 3_000_000, "output_tokens": 300},

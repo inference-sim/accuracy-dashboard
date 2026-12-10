@@ -278,10 +278,9 @@ def point_of(row: dict, freeze: fz.Freeze, recipes: Recipes | None) -> dict | No
          "measured": {"ttft_us": ttft * 1e6 if ttft is not None else None, "tpot_us": tpot * 1e6 if tpot is not None else None,
                       "output_tput_per_gpu": tput},
          "reasons": sorted(set(reasons))}
-    try:
-        tp = int(str(row.get("tp")))
-    except ValueError:
-        tp = None
+    tp = _int(row.get("tp"))
+    if tp is None:
+        p["reasons"] = sorted(set(p["reasons"]) | {"value_not_recorded:parallel.tp: the row records no tensor-parallel size"})
     p["config"] = {"model": ident["model"], "hardware": ident["hardware"], "gpus": tp, "isl": _int(row.get("isl")),
                    "osl": _int(row.get("osl")), "concurrency": _int(row.get("conc"))}
     if rc is not None:
