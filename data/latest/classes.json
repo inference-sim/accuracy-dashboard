@@ -165,7 +165,7 @@
       "G4": 971,
       "G5": 3267
      },
-     "note": "Scored in this run. The final census also scored SGLang points in its own run, shown in the SGLang card; the two runs are counted apart and not added together.",
+     "note": "Also shown on its own in its card below: the same points, not a separate run.",
      "points": 4238
     },
     {
@@ -220,9 +220,9 @@
    "provenance": {
     "command": "orchestrator/build_summary_v2.py (the nightly)",
     "heads": {
-     "snapshot_id": "2026-12-09_blis-v0.24.0_ix-api-2026-12-09"
+     "snapshot_id": "2026-12-10_blis-v0.24.1_ix-api-2026-12-10"
     },
-    "pulled_at": "2026-12-09T19:16:31Z"
+    "pulled_at": "2026-12-10T01:00:51Z"
    },
    "refusals": [
     {
@@ -276,11 +276,6 @@
   {
    "accuracy_by_grade": {
     "G1": {
-     "itl": {
-      "mape": "too few points",
-      "n": 0,
-      "signed_median": "too few points"
-     },
      "tpot": {
       "mape": "too few points",
       "n": 0,
@@ -293,11 +288,6 @@
      }
     },
     "G2": {
-     "itl": {
-      "mape": "too few points",
-      "n": 0,
-      "signed_median": "too few points"
-     },
      "tpot": {
       "mape": "too few points",
       "n": 0,
@@ -310,11 +300,6 @@
      }
     },
     "G3": {
-     "itl": {
-      "mape": "too few points",
-      "n": 0,
-      "signed_median": "too few points"
-     },
      "tpot": {
       "mape": "too few points",
       "n": 0,
@@ -327,335 +312,538 @@
      }
     },
     "G4": {
-     "itl": {
-      "mape": 15.510913757211,
-      "n": 15,
-      "signed_median": -16.36282387599063
-     },
      "tpot": {
-      "mape": 12.044851911050158,
-      "n": 24,
-      "signed_median": -12.126701284682568
+      "mape": 9.775772708547889,
+      "n": 971,
+      "signed_median": -3.4384
      },
      "ttft": {
-      "mape": 45.535278626960995,
-      "n": 24,
-      "signed_median": -48.88591817257144
+      "mape": 33.45649536560247,
+      "n": 971,
+      "signed_median": -23.2792
      }
     }
    },
    "counts": {
     "failed": 0,
-    "points": 242,
-    "refused": 218,
-    "scored": 24,
+    "points": 4238,
+    "refused": 3267,
+    "scored": 971,
     "withheld": 0
    },
    "grades": {
     "G1": 0,
     "G2": 0,
     "G3": 0,
-    "G4": 24,
-    "G5": 218
+    "G4": 971,
+    "G5": 3267
    },
    "id": "sglang",
    "interim": false,
-   "itl_streamed_in_chunks_left_out": 9,
    "kind": "regular",
-   "label": "InferenceX, SGLang (final census)",
-   "note": "InferenceX SGLang points the final census scored (train and validation points that have server logs). Scored by the same harness as the regular run; the nightly's summary does not score SGLang points yet, so this is a separate run, not added to the regular card's counts. No earlier release was run on these points, so there is no baseline. ITL covers only the points whose measured ITL is one token per chunk.",
+   "label": "InferenceX, SGLang (nightly, BLIS v0.24.1)",
+   "note": "The SGLang points of the nightly's own run, scored by BLIS v0.24.1: the same points as the sglang row of the regular card, shown on their own. They are part of the regular card's counts, not added to them.",
    "provenance": {
-    "command": "orchestrator/ingest/cli.py score of the SGLang units of the final census (train and validation only), then orchestrator/build_classes.py derive-contract --kind regular --itl-json --pull-manifest",
-    "derived_at": "2026-11-18",
+    "command": "orchestrator/build_classes.py build, from the nightly's summary",
     "heads": {
-     "blis-sglang": "a721ab16b5ee0d3a124efe9bd0e5a423da0a372a",
-     "blis-substrate": "fa28d5116739dc582efdb7694acf15a294cdc62b",
-     "census_run": "20261118-071926-subset0",
-     "harness": "5916de4c43b2c61fb04b961d84a91d7cc2da8c5c",
-     "inference-sim": "3d3f9e34f3a4e53406af8503e49cb4afe6446bf4"
+     "blis": "v0.24.1",
+     "harness": "c50c902d1bd96dd3f99d72e7fecbc206abb2e0ca",
+     "snapshot_id": "2026-12-10_blis-v0.24.1_ix-api-2026-12-10"
     },
-    "pulled_at": "2026-11-17T13:49:06Z"
+    "pulled_at": "2026-12-10T01:00:51Z"
    },
    "refusals": [
     {
-     "code": "field_not_modelled",
-     "points": 60,
-     "subject": "env.NCCL_NVLS_ENABLE"
+     "code": "value_not_recorded",
+     "points": 2301,
+     "subject": "not_in_api_feed"
+    },
+    {
+     "code": "not_in_catalog",
+     "points": 350,
+     "subject": "nvidia/DeepSeek-R1-0528-FP4"
     },
     {
      "code": "field_not_modelled",
-     "points": 56,
-     "subject": "moe_runner_backend"
+     "points": 229,
+     "subject": "speculative_eagle_topk"
     },
     {
-     "code": "field_not_modelled",
-     "points": 29,
-     "subject": "enable_symm_mem"
+     "code": "field_not_in_release",
+     "points": 105,
+     "subject": "enable_flashinfer_trtllm_moe"
     },
     {
      "code": "value_not_recorded",
-     "points": 16,
+     "points": 83,
      "subject": "launch_command"
     },
     {
+     "code": "field_not_in_release",
+     "points": 54,
+     "subject": "enable_ep_moe"
+    },
+    {
+     "code": "value_not_recorded",
+     "points": 40,
+     "subject": ""
+    },
+    {
+     "code": "field_not_in_release",
+     "points": 25,
+     "subject": "cuda_graph_max_bs"
+    },
+    {
      "code": "field_not_modelled",
-     "points": 13,
+     "points": 19,
+     "subject": "other settings"
+    },
+    {
+     "code": "not_in_catalog",
+     "points": 16,
+     "subject": "no_checkpoint_recorded"
+    },
+    {
+     "code": "field_not_modelled",
+     "points": 14,
      "subject": "cuda_graph_backend_prefill"
     },
     {
      "code": "field_not_modelled",
-     "points": 12,
-     "subject": "env.NCCL_CUMEM_ENABLE"
+     "points": 14,
+     "subject": "dsa_decode_backend"
     },
     {
      "code": "field_not_modelled",
      "points": 9,
-     "subject": "fp8_gemm_runner_backend"
+     "subject": "env.SGLANG_DEEPEP_NUM_MAX_DISPATCH_TOKENS_PER_RANK"
     },
     {
      "code": "field_not_modelled",
      "points": 8,
-     "subject": "ep_size"
-    },
-    {
-     "code": "field_not_modelled",
-     "points": 8,
-     "subject": "other settings"
-    },
-    {
-     "code": "value_not_recorded",
-     "points": 7,
-     "subject": ""
+     "subject": "enable_aiter_allreduce_fusion"
     }
    ],
    "substitutions": [
     {
-     "detail": "job log expired; the client's flags are assumed to be the launcher's defaults",
+     "detail": "",
      "kind": "client_difference",
-     "points": 24,
+     "points": 971,
      "subject": "client_flags"
     },
     {
-     "detail": "the run's completed and num_prompts counts are not in the pulled data; requests the client lost, which would leave a different population, are not ruled out",
+     "detail": "",
      "kind": "client_difference",
-     "points": 24,
+     "points": 971,
      "subject": "failed_requests"
     },
     {
-     "detail": "BLIS releases the next request at the previous one's completion plus the assumed completion overhead of 777 us; the real client's gap (usage chunk, [DONE], session exit, event-loop wake-up) is not measured",
+     "detail": "",
      "kind": "client_difference",
-     "points": 24,
+     "points": 971,
      "subject": "send_gap"
     },
     {
-     "detail": "sent prompt lengths not verified equal to the replayed targets: prompt-lengths.json holds no evidence for the point (no engine log, so no run date or client version; or a gated tokenizer)",
+     "detail": "",
      "kind": "client_difference",
-     "points": 24,
+     "points": 971,
      "subject": "sent_prompt_lengths"
     },
     {
-     "detail": "assumed",
+     "detail": "",
      "kind": "coefficient_method",
-     "points": 24,
+     "points": 971,
      "subject": "cost-model-attention/attention_decode_floor_mla"
     },
     {
-     "detail": "assumed",
+     "detail": "",
      "kind": "coefficient_method",
-     "points": 24,
-     "subject": "cost-model-host-overheads/host_admission_per_request"
-    },
-    {
-     "detail": "assumed",
-     "kind": "coefficient_method",
-     "points": 24,
+     "points": 971,
      "subject": "cost-model-host-overheads/host_admission_per_token"
     },
     {
-     "detail": "assumed",
+     "detail": "",
      "kind": "coefficient_method",
-     "points": 24,
+     "points": 971,
      "subject": "cost-model-host-overheads/host_completion"
     },
     {
-     "detail": "assumed",
+     "detail": "",
      "kind": "coefficient_method",
-     "points": 24,
+     "points": 971,
      "subject": "cost-model-host-overheads/host_launch_eager_per_layer"
     },
     {
-     "detail": "assumed",
+     "detail": "",
      "kind": "coefficient_method",
-     "points": 24,
+     "points": 971,
      "subject": "cost-model-host-overheads/host_launch_per_kernel"
     },
     {
-     "detail": "assumed",
+     "detail": "",
      "kind": "coefficient_method",
-     "points": 24,
+     "points": 971,
      "subject": "cost-model-host-overheads/host_output_token"
     },
     {
-     "detail": "assumed",
+     "detail": "",
      "kind": "coefficient_method",
-     "points": 24,
+     "points": 971,
      "subject": "cost-model-host-overheads/host_replay_graph_per_step"
     },
     {
-     "detail": "vendor_spec",
+     "detail": "",
      "kind": "coefficient_method",
-     "points": 24,
-     "subject": "cost-model-memory/activation_buffer_count_moe_8rank"
-    },
-    {
-     "detail": "vendor_spec",
-     "kind": "coefficient_method",
-     "points": 24,
+     "points": 971,
      "subject": "cost-model-memory/activation_scratch_floor_bytes"
     },
     {
-     "detail": "assumed",
+     "detail": "",
      "kind": "coefficient_method",
-     "points": 24,
-     "subject": "cost-model-memory/cudagraph_capture_bytes_full_and_piecewise"
-    },
-    {
-     "detail": "vendor_spec",
-     "kind": "coefficient_method",
-     "points": 24,
+     "points": 971,
      "subject": "cost-model-primitives/engine_workspace_bytes"
     },
     {
-     "detail": "transferred",
+     "detail": "",
      "kind": "coefficient_method",
-     "points": 24,
-     "subject": "cost-model-primitives/gemm_eps_max_fp8_grouped_triton"
-    },
-    {
-     "detail": "transferred",
-     "kind": "coefficient_method",
-     "points": 24,
-     "subject": "cost-model-primitives/gemm_floor_fp8_grouped_triton"
-    },
-    {
-     "detail": "transferred",
-     "kind": "coefficient_method",
-     "points": 24,
-     "subject": "cost-model-primitives/gemm_m_half_fp8_grouped_triton"
-    },
-    {
-     "detail": "vendor_spec",
-     "kind": "coefficient_method",
-     "points": 24,
+     "points": 971,
      "subject": "cost-model-primitives/hbm_derate"
     },
     {
-     "detail": "assumed",
-     "kind": "coefficient_method",
-     "points": 24,
-     "subject": "cost-model-primitives/host_gather_rate_uva"
-    },
-    {
-     "detail": "vendor_spec",
-     "kind": "coefficient_method",
-     "points": 24,
-     "subject": "cost-model-primitives/nccl_communicator_bytes_8rank"
-    },
-    {
-     "detail": "inert, unproven: allowed only until M2 (release plan \u00a73.3)",
+     "detail": "",
      "kind": "interim_status",
-     "points": 24,
+     "points": 971,
      "subject": "host"
     },
     {
-     "detail": "inert, unproven: allowed only until M2 (release plan \u00a73.3)",
+     "detail": "",
      "kind": "interim_status",
-     "points": 24,
-     "subject": "trust_remote_code"
+     "points": 971,
+     "subject": "port"
     },
     {
-     "detail": "taken from the records of label h200 in InferenceX runners.yaml (303669b0 of 2026-07-02, 5d06e10c of 2026-09-27, 4a63bf50 of 2026-11-06), which all state 8; no record lists the runner",
+     "detail": "",
      "kind": "later_record",
-     "points": 24,
+     "points": 971,
      "subject": "cluster.gpus_per_node"
     },
     {
-     "detail": "coefficient_range is unevaluated",
+     "detail": "",
      "kind": "unevaluated",
-     "points": 24,
-     "subject": "coefficient_range"
-    },
-    {
-     "detail": "kernel_hash is unevaluated",
-     "kind": "unevaluated",
-     "points": 24,
+     "points": 971,
      "subject": "kernel_hash"
     },
     {
-     "detail": "ported-function list not published",
-     "kind": "ported_functions_unpublished",
-     "points": 19,
-     "subject": "engine release"
+     "detail": "",
+     "kind": "resolved_differs",
+     "points": 969,
+     "subject": "cuda_graph_max_bs"
     },
     {
-     "detail": "the run set no context length; SGLang derives 202752 from the checkpoint's config (get_context_length), which the catalog graph does not carry",
+     "detail": "",
+     "kind": "value_class",
+     "points": 947,
+     "subject": "attention_backend"
+    },
+    {
+     "detail": "",
      "kind": "estimated",
-     "points": 15,
+     "points": 893,
      "subject": "context_length"
     },
     {
-     "detail": "inert, unproven: allowed only until M2 (release plan \u00a73.3)",
-     "kind": "interim_status",
-     "points": 15,
-     "subject": "reasoning_parser"
-    },
-    {
-     "detail": "inert, unproven: allowed only until M2 (release plan \u00a73.3)",
-     "kind": "interim_status",
-     "points": 15,
-     "subject": "served_model_name"
-    },
-    {
-     "detail": "inert, unproven: allowed only until M2 (release plan \u00a73.3)",
-     "kind": "interim_status",
-     "points": 15,
-     "subject": "tool_call_parser"
-    },
-    {
-     "detail": "0.5.12, scored on 0.5.23",
-     "kind": "other_release",
-     "points": 15,
-     "subject": "engine release"
-    },
-    {
-     "detail": "the run set no context length; SGLang derives 163840 from the checkpoint's config (get_context_length), which the catalog graph does not carry",
-     "kind": "estimated",
-     "points": 9,
-     "subject": "context_length"
-    },
-    {
-     "detail": "lmsysorg/sglang:glm5-hopper (banner none)",
+     "detail": "",
      "kind": "nightly_or_custom",
-     "points": 5,
+     "points": 838,
      "subject": "engine build"
     },
     {
-     "detail": "the run's engine release has cuda_graph_max_bs=512; the modelled release removed it and states cuda_graph_max_bs_decode=512 for it: SGLang's --cuda-graph-max-bs capped the decode CUDA graph's batch size; v0.5.14 split the cap by phase and kept the old flag as a deprecated alias of --cuda-graph-max-bs-decode (server_args.py at v0.5.14: new_flag=\"--cuda-graph-max-bs-decode\"), and v0.5.23 removed the alias; the prefill cap is its own field",
-     "kind": "resolved_differs",
-     "points": 5,
-     "subject": "cuda_graph_max_bs"
+     "detail": "",
+     "kind": "interim_status",
+     "points": 818,
+     "subject": "trust_remote_code"
     },
     {
-     "detail": "0.5.9, scored on 0.5.23",
+     "detail": "",
+     "kind": "estimated",
+     "points": 759,
+     "subject": "engine.recipe"
+    },
+    {
+     "detail": "",
+     "kind": "unevaluated",
+     "points": 759,
+     "subject": "resolved_differs"
+    },
+    {
+     "detail": "",
+     "kind": "coefficient_method",
+     "points": 724,
+     "subject": "cost-model-memory/activation_buffer_count_moe_8rank"
+    },
+    {
+     "detail": "",
+     "kind": "coefficient_method",
+     "points": 724,
+     "subject": "cost-model-primitives/nccl_communicator_bytes_8rank"
+    },
+    {
+     "detail": "",
+     "kind": "execution_mode",
+     "points": 612,
+     "subject": "moe_runner_backend"
+    },
+    {
+     "detail": "",
+     "kind": "value_class",
+     "points": 599,
+     "subject": "kv_cache_dtype"
+    },
+    {
+     "detail": "",
+     "kind": "value_class",
+     "points": 599,
+     "subject": "quantization"
+    },
+    {
+     "detail": "",
+     "kind": "execution_mode",
+     "points": 578,
+     "subject": "enable_flashinfer_allreduce_fusion"
+    },
+    {
+     "detail": "",
+     "kind": "coefficient_method",
+     "points": 516,
+     "subject": "cost-model-memory/cudagraph_capture_bytes_full_decode_only"
+    },
+    {
+     "detail": "",
+     "kind": "coefficient_range",
+     "points": 514,
+     "subject": "cost-model-host-overheads/host_admission_per_request"
+    },
+    {
+     "detail": "",
+     "kind": "unevaluated",
+     "points": 457,
+     "subject": "coefficient_range"
+    },
+    {
+     "detail": "",
+     "kind": "coefficient_method",
+     "points": 456,
+     "subject": "cost-model-host-overheads/host_admission_per_request"
+    },
+    {
+     "detail": "",
+     "kind": "coefficient_method",
+     "points": 455,
+     "subject": "cost-model-memory/cudagraph_capture_bytes_full_and_piecewise"
+    },
+    {
+     "detail": "",
+     "kind": "execution_mode",
+     "points": 383,
+     "subject": "enable_symm_mem"
+    },
+    {
+     "detail": "",
+     "kind": "coefficient_method",
+     "points": 359,
+     "subject": "cost-model-primitives/host_gather_rate_uva"
+    },
+    {
+     "detail": "",
+     "kind": "interim_status",
+     "points": 355,
+     "subject": "tokenizer_path"
+    },
+    {
+     "detail": "",
+     "kind": "coefficient_method",
+     "points": 233,
+     "subject": "cost-model-memory/activation_buffer_count_moe_4rank"
+    },
+    {
+     "detail": "",
+     "kind": "coefficient_method",
+     "points": 233,
+     "subject": "cost-model-primitives/nccl_communicator_bytes_4rank"
+    },
+    {
+     "detail": "",
+     "kind": "estimated",
+     "points": 208,
+     "subject": "env.SGLANG_ENABLE_FLASHINFER_GEMM"
+    },
+    {
+     "detail": "",
+     "kind": "coefficient_method",
+     "points": 180,
+     "subject": "cost-model-primitives/gemm_eps_max_fp8_grouped_trtllm"
+    },
+    {
+     "detail": "",
+     "kind": "coefficient_method",
+     "points": 180,
+     "subject": "cost-model-primitives/gemm_floor_fp8_grouped_trtllm"
+    },
+    {
+     "detail": "",
+     "kind": "coefficient_method",
+     "points": 180,
+     "subject": "cost-model-primitives/gemm_m_half_fp8_grouped_trtllm"
+    },
+    {
+     "detail": "",
      "kind": "other_release",
-     "points": 4,
+     "points": 133,
      "subject": "engine release"
     },
     {
-     "detail": "the run's engine release has cuda_graph_max_bs=256; the modelled release removed it and states cuda_graph_max_bs_decode=256 for it: SGLang's --cuda-graph-max-bs capped the decode CUDA graph's batch size; v0.5.14 split the cap by phase and kept the old flag as a deprecated alias of --cuda-graph-max-bs-decode (server_args.py at v0.5.14: new_flag=\"--cuda-graph-max-bs-decode\"), and v0.5.23 removed the alias; the prefill cap is its own field",
+     "detail": "",
+     "kind": "ported_functions_unpublished",
+     "points": 133,
+     "subject": "engine release"
+    },
+    {
+     "detail": "",
+     "kind": "interim_status",
+     "points": 100,
+     "subject": "tokenizer_worker_num"
+    },
+    {
+     "detail": "",
+     "kind": "execution_mode",
+     "points": 55,
+     "subject": "env.NCCL_NVLS_ENABLE"
+    },
+    {
+     "detail": "",
+     "kind": "value_class",
+     "points": 55,
+     "subject": "env.NCCL_NVLS_ENABLE"
+    },
+    {
+     "detail": "",
+     "kind": "interim_status",
+     "points": 38,
+     "subject": "reasoning_parser"
+    },
+    {
+     "detail": "",
+     "kind": "interim_status",
+     "points": 38,
+     "subject": "tool_call_parser"
+    },
+    {
+     "detail": "",
+     "kind": "value_class",
+     "points": 38,
+     "subject": "reasoning_parser"
+    },
+    {
+     "detail": "",
+     "kind": "value_class",
+     "points": 38,
+     "subject": "tool_call_parser"
+    },
+    {
+     "detail": "",
+     "kind": "execution_mode",
+     "points": 28,
+     "subject": "dsa_decode_backend"
+    },
+    {
+     "detail": "",
+     "kind": "execution_mode",
+     "points": 28,
+     "subject": "dsa_prefill_backend"
+    },
+    {
+     "detail": "",
      "kind": "resolved_differs",
+     "points": 28,
+     "subject": "nsa_decode_backend"
+    },
+    {
+     "detail": "",
+     "kind": "resolved_differs",
+     "points": 28,
+     "subject": "nsa_prefill_backend"
+    },
+    {
+     "detail": "",
+     "kind": "resolved_differs",
+     "points": 27,
+     "subject": "attention_backend"
+    },
+    {
+     "detail": "",
+     "kind": "interim_status",
+     "points": 25,
+     "subject": "served_model_name"
+    },
+    {
+     "detail": "",
+     "kind": "execution_mode",
+     "points": 23,
+     "subject": "fp4_gemm_runner_backend"
+    },
+    {
+     "detail": "",
+     "kind": "estimated",
+     "points": 22,
+     "subject": "checkpoint_from_staged_path"
+    },
+    {
+     "detail": "",
+     "kind": "resolved_differs",
+     "points": 20,
+     "subject": "mamba_scheduler_strategy"
+    },
+    {
+     "detail": "",
+     "kind": "coefficient_method",
+     "points": 14,
+     "subject": "cost-model-memory/activation_buffer_count_moe_2rank"
+    },
+    {
+     "detail": "",
+     "kind": "coefficient_method",
+     "points": 14,
+     "subject": "cost-model-primitives/nccl_communicator_bytes_2rank"
+    },
+    {
+     "detail": "",
+     "kind": "resolved_differs",
+     "points": 7,
+     "subject": "dsa_decode_backend"
+    },
+    {
+     "detail": "",
+     "kind": "resolved_differs",
+     "points": 7,
+     "subject": "dsa_prefill_backend"
+    },
+    {
+     "detail": "",
+     "kind": "estimated",
+     "points": 6,
+     "subject": "mm_attention_backend"
+    },
+    {
+     "detail": "",
+     "kind": "interim_status",
+     "points": 6,
+     "subject": "model_loader_extra_config"
+    },
+    {
+     "detail": "",
+     "kind": "interim_status",
      "points": 4,
-     "subject": "cuda_graph_max_bs"
+     "subject": "env.SGLANG_ENABLE_JIT_DEEPGEMM"
     }
    ]
   },
@@ -1267,13 +1455,13 @@
     "command": "orchestrator/nightly/configiq_night.py: score_configiq.py over every configiq anchor unit, then build_classes.py derive-configiq",
     "dataset": "21cc6eb06b1934485a83b17a93e634ef38b5799e",
     "heads": {
-     "blis": "b6d6537b8ffbf9b713948101601328da8d1e5862",
-     "catalog": "b6d6537b8ffbf9b713948101601328da8d1e5862",
+     "blis": "d393d47e98eada0a90f6d5a7a87e0f36f6f62ac4",
+     "catalog": "d393d47e98eada0a90f6d5a7a87e0f36f6f62ac4",
      "dataset": "21cc6eb06b1934485a83b17a93e634ef38b5799e",
-     "harness": "61ea4c444d3bce1c994d6bbe18c2f5359a2fb544",
-     "registry": "b6d6537b8ffbf9b713948101601328da8d1e5862"
+     "harness": "c50c902d1bd96dd3f99d72e7fecbc206abb2e0ca",
+     "registry": "d393d47e98eada0a90f6d5a7a87e0f36f6f62ac4"
     },
-    "pulled_at": "2026-12-09",
+    "pulled_at": "2026-12-10",
     "split": "none (anchor-only, D9)"
    },
    "refusals": [],
@@ -1522,6 +1710,6 @@
   }
  ],
  "format": "classes-1",
- "generated_at": "2026-12-09T19:16:31Z",
- "snapshot_id": "2026-12-09_blis-v0.24.0_ix-api-2026-12-09"
+ "generated_at": "2026-12-10T01:00:51Z",
+ "snapshot_id": "2026-12-10_blis-v0.24.1_ix-api-2026-12-10"
 }

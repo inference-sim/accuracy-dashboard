@@ -165,13 +165,13 @@
   "command": "orchestrator/nightly/configiq_night.py: score_configiq.py over every configiq anchor unit, then build_classes.py derive-configiq",
   "dataset": "21cc6eb06b1934485a83b17a93e634ef38b5799e",
   "heads": {
-   "blis": "b6d6537b8ffbf9b713948101601328da8d1e5862",
-   "catalog": "b6d6537b8ffbf9b713948101601328da8d1e5862",
+   "blis": "d393d47e98eada0a90f6d5a7a87e0f36f6f62ac4",
+   "catalog": "d393d47e98eada0a90f6d5a7a87e0f36f6f62ac4",
    "dataset": "21cc6eb06b1934485a83b17a93e634ef38b5799e",
-   "harness": "61ea4c444d3bce1c994d6bbe18c2f5359a2fb544",
-   "registry": "b6d6537b8ffbf9b713948101601328da8d1e5862"
+   "harness": "c50c902d1bd96dd3f99d72e7fecbc206abb2e0ca",
+   "registry": "d393d47e98eada0a90f6d5a7a87e0f36f6f62ac4"
   },
-  "pulled_at": "2026-12-09",
+  "pulled_at": "2026-12-10",
   "split": "none (anchor-only, D9)"
  },
  "refusals": [],
