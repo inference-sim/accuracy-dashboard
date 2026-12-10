@@ -169,6 +169,39 @@ describe('the classes page', () => {
     expect(reg).toContain('Not scored in this run; see the SGLang card, not added here.')
   })
 
+  const DISCLAIMER = "development split, not the ledger's official held-out"
+  const prospective = (regret: ClassEntry['regret']) =>
+    entry({
+      id: 'vllm-ci-perf',
+      label: 'vllm-ci-perf, prospective rows',
+      kind: 'prospective',
+      disclaimer: DISCLAIMER,
+      freeze: { date: '2026-11-19', basis: 'sources.yaml revision.cutoff' },
+      measured_dates: { first: '2026-11-20', last: '2026-12-09' },
+      regret,
+    })
+
+  it('puts the disclaimer on every prospective card as a banner, with its freeze and its regret', () => {
+    const many = prospective({ groups: 12, configs: 40, regret: 0.051, top1: 0.5, spearman: 0.8125 })
+    const { html, errors } = render(<Classes doc={{ ...DOC, classes: [DOC.classes[0]!, many] }} error={null} />)
+    expect(errors).toEqual([])
+    const c = text(card(html, 'vllm-ci-perf'))
+    expect(card(html, 'vllm-ci-perf')).toContain('class="disclaimer-banner" role="note"')
+    expect(c).toContain(DISCLAIMER)
+    expect(c).toContain('prospective, development split')
+    expect(c).toContain('measured after 2026-11-19 (sources.yaml revision.cutoff)')
+    expect(c).toContain('Ranking regret 5.1% over 12 groups of 40 configurations; top-1 50.0%, Spearman 0.81.')
+    expect(text(card(html, 'inferencex'))).not.toContain(DISCLAIMER)
+    const few = text(card(render(<Classes doc={{ ...DOC, classes: [prospective({ groups: 2, regret: 'too few groups' })] }} error={null} />).html, 'vllm-ci-perf'))
+    expect(few).toContain('Ranking regret: too few groups (2 with 3 or more configurations; 10 are needed).')
+  })
+
+  it('refuses a prospective class without its disclaimer', () => {
+    const c = prospective({ groups: 0, regret: 'too few groups' }) as Partial<ClassEntry>
+    delete c.disclaimer
+    expect(() => validateClasses({ ...DOC, classes: [c] })).toThrow(/prospective class vllm-ci-perf lacks "disclaimer"/)
+  })
+
   it('says so when the classes could not be loaded, and while loading', () => {
     expect(render(<Classes doc={null} error="classes.json answered 404" />).html).toContain('classes.json answered 404')
     expect(render(<Classes doc={null} error={null} />).html).toContain('Loading the classes')

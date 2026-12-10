@@ -8,6 +8,7 @@ The dashboard counts four classes of points apart. No class is added into anothe
 | InferenceX, SGLang (nightly) | The regular class's SGLang points, shown on their own with their own accuracy, refusal reasons and substitutions, labelled with the BLIS release that scored them. Part of the regular class's counts, never added to them. | G1 to G4, or G5 with a named reason | `data/latest/summary.json`, built into `classes.json` by `build_classes.py build` |
 | InferenceX, reconstructed recipe | Llama-3.3-70B InferenceX points whose launch the run did not record; the recipe was reconstructed and the points are scored as a run of their own, never into the headline. | G4 at best, with the substitutions that say so | `data/supplemental/classes/inferencex-reconstructed.json` |
 | Red Hat configiq | The configiq dataset, scored by simulation (see [configiq scored by simulation](../configiq/README.md)). | Provisional, capped at G3 | `data/supplemental/classes/configiq.json` |
+| vllm-ci-perf, sglang-nightly (prospective) | Rows each source published after its freeze in the ledger's `sources.yaml`, pulled nightly into the store and scored apart (see [the prospective harness](../../../orchestrator/prospective/README.md)). Never fit or selected. | G4 at best; every card says "development split, not the ledger's official held-out" | `data/supplemental/classes/vllm-ci-perf.json`, `data/supplemental/classes/sglang-nightly.json` |
 
 The summary builder refuses a contract that carries the reconstructed-recipe marker, so that class cannot reach the headline.
 
@@ -26,13 +27,15 @@ The code that tells them apart: `cli.py` sets `supplemental_class` and `prov["re
 
 ## Where `classes.json` comes from
 
-`data/latest/classes.json` (format `classes-1`, schema [classes.v1.schema.json](classes.v1.schema.json)) is built by `orchestrator/build_classes.py build` from the night's `summary.json` and the files under `data/supplemental/classes/`, and from nothing else. The nightly runs it with no GPU, cluster or census step: no configiq or reconstructed-recipe point is scored there.
+`data/latest/classes.json` (format `classes-1`, schema [classes.v1.schema.json](classes.v1.schema.json)) is built by `orchestrator/build_classes.py build` from the night's `summary.json` and the files under `data/supplemental/classes/`, and from nothing else. The nightly runs it with no GPU, cluster or census step: no configiq or reconstructed-recipe point is scored there. The prospective class files are written by the night's own step before it (orchestrator/nightly/prospective_night.py), and only with a store.
 
 Each file under `data/supplemental/classes/` is derived once from a scoring run's output, holds derived values only (counts and errors, no raw data), and records in `provenance` the command that made it, the heads it ran at and the date of the data it read. A file made from a census that is not the final one carries `"interim": true`, and the page says so.
 
 ```
 python3 orchestrator/build_classes.py derive-contract CONTRACT_DIR --id inferencex-reconstructed --label L --note N --meta META.json --interim --out data/supplemental/classes/inferencex-reconstructed.json
 python3 orchestrator/build_classes.py derive-configiq SCORE_DIR    --id configiq --label L --note N --meta META.json --interim --out data/supplemental/classes/configiq.json
+python3 orchestrator/build_classes.py derive-vllmci OUT/vllm-ci-perf --label L --note N --meta META.json --out data/supplemental/classes/vllm-ci-perf.json
+python3 orchestrator/build_classes.py derive-sglangnightly OUT/sglang-nightly --label L --note N --meta META.json --out data/supplemental/classes/sglang-nightly.json
 python3 orchestrator/build_classes.py build
 python3 orchestrator/build_classes.py check data/latest/classes.json
 ```
@@ -43,4 +46,5 @@ python3 orchestrator/build_classes.py check data/latest/classes.json
 * configiq's card shows the rows in the dataset, the rows scored and the partition (configiq is anchor-only, D9: every row is an anchor row and none is withheld as a test split; the card's `anchor` flag says so, apart from its provisional kind, which only keeps it outside the headline), and one plain line for the rows that are not scored. It lists no refusal. Its accuracy is TPOT (GuideLLM's median, which counts the first token) and ITL (its mean: the per-request time per output token after the first), by grade and by model. A model whose error is larger because of the simulator, not the data, is labelled as such.
 * configiq's first-token time (TTFT) is not shown as an accuracy figure, because its definition (client-side delay) is unconfirmed. That rule was fixed on the clarity of the data, before any error was looked at; the class's `figure_notes` says it and nothing else is hidden.
 * The SGLang card has TTFT and TPOT figures only. The census file it replaced also had an ITL figure, but the nightly's summary records no per-point ITL, so there is no ITL figure to show; the missing row is not a lost result.
+* A prospective card (kind `prospective`) carries its source's freeze (the date and where it was read), the dates its rows were measured, and the ranking's regret over its scored rows (`orchestrator/baseline/ranking.py`, the newest measurement of each configuration): a figure over fewer than 10 groups of 3 or more configurations reads "too few groups". Its banner, the disclaimer, is required: `build_classes.py check` refuses a prospective class without it.
 * A refusal reason with fewer than 6 points is counted under "other settings" of its code instead of being listed by name; its points stay in the refused count.

@@ -3,7 +3,8 @@
  * counts, grade mix and accuracy by grade. Classes sit side by side and are never summed; a reconstructed or provisional class
  * carries its tag in its heading. The numbers are the published classes.json's, not recomputed here.
  */
-import { formatCount, formatFigure, formatSignedPct } from '../format'
+import { formatCount, formatFigure, formatPct, formatScore, formatSignedPct } from '../format'
+import { Banner } from './Banner'
 import {
   CLASS_GRADES,
   GRADED,
@@ -14,6 +15,7 @@ import {
   type ClassFigure,
   type ClassStat,
   type ClassesDoc,
+  type RankFigure,
 } from '../classes'
 
 const STAT_LABEL: Record<ClassStat, string> = { ttft: 'TTFT', tpot: 'TPOT', itl: 'ITL' }
@@ -36,6 +38,36 @@ function FigureCell({ f }: { f: ClassFigure | undefined }) {
   )
 }
 
+/** A rank figure as a percent (regret, top-1, top-3 are fractions) or a correlation, or the words "too few groups". */
+function rank(f: RankFigure | undefined, pct: boolean): string {
+  if (typeof f !== 'number') return f ?? 'too few groups'
+  return pct ? formatPct(f * 100) : formatScore(f)
+}
+
+/** A prospective class's freeze and ranking, each one line under its banner. */
+function Prospective({ c }: { c: ClassEntry }) {
+  const r = c.regret
+  const d = c.measured_dates
+  return (
+    <>
+      {c.disclaimer ? <Banner>{c.disclaimer}</Banner> : null}
+      {c.freeze ? (
+        <p className="context">
+          {`Points are rows measured after ${c.freeze.date ?? 'the freeze'} (${c.freeze.basis}); none is ever fit or selected on.`}
+        </p>
+      ) : null}
+      {d?.first ? <p className="stat-hint">{`Measured ${d.first} to ${d.last ?? d.first}.`}</p> : null}
+      {r ? (
+        <p className="context">
+          {typeof r.regret === 'number'
+            ? `Ranking regret ${rank(r.regret, true)} over ${formatCount(r.groups)} groups of ${formatCount(r.configs ?? 0)} configurations; top-1 ${rank(r.top1, true)}, Spearman ${rank(r.spearman, false)}.`
+            : `Ranking regret: too few groups (${formatCount(r.groups)} with 3 or more configurations; 10 are needed).`}
+        </p>
+      ) : null}
+    </>
+  )
+}
+
 function ClassCard({ c }: { c: ClassEntry }) {
   const tag = kindTag(c.kind)
   const stats = statsOf(c)
@@ -48,6 +80,7 @@ function ClassCard({ c }: { c: ClassEntry }) {
         {tag ? <span className="pill classtag"> {tag}</span> : null}
         {c.interim ? <span className="pill classtag interim"> interim</span> : null}
       </h2>
+      {c.kind === 'prospective' ? <Prospective c={c} /> : null}
       <p className="context">{c.note}</p>
       <div className="stats">
         <div className="stat">
@@ -235,7 +268,8 @@ export function Classes({ doc, error }: { doc: ClassesDoc | null; error: string 
       <p className="context">
         Each class is counted on its own: the regular InferenceX run, its SGLang points shown on their own (the same points as the
         regular card's SGLang row, from the same nightly), InferenceX points scored from a reconstructed recipe (kept apart, graded G4
-        at best), and Red Hat's configiq dataset scored by simulation (provisional). Counts are never added across classes.
+        at best), Red Hat's configiq dataset scored by simulation (provisional), and the vllm-ci-perf and sglang-nightly rows
+        published after each source's freeze (prospective, a development split). Counts are never added across classes.
       </p>
       {error ? (
         <div className="viewerror" role="alert">

@@ -299,6 +299,7 @@ def test_a_derived_file_without_its_provenance_is_refused(tmp_path):
     (lambda c: c["counts"].update(points=99), "points 99"),
     (lambda c: c["accuracy_by_grade"]["G4"]["ttft"].update(mape=5.0, n=3), "COV-11"),
     (lambda c: c.update(kind="mystery"), "kind"),
+    (lambda c: c.update(kind="prospective"), "the prospective kind is the prospective sources'"),
 ])
 def test_check_names_what_is_wrong(tmp_path, mutate, expect):
     good = derive(contract(tmp_path, [1.0] * 12))

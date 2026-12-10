@@ -13,8 +13,10 @@ held-out". See docs/m2/evaluation-protocol.md.
             model/hardware/precision/framework groups then spanned splits.)
   ASSIGN    sha256(SALT, "\0", series id), first 8 bytes as an integer, mod 100: below TRAIN_PCT
             train, below TRAIN_PCT + VALIDATION_PCT validation, else test.
-  PROSPECTIVE  a point measured after FREEZE_DATE is test whatever its series hashes to, is never
-            used in a fit or a selection, and is reported apart.
+  PROSPECTIVE  a point measured after its source's freeze date is test whatever its series hashes
+            to, is never used in a fit or a selection, and is reported apart. InferenceX's freeze date
+            is FREEZE_DATE; another source's is its own last-fit cutoff in the ledger's sources.yaml
+            (orchestrator/prospective/freeze.py), passed as `freeze_date`.
 
 The constants are pinned by a test. The registry's fitters read the published list
 docs/m2/series-split.json (series id to split, with the row ids and run ids of each series), or call
@@ -77,21 +79,30 @@ def split_of(series) -> str:
     return "train" if b < TRAIN_PCT else "validation" if b < TRAIN_PCT + VALIDATION_PCT else "test"
 
 
-def kind_of(series, measured_date: str | None) -> str:
-    """train, validation, test or prospective: a point measured after FREEZE_DATE is prospective."""
-    if measured_date and str(measured_date)[:10] > FREEZE_DATE:
+def is_prospective(measured_date: str | None, freeze_date: str = FREEZE_DATE) -> bool:
+    """A point measured on a day after `freeze_date` (YYYY-MM-DD) is prospective. A point with no
+    measured date is not: only a date can say it came after the freeze."""
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(freeze_date or "")):
+        raise SplitError(f"a freeze date is YYYY-MM-DD, got {freeze_date!r}")
+    return bool(measured_date) and str(measured_date).strip()[:10] > freeze_date
+
+
+def kind_of(series, measured_date: str | None, freeze_date: str = FREEZE_DATE) -> str:
+    """train, validation, test or prospective: a point measured after its source's freeze date
+    (InferenceX's FREEZE_DATE unless another is given) is prospective."""
+    if is_prospective(measured_date, freeze_date):
         return "prospective"
     return split_of(series)
 
 
-def usable_for_fit(series, measured_date: str | None) -> bool:
+def usable_for_fit(series, measured_date: str | None, freeze_date: str = FREEZE_DATE) -> bool:
     """Only train, and never a prospective point, may feed a fit; train and validation may feed a
     selection (leave-one-group-out)."""
-    return kind_of(series, measured_date) == "train"
+    return kind_of(series, measured_date, freeze_date) == "train"
 
 
-def usable_for_selection(series, measured_date: str | None) -> bool:
-    return kind_of(series, measured_date) in ("train", "validation")
+def usable_for_selection(series, measured_date: str | None, freeze_date: str = FREEZE_DATE) -> bool:
+    return kind_of(series, measured_date, freeze_date) in ("train", "validation")
 
 
 def logo_folds(points: list[dict]):
