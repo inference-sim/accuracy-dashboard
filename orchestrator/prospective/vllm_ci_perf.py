@@ -77,13 +77,14 @@ def fetch_rows(opener=urllib.request.urlopen, url: str = API, timeout: int = 120
 
 
 def merge_rows(path: Path, rows: list[dict]) -> tuple[list[dict], int]:
-    """The union of the stored rows and `rows`, written back sorted (one canonical JSON per line). Returns it and the
-    count of rows the API served that the store did not hold."""
+    """The union of the stored rows and `rows` (one canonical JSON per line), in the order the store first saw them: a row
+    new tonight goes after every stored one, so of two versions of a row the later line is the newer (points keeps it).
+    Returns it and the count of rows the API served that the store did not hold."""
     path = Path(path)
-    have = set(path.read_text().splitlines()) if path.is_file() else set()
-    have.discard("")
-    new = {canonical(r) for r in rows} - have
-    lines = sorted(have | new)
+    have = [x for x in path.read_text().splitlines() if x] if path.is_file() else []
+    seen = set(have)
+    new = [x for x in dict.fromkeys(canonical(r) for r in rows) if x not in seen]
+    lines = have + new
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text("".join(x + "\n" for x in lines))
@@ -164,6 +165,7 @@ class Recipes:
     _times: list = field(default_factory=list)
     _commits: list = field(default_factory=list)
     _at: dict = field(default_factory=dict)
+    unreadable: dict = field(default_factory=dict)   # commit -> the workload files there that could not be read, with why
 
     def __post_init__(self):
         hist = []
@@ -180,10 +182,19 @@ class Recipes:
         return self._commits[i - 1] if i else None
 
     def at(self, commit: str) -> list[dict]:
+        """The recipes at `commit`. A workload file that cannot be read is left out and named in unreadable[commit], so
+        it costs only the rows that would have joined it."""
         if commit not in self._at:
-            names = [n for n in _git(self.repo, "ls-tree", "--name-only", commit, "workloads/").splitlines()
+            import yaml
+            names = [n for n in _git(self.repo, "ls-tree", "-r", "--name-only", commit, "workloads/").splitlines()
                      if n.endswith((".yaml", ".yml"))]
-            self._at[commit] = [r for n in sorted(names) for r in parse_workload(_git(self.repo, "show", f"{commit}:{n}"), n)]
+            out, bad = [], {}
+            for n in sorted(names):
+                try:
+                    out += parse_workload(_git(self.repo, "show", f"{commit}:{n}"), n)
+                except (PullError, yaml.YAMLError, AttributeError, TypeError) as e:
+                    bad[n] = f"{type(e).__name__}: {e}"
+            self._at[commit], self.unreadable[commit] = out, bad
         return self._at[commit]
 
 
@@ -254,11 +265,18 @@ def point_of(row: dict, freeze: fz.Freeze, recipes: Recipes | None) -> dict | No
     ttft, tpot = _float(row.get("mean_ttft")), _float(row.get("mean_tpot"))
     if ttft is None or tpot is None:
         reasons.append("value_not_recorded:measured: the row records no mean TTFT or TPOT")
-    if recipes is not None:
+    try:
+        when = _post_time(row.get("date"))
+    except ValueError:
+        when = None
+        reasons.append(f"value_not_recorded:date: the row's date {row.get('date')!r} is not a time")
+    if recipes is not None and when is not None:
         pe_commit = recipes.commit_at(row.get("date"))
         rc, why = recipe_for(row, recipes.at(pe_commit)) if pe_commit else (None, "no_matching_recipe")
         if why == "no_matching_recipe":
-            reasons.append(f"value_not_recorded:launch: no perf-eval recipe at {str(pe_commit)[:12]} matches the row")
+            bad = sorted(recipes.unreadable.get(pe_commit) or {})
+            reasons.append(f"value_not_recorded:launch: no perf-eval recipe at {str(pe_commit)[:12]} matches the row"
+                           + (f" (unreadable there: {', '.join(bad)})" if bad else ""))
         elif why == "ambiguous_recipe":
             reasons.append(f"value_conflict:launch: several perf-eval recipes at {pe_commit[:12]} match the row")
     if rc is not None and rc.get("dataset") != "random":
@@ -299,7 +317,24 @@ def _int(v) -> int | None:
         return None
 
 
+def unreadable_point(row: dict, e: Exception) -> dict:
+    """A row point_of could not read, refused by name so it costs only itself."""
+    date = str(row.get("date"))
+    return {"source": SOURCE, "split": "prospective", "disclaimer": fz.DISCLAIMER, "identity": {"source": SOURCE},
+            "point_id": sha256({"source": SOURCE, "row": canonical(row)}),
+            "recorded": {"date": date, "measured_date": date[:10], "image": row.get("image")}, "measured": {},
+            "config": {}, "reasons": [f"value_not_recorded:row: unreadable ({type(e).__name__}: {e})"]}
+
+
 def points(rows: list[dict], freeze: fz.Freeze, recipes: Recipes | None) -> list[dict]:
-    out = [p for p in (point_of(r, freeze, recipes) for r in rows) if p is not None]
-    out.sort(key=lambda p: p["point_id"])
-    return out
+    """The prospective points of the stored rows, one per point_id: of rows sharing one (a row the API re-served
+    corrected), the later in the store, the newer, is kept."""
+    by_id: dict[str, dict] = {}
+    for r in rows:
+        try:
+            p = point_of(r, freeze, recipes)
+        except Exception as e:  # noqa: BLE001  one unreadable row never stops the rest
+            p = unreadable_point(r, e)
+        if p is not None:
+            by_id[p["point_id"]] = p
+    return sorted(by_id.values(), key=lambda p: p["point_id"])

@@ -74,7 +74,7 @@ def freeze_of(doc: dict, source: str) -> Freeze:
     if source == VLLM_CI_PERF:
         if not _DAY.match(cutoff):
             raise FreezeError(f"sources.yaml: {source} has no revision.cutoff day (got {cutoff!r})")
-        return Freeze(source, cutoff, f"the ledger's last-fit cutoff, revision.cutoff {cutoff} in sources.yaml")
+        return Freeze(source, cutoff, f"rows dated after the ledger's last-fit cutoff, revision.cutoff {cutoff} in sources.yaml")
     if source == SGLANG_NIGHTLY:
         runs = set()
         for a in e.get("artifacts") or []:
@@ -87,10 +87,10 @@ def freeze_of(doc: dict, source: str) -> Freeze:
         if cutoff:
             if not _DAY.match(cutoff):
                 raise FreezeError(f"sources.yaml: {source} revision.cutoff is not a day (got {cutoff!r})")
-            return Freeze(source, cutoff, f"the ledger's last-fit cutoff, revision.cutoff {cutoff} in sources.yaml",
-                          frozenset(runs))
-        return Freeze(source, None, f"the newest of the {len(runs)} workflow runs sources.yaml pins (run {max(runs)})",
-                      frozenset(runs))
+            return Freeze(source, cutoff, f"rows of workflow runs after run {max(runs)}, the newest sources.yaml pins "
+                                          f"(revision.cutoff {cutoff})", frozenset(runs))
+        return Freeze(source, None, f"rows of workflow runs after run {max(runs)}, the newest of the {len(runs)} sources.yaml "
+                                    f"pins", frozenset(runs))
     raise FreezeError(f"no freeze rule for source {source!r}; the sources are {SOURCES}")
 
 

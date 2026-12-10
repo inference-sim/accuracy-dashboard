@@ -158,6 +158,40 @@ def test_the_pull_keeps_a_row_the_api_later_drops(tmp_path):
     assert new == 1 and sorted(r["conc"] for r in rows) == ["2", "4", "8"]
 
 
+def test_a_row_the_api_reserves_corrected_is_one_point_the_newer(tmp_path, perf_eval):
+    path = tmp_path / "rows.jsonl"
+    vcp.merge_rows(path, [row(mean_ttft="0.3")])
+    rows, _ = vcp.merge_rows(path, [row()])
+    assert len(rows) == 2
+    pts = vcp.points(rows, fz.freeze_of(SOURCES, fz.VLLM_CI_PERF), vcp.Recipes(perf_eval))
+    assert len(pts) == 1 and pts[0]["measured"]["ttft_us"] == 200000.0
+
+
+def test_a_duplicate_point_id_is_refused_before_scoring(tmp_path, perf_eval):
+    p = vcp.point_of(row(), fz.freeze_of(SOURCES, fz.VLLM_CI_PERF), vcp.Recipes(perf_eval))
+    out = pn.unique([p, p])
+    assert out[0]["reasons"] == [] and out[1]["reasons"] == ["value_conflict:point_id: another point has this id"]
+
+
+def test_an_unreadable_workload_or_row_costs_only_its_rows(tmp_path, perf_eval):
+    (perf_eval / "workloads" / "nested").mkdir()
+    (perf_eval / "workloads" / "nested" / "bad.yaml").write_text(
+        WORKLOAD.replace("num_prompts: [8, 16]", "num_prompts: [8]").replace("name: m-b200", "name: bad"))
+    (perf_eval / "workloads" / "nested" / "n.yaml").write_text(
+        WORKLOAD.replace("model: org/m", "model: org/n").replace("name: m-b200", "name: n-b200"))
+    _git(perf_eval, "add", ".")
+    _git(perf_eval, "commit", "-qm", "three", date="2026-12-07T00:00:00+00:00")
+    rec, f = vcp.Recipes(perf_eval), fz.freeze_of(SOURCES, fz.VLLM_CI_PERF)
+    late = row(date="2026-12-08 00:00:00")
+    pts = vcp.points([late, row(date="2026-12-08 00:00:00", model="org/n"), row(date="2026-12-08 nonsense"),
+                      row(date="2026-12-08 00:00:00", model="org/x")], f, rec)
+    assert len(pts) == 4
+    by_model = {p["identity"]["model"]: p for p in pts if "nonsense" not in p["recorded"]["date"]}
+    assert by_model["org/m"]["reasons"] == [] and by_model["org/n"]["reasons"] == []     # nested files are read (ls-tree -r)
+    assert any("unreadable there: workloads/nested/bad.yaml" in r for r in by_model["org/x"]["reasons"])
+    assert any(r.startswith("value_not_recorded:date:") for p in pts for r in p["reasons"])
+
+
 # ------------------------------------------------------------------ sglang-nightly
 
 def consolidated(run_id, server_args=()):
@@ -173,7 +207,8 @@ def consolidated(run_id, server_args=()):
 
 def test_sglang_rows_without_server_args_are_refused_by_name():
     f = fz.with_run_day(fz.freeze_of(SOURCES, fz.SGLANG_NIGHTLY), "2026-11-19")
-    pts = sgn.points([("9", consolidated(130)), ("8", consolidated(120))], f, known_hardware={"b200"})
+    pts = sgn.points([("9", consolidated(130)), ("8", consolidated(120))], f,
+                     part_of=lambda hw: "b200" if hw == "b200" else None)
     assert len(pts) == 2                     # run 120 is pinned: never prospective
     b200 = next(p for p in pts if p["config"]["hardware"] == "b200")
     assert b200["config"]["model"] == "org/m" and b200["measured"] == {"ttft_us": 100000.0, "tpot_us": 10000.0}
@@ -216,10 +251,49 @@ def test_the_sglang_pull_reads_the_freeze_day_and_fetches_each_new_artifact_once
 
     gh = FakeGH([Art(1, 130, "consolidated-metrics-130"), Art(2, 130, "server-logs")])
     f, did = sgn.pull(tmp_path, fz.freeze_of(SOURCES, fz.SGLANG_NIGHTLY), get_json, gh)
-    assert f.date == "2026-11-19" and did == {"runs": 1, "artifacts_fetched": 1, "artifacts": 1}
+    assert f.date == "2026-11-19" and did == {"runs": 1, "artifacts_fetched": 1, "artifacts": 1, "artifacts_refused": 0}
     f2, did2 = sgn.pull(tmp_path, fz.freeze_of(SOURCES, fz.SGLANG_NIGHTLY), get_json, gh)
     assert did2["artifacts_fetched"] == 0 and sum(u.endswith("/runs/120") for u in asked) == 1
     assert [aid for aid, _ in sgn.stored_docs(tmp_path)] == ["1"]
+
+
+def test_the_sglang_freeze_day_is_read_again_when_the_ledger_pins_a_newer_run(tmp_path):
+    days = {"/actions/runs/120": "2026-11-19T03:00:00Z", "/actions/runs/125": "2026-11-25T03:00:00Z"}
+
+    def get_json(url):
+        for k, v in days.items():
+            if url.endswith(k):
+                return {"created_at": v}
+        return {"workflow_runs": []}
+
+    f, _ = sgn.pull(tmp_path, fz.freeze_of(SOURCES, fz.SGLANG_NIGHTLY), get_json, FakeGH([]))
+    newer = {"sources": [{"id": "sglang-nightly", "artifacts": [{"id": "a", "revision": {"ref": "120"}},
+                                                                 {"id": "b", "revision": {"ref": "125"}}]}]}
+    f2, _ = sgn.pull(tmp_path, fz.freeze_of(newer, fz.SGLANG_NIGHTLY), get_json, FakeGH([]))
+    assert (f.date, f2.date) == ("2026-11-19", "2026-11-25") and "run 125" in f2.basis
+
+
+class BadGH(FakeGH):
+    def download(self, art):
+        if art.id == 1:
+            b = io.BytesIO()
+            with zipfile.ZipFile(b, "w") as z:
+                z.writestr("a.json", "{}")
+                z.writestr("b.json", "{}")
+            return b.getvalue()
+        return super().download(art)
+
+
+def test_a_malformed_sglang_artifact_is_refused_once_and_the_rest_are_kept(tmp_path):
+    def get_json(url):
+        return {"created_at": "2026-11-19T03:00:00Z"} if url.endswith("/runs/120") else {"workflow_runs": [{"id": 130}]}
+
+    gh = BadGH([Art(1, 130, "consolidated-metrics-a"), Art(2, 130, "consolidated-metrics-b")])
+    _, did = sgn.pull(tmp_path, fz.freeze_of(SOURCES, fz.SGLANG_NIGHTLY), get_json, gh)
+    assert did == {"runs": 1, "artifacts_fetched": 1, "artifacts": 1, "artifacts_refused": 1}
+    assert sgn.load_index(tmp_path)["refused"]["1"]["reason"] == "holds 2 JSON files, expected one"
+    _, did2 = sgn.pull(tmp_path, fz.freeze_of(SOURCES, fz.SGLANG_NIGHTLY), get_json, gh)
+    assert did2["artifacts_fetched"] == 0 and [aid for aid, _ in sgn.stored_docs(tmp_path)] == ["2"]
 
 
 # ------------------------------------------------------------------ scoring
@@ -285,6 +359,7 @@ def test_a_model_the_catalog_lacks_is_refused_before_the_simulator(tmp_path, per
     env.catalog_obj = e2e._catalog(tmp_path, {}, {"b200": (8, None)}, {})
     o = ps.score_point(p, env, tmp_path / "work")
     assert o["status"] == "refused" and o["g5_reason"]["code"] == "not_in_catalog" and e2e._saw(env) == []
+    assert o["g5_reason"]["subject"].startswith("org/m")
 
 
 def scored(model, hw, isl, conc, pred_tput_scale, date="2026-12-01", meas_tput=None):

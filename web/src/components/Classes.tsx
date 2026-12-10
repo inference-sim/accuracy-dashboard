@@ -18,6 +18,9 @@ import {
   type RankFigure,
 } from '../classes'
 
+/** ranking.MIN_GROUPS: the groups a regret needs. */
+const MIN_GROUPS = 10
+
 const STAT_LABEL: Record<ClassStat, string> = { ttft: 'TTFT', tpot: 'TPOT', itl: 'ITL', tput: 'Throughput' }
 const GRADE_LABEL: Record<string, string> = {
   G1: 'exact',
@@ -38,10 +41,17 @@ function FigureCell({ f }: { f: ClassFigure | undefined }) {
   )
 }
 
-/** A rank figure as a percent (regret, top-1, top-3 are fractions) or a correlation, or the words "too few groups". */
-function rank(f: RankFigure | undefined, pct: boolean): string {
-  if (typeof f !== 'number') return f ?? 'too few groups'
-  return pct ? formatPct(f * 100) : formatScore(f)
+/** A named rank figure as a percent (regret, top-1, top-3 are fractions) or a correlation, or why it has none. */
+function rank(name: string, f: RankFigure | undefined, pct: boolean): string {
+  if (typeof f !== 'number') return `${name}: ${f ?? 'too few groups'}`
+  return `${name} ${pct ? formatPct(f * 100) : formatScore(f)}`
+}
+
+/** Why a prospective class has no regret: too few groups to rank, or enough groups none of which could be ranked. */
+function noRegret(groups: number): string {
+  return groups >= MIN_GROUPS
+    ? `Ranking regret: none of the ${formatCount(groups)} groups with 3 or more configurations could be ranked.`
+    : `Ranking regret: too few groups (${formatCount(groups)} with 3 or more configurations; ${MIN_GROUPS} are needed).`
 }
 
 /** A prospective class's freeze and ranking, each one line under its banner. */
@@ -53,15 +63,15 @@ function Prospective({ c }: { c: ClassEntry }) {
       {c.disclaimer ? <Banner>{c.disclaimer}</Banner> : null}
       {c.freeze ? (
         <p className="context">
-          {`Points are rows measured after ${c.freeze.date ?? 'the freeze'} (${c.freeze.basis}); none is ever fit or selected on.`}
+          {`Frozen ${c.freeze.date ?? 'on a day not yet read'}: points are ${c.freeze.basis}; none is ever fit or selected on.`}
         </p>
       ) : null}
       {d?.first ? <p className="stat-hint">{`Measured ${d.first} to ${d.last ?? d.first}.`}</p> : null}
       {r ? (
         <p className="context">
           {typeof r.regret === 'number'
-            ? `Ranking regret ${rank(r.regret, true)} over ${formatCount(r.groups)} groups of ${formatCount(r.configs ?? 0)} configurations; top-1 ${rank(r.top1, true)}, Spearman ${rank(r.spearman, false)}.`
-            : `Ranking regret: too few groups (${formatCount(r.groups)} with 3 or more configurations; 10 are needed).`}
+            ? `${rank('Ranking regret', r.regret, true)} over ${formatCount(r.groups)} groups of ${formatCount(r.configs ?? 0)} configurations; ${rank('top-1', r.top1, true)}, ${rank('Spearman', r.spearman, false)}.`
+            : noRegret(r.groups)}
         </p>
       ) : null}
       {r?.value === 'output_tput_per_gpu' ? (

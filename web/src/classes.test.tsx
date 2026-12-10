@@ -176,7 +176,7 @@ describe('the classes page', () => {
       label: 'vllm-ci-perf, prospective rows',
       kind: 'prospective',
       disclaimer: DISCLAIMER,
-      freeze: { date: '2026-11-19', basis: 'sources.yaml revision.cutoff' },
+      freeze: { date: '2026-11-19', basis: 'rows dated after sources.yaml revision.cutoff' },
       measured_dates: { first: '2026-11-20', last: '2026-12-09' },
       regret,
     })
@@ -192,7 +192,7 @@ describe('the classes page', () => {
     expect(card(html, 'vllm-ci-perf')).toContain('class="disclaimer-banner" role="note"')
     expect(c).toContain(DISCLAIMER)
     expect(c).toContain('prospective, development split')
-    expect(c).toContain('measured after 2026-11-19 (sources.yaml revision.cutoff)')
+    expect(c).toContain('Frozen 2026-11-19: points are rows dated after sources.yaml revision.cutoff; none is ever fit or selected on.')
     expect(c).toContain('Ranking regret 5.1% over 12 groups of 40 configurations; top-1 50.0%, Spearman 0.81.')
     expect(c).toContain("Ranked by output throughput per GPU: the benchmark's recorded figure against the simulated run's.")
     expect(c).toContain('Throughput error')
@@ -201,6 +201,10 @@ describe('the classes page', () => {
     expect(text(card(html, 'inferencex'))).not.toContain(DISCLAIMER)
     const few = text(card(render(<Classes doc={{ ...DOC, classes: [prospective({ groups: 2, regret: 'too few groups' })] }} error={null} />).html, 'vllm-ci-perf'))
     expect(few).toContain('Ranking regret: too few groups (2 with 3 or more configurations; 10 are needed).')
+    const unranked = text(card(render(<Classes doc={{ ...DOC, classes: [prospective({ groups: 12, regret: 'too few groups' })] }} error={null} />).html, 'vllm-ci-perf'))
+    expect(unranked).toContain('Ranking regret: none of the 12 groups with 3 or more configurations could be ranked.')
+    const noSpearman = text(card(render(<Classes doc={{ ...DOC, classes: [prospective({ groups: 12, configs: 40, regret: 0.051, top1: 0.5, spearman: 'too few groups' })] }} error={null} />).html, 'vllm-ci-perf'))
+    expect(noSpearman).toContain('top-1 50.0%, Spearman: too few groups.')
   })
 
   it('refuses a prospective class without its disclaimer', () => {

@@ -132,7 +132,8 @@ def scenario(p: dict, env: Env) -> tuple[str | None, list[str], list[dict], obje
                    spec_method=spec, num_spec_tokens=c.mapped.get("engine.speculative.num_spec_tokens", (None, None))[1])
     reasons += sup.reasons
     if reasons or sup.model is None or sup.chip is None:
-        return None, sorted(set(reasons or [f"model_not_in_catalog:{p['launch']['model']}"])), subs, None
+        missing = f"model_not_in_catalog:{p['launch']['model']}" if sup.model is None else f"hardware_no_coefficients:{part_name}"
+        return None, sorted(set(reasons or [missing])), subs, None
     catalog_size = cat.packaging(sup.chip)["gpus_per_node"]
     if catalog_size is None:
         return None, ["value_not_recorded:cluster.gpus_per_node: perf-eval records no node size"], subs, None

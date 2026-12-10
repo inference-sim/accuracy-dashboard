@@ -78,9 +78,21 @@ def score_one(p: dict, env, work: Path) -> dict:
         return {**p, "status": "failed", "fault": f"harness_error:{type(e).__name__}: {e}"}
 
 
+def unique(points: list[dict]) -> list[dict]:
+    """The points with a reason added to each one whose point_id an earlier point has: two points never share a work
+    directory."""
+    seen, out = set(), []
+    for p in points:
+        if p["point_id"] in seen:
+            p = {**p, "reasons": sorted(set(p.get("reasons") or []) | {"value_conflict:point_id: another point has this id"})}
+        seen.add(p["point_id"])
+        out.append(p)
+    return out
+
+
 def score_all(points: list[dict], env, work: Path, workers: int) -> list[dict]:
     with cf.ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        return list(pool.map(lambda p: score_one(p, env, work), points))
+        return list(pool.map(lambda p: score_one(p, env, work), unique(points)))
 
 
 def write_source(out: Path, source: str, freeze: fz.Freeze, outcomes: list[dict], pull: dict, meta: dict) -> Path:
@@ -116,14 +128,17 @@ def run_sglang(a, doc: dict, store: Path, out: Path, env_of) -> Path:
     gh = artifacts.GitHubArtifacts(sgn.REPO, os.environ.get("GITHUB_TOKEN") or None,
                                    cache_dir=store / "prospective" / sgn.SOURCE / "artifacts")
     freeze, pull = sgn.pull(store, freeze, lambda url: clients._get_json(url, gh._headers(), 120), gh)
-    known = None
+    import support as sp
+    part_of = None
     try:
         env = env_of()
-        known = {p for p in env.parts}
-    except NightError:
+        part_of = lambda hw: sp.catalog_part(env.catalog_obj, env.parts, hw)  # noqa: E731  as the vLLM path maps a chip
+    except Exception as e:  # noqa: BLE001  no SGLang row is simulated yet: without a scoring env every row is still named
+        print(f"prospective_night: {sgn.SOURCE}: no scoring env ({type(e).__name__}: {e}); chips are not checked",
+              file=sys.stderr)
         env = None
-    pts = sgn.points(sgn.stored_docs(store), freeze, known_hardware=known)
-    outcomes = [score_one(p, env, out / "work") for p in pts]
+    pts = sgn.points(sgn.stored_docs(store), freeze, part_of=part_of)
+    outcomes = [score_one(p, env, out / "work") for p in unique(pts)]
     meta = {"command": "orchestrator/nightly/prospective_night.py: sglang_nightly pull, prospective_score.py, build_classes.py "
                        "derive-sglangnightly",
             "heads": {"harness": a.harness_commit, "workflow": f"{sgn.REPO} actions workflow {sgn.WORKFLOW}"},

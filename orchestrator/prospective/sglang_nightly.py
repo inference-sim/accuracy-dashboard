@@ -3,8 +3,8 @@
   pull(store, freeze, token)   list the runs of sgl-project/sglang's "Nightly Test (Nvidia)" workflow created on or after
                                the freeze day, keep those GitHub numbered after every pinned run, and download each one's
                                consolidated-metrics-* artifact into STORE/prospective/sglang-nightly/ (a run already pulled
-                               is not fetched again). Also reads, once, the creation day of the newest pinned run: the
-                               freeze date the card shows (freeze.with_run_day).
+                               is not fetched again). Also reads the creation day of the newest pinned run, again only
+                               when the ledger pins a newer one: the freeze date the card shows (freeze.with_run_day).
   points(docs, freeze, ...)    one point per (artifact, result, benchmark), with the reasons it cannot be scored.
 
 A row of the consolidated metrics is one `bench_one_batch_server` measurement: batch_size requests of input_len tokens sent
@@ -81,7 +81,10 @@ def _store(store: Path) -> Path:
 
 def load_index(store: Path) -> dict:
     p = _store(store) / "index.json"
-    return json.loads(p.read_text()) if p.is_file() else {"freeze_day": None, "artifacts": {}}
+    idx = json.loads(p.read_text()) if p.is_file() else {}
+    for k, v in (("freeze_day", None), ("freeze_run", None), ("artifacts", {}), ("refused", {})):
+        idx.setdefault(k, v)
+    return idx
 
 
 def _save_index(store: Path, idx: dict) -> None:
@@ -100,30 +103,56 @@ def extract(zip_bytes: bytes) -> list[tuple[str, bytes]]:
 
 def pull(store: Path, freeze: fz.Freeze, get_json, gh) -> tuple[fz.Freeze, dict]:
     """One night's pull. get_json(url) -> dict reads the GitHub API; gh is an artifacts.GitHubArtifacts for REPO (its
-    list and download). Returns the freeze, completed with its day, and what the pull did."""
+    list and download). Returns the freeze, completed with its day, and what the pull did.
+
+    An artifact that is not one readable JSON document is recorded as refused, with why, and never fetched again; the index
+    is saved after each artifact, so a later failure keeps what was already fetched."""
     idx = load_index(store)
     if freeze.date is None:
-        idx["freeze_day"] = idx.get("freeze_day") or run_day(get_json, max(freeze.pinned_runs))
+        newest = max(freeze.pinned_runs)
+        if idx["freeze_run"] != newest or not idx["freeze_day"]:      # the ledger pinned a newer run: read its day
+            idx["freeze_day"], idx["freeze_run"] = run_day(get_json, newest), newest
         freeze = fz.with_run_day(freeze, idx["freeze_day"])
     runs, fetched = new_runs(get_json, freeze), 0
     d = _store(store) / "runs"
     for r in runs:
         for art in gh.list(r["id"]):
-            if not art.name.startswith(ARTIFACT_PREFIX) or art.expired or str(art.id) in idx["artifacts"]:
+            aid = str(art.id)
+            if not art.name.startswith(ARTIFACT_PREFIX) or art.expired or aid in idx["artifacts"] or aid in idx["refused"]:
                 continue
-            members = extract(gh.download(art))
-            if len(members) != 1:
-                raise PullError(f"run {r['id']}: artifact {art.name} holds {len(members)} JSON files, expected one")
-            name, data = members[0]
-            out = d / f"{r['id']}-{art.id}.json"
-            out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_bytes(data)
-            idx["artifacts"][str(art.id)] = {"run_id": r["id"], "name": art.name, "created_at": art.created_at,
-                                             "file": str(out.relative_to(_store(store))),
-                                             "sha256": hashlib.sha256(data).hexdigest()}
-            fetched += 1
+            why, data = _one_document(gh.download(art))
+            if why:
+                idx["refused"][aid] = {"run_id": r["id"], "name": art.name, "created_at": art.created_at, "reason": why}
+            else:
+                out = d / f"{r['id']}-{art.id}.json"
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_bytes(data)
+                idx["artifacts"][aid] = {"run_id": r["id"], "name": art.name, "created_at": art.created_at,
+                                         "file": str(out.relative_to(_store(store))),
+                                         "sha256": hashlib.sha256(data).hexdigest()}
+                fetched += 1
+            _save_index(store, idx)
     _save_index(store, idx)
-    return freeze, {"runs": len(runs), "artifacts_fetched": fetched, "artifacts": len(idx["artifacts"])}
+    return freeze, {"runs": len(runs), "artifacts_fetched": fetched, "artifacts": len(idx["artifacts"]),
+                    "artifacts_refused": len(idx["refused"])}
+
+
+def _one_document(zip_bytes: bytes) -> tuple[str, bytes]:
+    """(why the artifact is refused, "" when it is not; its one JSON document)."""
+    try:
+        members = extract(zip_bytes)
+    except zipfile.BadZipFile as e:
+        return f"not a zip: {e}", b""
+    if len(members) != 1:
+        return f"holds {len(members)} JSON files, expected one", b""
+    data = members[0][1]
+    try:
+        doc = json.loads(data)
+    except ValueError as e:
+        return f"{members[0][0]} is not JSON: {e}", b""
+    if not isinstance(doc, dict):
+        return f"{members[0][0]} is not a JSON object", b""
+    return "", data
 
 
 def stored_docs(store: Path) -> list[tuple[str, dict]]:
@@ -151,9 +180,9 @@ def _benchmarks(res: dict) -> list[dict]:
     return out
 
 
-def points(docs: list[tuple[str, dict]], freeze: fz.Freeze, known_hardware=None) -> list[dict]:
-    """One point per benchmark row of every prospective artifact. known_hardware, when given, is the set of chips the
-    catalog models; a row on another is refused not_in_catalog."""
+def points(docs: list[tuple[str, dict]], freeze: fz.Freeze, part_of=None) -> list[dict]:
+    """One point per benchmark row of every prospective artifact. part_of, when given, maps a chip to the catalog part that
+    models it, or None (support.catalog_part, as the vLLM path); a row on a chip with none is refused not_in_catalog."""
     out = []
     for aid, doc in docs:
         rid = doc.get("run_id")
@@ -166,7 +195,7 @@ def points(docs: list[tuple[str, dict]], freeze: fz.Freeze, known_hardware=None)
             base = []
             if hw is None:
                 base.append(f"value_not_recorded:hardware: gpu_config {res.get('gpu_config')!r} names no chip")
-            elif known_hardware is not None and hw not in known_hardware:
+            elif part_of is not None and part_of(hw) is None:
                 base.append(f"hardware_no_coefficients:{hw}")
             if not server_args:
                 base.append("value_not_recorded:launch: the consolidated metrics record no server_args")
