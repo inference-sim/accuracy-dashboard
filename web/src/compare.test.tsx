@@ -92,7 +92,7 @@ describe('A-vs-B compare (RFC discussion #2 point 3)', () => {
 
   it('single-run mode is unchanged when summaryB is null (Overview, not Compare)', () => {
     const a = loadFixture()
-    const html = renderToStaticMarkup(<App summary={a} summaryB={null} loadError={null} />)
+    const html = renderToStaticMarkup(<App initialHash="#/?view=details" summary={a} summaryB={null} loadError={null} />)
     expect(html).toContain('BLIS Accuracy') // Overview headline
     expect(html).not.toContain('Compare runs')
   })

@@ -1,0 +1,141 @@
+/**
+ * The Overview (#242): overview.json's reader, the figures computed from it, their parity with the Details tab's own
+ * aggregation of summary.json, and the page. The fixtures are built from the committed summary fixtures by
+ * orchestrator/build_overview.py (test_build_overview.py checks they rebuild byte for byte).
+ */
+import { describe, expect, it } from 'vitest'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { App } from './App'
+import { aggregate, flattenPoints } from './aggregate'
+import { validateSummary } from './load'
+import {
+  OverviewLoadError, OverviewNotPublished, TOO_FEW, configLabel, fetchOverview, figures, gapPercent, pointsOf, shouldFetchOverview,
+  validateOverview, type OverviewDoc,
+} from './overview'
+import { parseRoute, routeToHash } from './route'
+import type { Summary } from './types'
+
+const read = (name: string) => JSON.parse(readFileSync(fileURLToPath(new URL(`../testdata/${name}`, import.meta.url)), 'utf8'))
+const OV6 = (): OverviewDoc => validateOverview(read('render-fixture.v6.overview.json'))
+const OVF = (): OverviewDoc => validateOverview(read('render-fixture.v5.fronts.overview.json'))
+const S6 = (): Summary => validateSummary(read('render-fixture.v6.summary.json'))
+const html = (doc: OverviewDoc | null, err: string | null = null) =>
+  renderToStaticMarkup(<App summary={null} loadError={null} initialHash="#/" overview={doc} overviewError={err} />)
+
+describe('routing: the Overview is the default, Details holds the tables', () => {
+  it('opens the Overview with no hash and Details for an old link that names a table parameter', () => {
+    expect(parseRoute('').view).toBe('overview')
+    expect(parseRoute('#/').view).toBe('overview')
+    for (const h of ['#/?sel=a|b|c|d', '#/?tier=all', '#/?grade=G1', '#/?run=x', '#/?mn=1', '#/?by=gpu', '#/?mode=estimate']) {
+      expect(parseRoute(h).view).toBe('details')
+    }
+    expect(parseRoute('#/?view=classes').view).toBe('classes')
+    expect(parseRoute('#/?view=dev').view).toBe('dev')
+  })
+
+  it('round-trips the Details view', () => {
+    const r = parseRoute('#/?view=details')
+    expect(r.view).toBe('details')
+    expect(routeToHash(r)).toBe('#/?view=details')
+    expect(routeToHash(parseRoute('#/'))).toBe('#/')
+  })
+
+  it('fetches overview.json only on the Overview, once, and only in a browser', () => {
+    expect(shouldFetchOverview('overview', null, null, true)).toBe(true)
+    expect(shouldFetchOverview('details', null, null, true)).toBe(false)
+    expect(shouldFetchOverview('overview', OV6(), null, true)).toBe(false)
+    expect(shouldFetchOverview('overview', null, 'failed', true)).toBe(false)
+    expect(shouldFetchOverview('overview', null, null, false)).toBe(false)
+  })
+})
+
+describe('the reader', () => {
+  it('accepts the fixtures and refuses another format, missing keys or a short row', () => {
+    expect(OV6().points.length).toBe(9)
+    const doc = read('render-fixture.v6.overview.json')
+    expect(() => validateOverview({ ...doc, format: 'overview-0' })).toThrow(OverviewLoadError)
+    const { role_keys: _, ...noKeys } = doc
+    expect(() => validateOverview(noKeys)).toThrow(/role_keys/)
+    const short = { ...doc, points: [doc.points[0].slice(1)] }
+    expect(() => validateOverview(short)).toThrow(/wrong length/)
+  })
+
+  it('reports a missing or non-JSON file as not published, and an invalid one as an error', async () => {
+    const answer = (status: number, body: string) => (async () => new Response(body, { status })) as unknown as typeof fetch
+    await expect(fetchOverview(answer(404, ''))).rejects.toBeInstanceOf(OverviewNotPublished)
+    await expect(fetchOverview(answer(200, '<html>'))).rejects.toBeInstanceOf(OverviewNotPublished)
+    await expect(fetchOverview(answer(200, '{"format":"x"}'))).rejects.not.toBeInstanceOf(OverviewNotPublished)
+  })
+})
+
+describe('parity with the Details tab', () => {
+  it("gives the Details tab's MAPE and shape over the same points (aggregate.ts over summary.json)", () => {
+    const pts = pointsOf(OV6())
+    const want = aggregate(flattenPoints(S6()), 'all', 0)
+    for (const m of ['ttft', 'tpot'] as const) {
+      const got = figures(pts, m, 'run', 0)
+      expect(got.mape).toBeCloseTo(want.mape[m] as number, 9)
+      if (typeof want.shape[m] === 'number') expect(got.shape).toBeCloseTo(want.shape[m] as number, 9)
+      expect(got.n).toBe(want.mape.n)
+    }
+  })
+
+  it('withholds a figure under the role-key minimum, as the Details tab does', () => {
+    const pts = pointsOf(OV6())
+    const keys = figures(pts, 'tpot', 'run', 0).roleKeys
+    expect(figures(pts, 'tpot', 'run', keys).mape).not.toBe(TOO_FEW)
+    expect(figures(pts, 'tpot', 'run', keys + 1).mape).toBe(TOO_FEW)
+  })
+
+  it('counts a folded repeat by its runs in the headline and by its row elsewhere', () => {
+    const doc = OV6()
+    const row = 0
+    const shown = doc.points[row]![15] as number          // error_ttft_pct of the row
+    doc.repeat_runs = [[row, 'run-a', null, 1, 1, shown + 10, 0], [row, 'run-b', null, 1, 1, shown - 10, 0]]
+    const pts = pointsOf(doc)
+    expect(figures(pts, 'ttft', 'run', 0).n).toBe(9)
+    expect(figures(pts, 'ttft', 'run', 0, true).n).toBe(10)
+  })
+})
+
+describe('the page', () => {
+  it('opens on the two questions with their figures, the evidence and the provenance', () => {
+    const h = html(OVF())
+    expect(h).toContain('How accurately BLIS simulates LLM inference serving')
+    for (const s of ['Latency fidelity', 'Configuration selection', 'Predicted vs. measured', 'Error by group', 'Where these numbers come from']) {
+      expect(h).toContain(s)
+    }
+    expect(h).toContain('ε-dominance agreement')
+    expect(h).toContain('Pareto-set F1')
+    expect(h).toContain('How to read this section')
+    expect(h).toContain('Configurations on the Pareto front, measured vs. BLIS')
+    expect(h).not.toMatch(/\bXIT?\b(?![^<]*<\/code>)/)                   // no front codes on the Overview
+  })
+
+  it('reads "too few" where a figure rests on fewer role keys than the minimum', () => {
+    expect(html(OV6())).toContain('too few')
+  })
+
+  it('says so, with a link to Details, when overview.json is not published', () => {
+    const h = html(null, 'data/latest/overview.json answered 404')
+    expect(h).toContain('Could not load the Overview')
+    expect(h).toContain('#/?view=details')
+  })
+
+  it('has the five tabs, Overview first', () => {
+    const h = html(OV6())
+    const tabs = [...h.matchAll(/class="tab(?: on)?"[^>]*>([^<]+)</g)].map((m) => m[1])
+    expect(tabs).toEqual(['Overview', 'Classes', 'Sources', 'Details', 'For developers'])
+  })
+})
+
+describe('labels', () => {
+  it('reads a configuration and a front distance plainly', () => {
+    expect(configLabel('vllm|tp8ep8dpa|mtp')).toBe('TP8 · EP8 · DP attention · MTP')
+    expect(configLabel('vllm|tp4')).toBe('TP4')
+    expect(gapPercent(Math.log(1.1))).toBeCloseTo(10, 9)
+    expect(gapPercent(-0.2)).toBe(0)
+  })
+})

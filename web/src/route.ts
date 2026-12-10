@@ -37,10 +37,17 @@ export const GRADE_FILTERS: GradeFilter[] = ['G1', 'G2', 'G3', 'all']
 export type FigureMode = 'run' | 'estimate'
 export const FIGURE_MODES: FigureMode[] = ['run', 'estimate']
 
+export type View = 'overview' | 'details' | 'classes' | 'sources' | 'dev'
+export const VIEWS: View[] = ['overview', 'classes', 'sources', 'details', 'dev']
+
+/** Parameters only the tables use. A link that names one but no view is a link to the tables from before the Overview
+ *  (#242), so it opens Details: old shared links keep working. */
+const TABLE_PARAMS = ['sel', 'grade', 'tier', 'run', 'mn', 'by', 'sv', 'mode']
+
 export interface RouteState {
-  /** Which audience's page: "overview" (outside visitors, the latest run) or "dev" (BLIS
-   *  developers: pick and compare runs). #23 */
-  view: 'overview' | 'classes' | 'sources' | 'dev'
+  /** Which page: "overview" (the latest run's accuracy at a glance, read from overview.json, #242), "details" (the full tables
+   *  of one run, read from summary.json), "classes", "sources", or "dev" (BLIS developers: pick and compare runs, #23). */
+  view: View
   /** snapshot_id of the run being viewed, or null for the latest. */
   run: string | null
   /** snapshot_id of the second run to compare against (A-vs-B); null = single-run mode. */
@@ -83,9 +90,17 @@ export function parseRoute(hash: string): RouteState {
   const run = p.get('run')
   const runB = p.get('runB')
   // A link from before the developer tab existed that names a second run still opens the
-  // comparison, so old shared links keep working.
+  // comparison, and a link from before the Overview that names a table parameter opens Details,
+  // so old shared links keep working.
   const v = p.get('view')
-  const view = v === 'dev' || (runB && runB !== '') ? 'dev' : v === 'classes' ? 'classes' : v === 'sources' ? 'sources' : 'overview'
+  const view: View =
+    v === 'dev' || (runB && runB !== '')
+      ? 'dev'
+      : v === 'classes' || v === 'sources' || v === 'details' || v === 'overview'
+        ? v
+        : TABLE_PARAMS.some((k) => p.has(k))
+          ? 'details'
+          : 'overview'
   const by = sliceAttr(p.get('by'))?.id ?? null
   const sv = p.get('sv')
   const mode: FigureMode = p.get('mode') === 'estimate' ? 'estimate' : 'run'
@@ -107,6 +122,7 @@ export function routeToHash(state: RouteState): string {
   if (state.view === 'dev') p.set('view', 'dev')
   if (state.view === 'classes') p.set('view', 'classes')
   if (state.view === 'sources') p.set('view', 'sources')
+  if (state.view === 'details') p.set('view', 'details')
   if (state.run) p.set('run', state.run)
   if (state.runB) p.set('runB', state.runB)
   if (state.sel) p.set('sel', state.sel)

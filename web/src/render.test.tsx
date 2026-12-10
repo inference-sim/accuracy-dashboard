@@ -25,7 +25,7 @@ describe('App renders the real CI-shaped snapshot', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation((...a) => {
       errors.push(a.map(String).join(' '))
     })
-    const html = renderToStaticMarkup(<App summary={loadFixture()} loadError={null} />)
+    const html = renderToStaticMarkup(<App initialHash="#/?view=details" summary={loadFixture()} loadError={null} />)
     spy.mockRestore()
     expect(errors.join('\n')).toBe('')
     expect(html).not.toContain('NaN')
@@ -62,7 +62,7 @@ describe('App renders the real CI-shaped snapshot', () => {
 
   it('leads with the title and the two headline numbers, computed from every visible point (#23)', () => {
     const summary = loadFixture()
-    const html = renderToStaticMarkup(<App summary={summary} loadError={null} />)
+    const html = renderToStaticMarkup(<App initialHash="#/?view=details" summary={summary} loadError={null} />)
     expect(html).toContain('BLIS Accuracy')
     // The headline cards carry the overall TTFT and TPOT error, over the tier actually shown.
     const t = aggregatePair(flattenPoints(summary)).all.mape
@@ -79,7 +79,7 @@ describe('App renders the real CI-shaped snapshot', () => {
     // render-fixture.summary.json is real signedprobe-derived data (its own comment at the top
     // of this file) and carries no blis estimate figures at all -- no nightly has ever run one
     // yet. That must render as "no toggle, no banner", never an empty "fast estimate" table.
-    const html = renderToStaticMarkup(<App summary={loadFixture()} loadError={null} />)
+    const html = renderToStaticMarkup(<App initialHash="#/?view=details" summary={loadFixture()} loadError={null} />)
     expect(html).not.toContain('fast estimate')
     expect(html).not.toContain('disclaimer-banner')
     expect(html).not.toContain('confirm-banner')
@@ -155,14 +155,14 @@ describe('App renders the real CI-shaped snapshot', () => {
   })
 
   it('opens on all graded points by default, with the cumulative grades beside it', () => {
-    const html = renderToStaticMarkup(<App summary={loadFixture()} loadError={null} />)
+    const html = renderToStaticMarkup(<App initialHash="#/?view=details" summary={loadFixture()} loadError={null} />)
     expect(html).toContain('<span class="clk on">all graded</span>')
     for (const label of ['G1', 'up to G2', 'up to G3']) expect(html).toContain(`>${label}</span>`)
     expect(html).not.toContain('measured·resolved')
   })
 
   it('speaks to an outside reader: no internal terms, no disabled controls (#23)', () => {
-    const html = renderToStaticMarkup(<App summary={loadFixture()} loadError={null} />)
+    const html = renderToStaticMarkup(<App initialHash="#/?view=details" summary={loadFixture()} loadError={null} />)
     for (const internal of ['blis replay', 'BLIS vs InferenceX', 'disabled in v0.1.0', ' wl ·', ' topo<']) {
       expect(html).not.toContain(internal)
     }
@@ -188,7 +188,7 @@ describe('App renders the real CI-shaped snapshot', () => {
   })
 
   it('shows the provenance rail from the summary (not hardcoded)', () => {
-    const html = renderToStaticMarkup(<App summary={loadFixture()} loadError={null} />)
+    const html = renderToStaticMarkup(<App initialHash="#/?view=details" summary={loadFixture()} loadError={null} />)
     expect(html).toContain('v0.10.0') // resolved BLIS release
     expect(html).toContain('0.2.1') // catalog
     expect(html).toContain('v0.1.1') // registry
@@ -196,7 +196,7 @@ describe('App renders the real CI-shaped snapshot', () => {
   })
 
   it('shows the future-metrics note and run-wide counts', () => {
-    const html = renderToStaticMarkup(<App summary={loadFixture()} loadError={null} />)
+    const html = renderToStaticMarkup(<App initialHash="#/?view=details" summary={loadFixture()} loadError={null} />)
     expect(html).toContain('tail-latency and throughput accuracy are planned for a future release')
     expect(html).toContain('points scored')
     expect(html).toContain('not scored')
@@ -204,7 +204,7 @@ describe('App renders the real CI-shaped snapshot', () => {
   })
 
   it('renders a clear error (not a blank page) when loading fails', () => {
-    const html = renderToStaticMarkup(<App summary={null} loadError={'fetching data/latest/summary.json returned HTTP 404'} />)
+    const html = renderToStaticMarkup(<App initialHash="#/?view=details" summary={null} loadError={'fetching data/latest/summary.json returned HTTP 404'} />)
     expect(html).toContain('Could not load this snapshot')
     expect(html).toContain('HTTP 404')
   })
@@ -259,7 +259,7 @@ describe('App renders the real CI-shaped snapshot', () => {
 
   it('keeps the run-picker off the visitor Overview, even with an index (#23)', () => {
     const index = { schema_version: 1 as const, latest: 'a', retention_days: 30, runs: [{ snapshot_id: 'a', generated_at: null, blis_release: 'v0.10.0', ix_release: 'db-dump/2026-09-28', path: 'snapshots/a/summary.json' }] }
-    expect(renderToStaticMarkup(<App summary={loadFixture()} loadError={null} index={index} />)).not.toContain('Nightly run')
+    expect(renderToStaticMarkup(<App initialHash="#/?view=details" summary={loadFixture()} loadError={null} index={index} />)).not.toContain('Nightly run')
   })
 
   it('omits the run-picker entirely when there is no index', () => {
@@ -305,7 +305,7 @@ describe('the vLLM version is shown, never filtered on', () => {
 
   it('links the commit (and a release tag) and leaves the catalog, kernel and registry as text', () => {
     const summary = loadFixture()
-    const html = renderToStaticMarkup(<App summary={summary} loadError={null} />)
+    const html = renderToStaticMarkup(<App initialHash="#/?view=details" summary={summary} loadError={null} />)
     const b = summary.provenance!.blis!
     const rail = html.slice(html.indexOf('class="about-prov"'))
     expect(rail).toContain(b.release)

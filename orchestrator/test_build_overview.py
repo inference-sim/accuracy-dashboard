@@ -293,3 +293,15 @@ def test_the_shape_reasons_are_carried(latest):
     for col, key in (("shape_reason", "shape_reason"), ("estimate_shape_reason", "estimate_shape_reason")):
         want = sum(1 for *_, t, p in bo.leaves(s) if not t.get("is_multinode") and p.get(key))
         assert sum(1 for r in doc["points"] if r[C[col]]) == want
+
+
+# ------------------------------------------------------------------ the web's fixtures
+
+@pytest.mark.parametrize("name", ["v6", "v5.fronts"])
+def test_the_web_overview_fixtures_rebuild_byte_for_byte_from_their_summary_fixtures(name):
+    """web/src/overview.test.tsx reads these; they must be the builder's output for the summary fixtures beside them."""
+    src = REPO / "web" / "testdata" / f"render-fixture.{name}.summary.json"
+    want = (REPO / "web" / "testdata" / f"render-fixture.{name}.overview.json").read_text()
+    doc = bo.build(interned.load(src), _sha(src))
+    assert bo.problems(doc) == []
+    assert json.dumps(doc, separators=(",", ":"), ensure_ascii=False) + "\n" == want

@@ -260,14 +260,14 @@ describe('the per-point table states the rule and keeps every row', () => {
 
 describe('the route carries the slice', () => {
   it('round-trips by and sv', () => {
-    const r = { ...DEFAULT_ROUTE, by: 'chip', sv: 'h200 b' }
+    const r = { ...DEFAULT_ROUTE, view: 'details' as const, by: 'chip', sv: 'h200 b' }
     expect(parseRoute(routeToHash(r))).toEqual(r)
     expect(routeToHash(DEFAULT_ROUTE)).toBe('#/')
   })
 
   it('ignores a slice value without an attribute, and an unknown attribute', () => {
-    expect(parseRoute('#/?sv=h200')).toEqual(DEFAULT_ROUTE)
-    expect(parseRoute('#/?by=nonsense&sv=x')).toEqual(DEFAULT_ROUTE)
+    expect(parseRoute('#/?sv=h200')).toEqual({ ...DEFAULT_ROUTE, view: 'details' })     // an old tables link: Details, no slice
+    expect(parseRoute('#/?by=nonsense&sv=x')).toEqual({ ...DEFAULT_ROUTE, view: 'details' })
   })
 
   it('keeps only the points of the drilled-in slice, so every aggregate under it is that slice\'s', () => {
