@@ -40,6 +40,7 @@ def point_id(identity: dict) -> str:
 import assess  # noqa: E402
 import backlog as bl  # noqa: E402
 import grade as gr  # noqa: E402
+from decision_grades import DESCRIPTIVE_MIN_GROUPS  # noqa: E402
 import headline as hl  # noqa: E402
 
 SCHEMAS = {2: (REPO / "schemas" / "summary.v2.json", REPO / "schemas" / "fidelity.v2.json"),
@@ -292,6 +293,8 @@ def decision_problems(d: dict, shown: int, cov: dict) -> list[str]:
         for front, grades in fronts.items():
             for name, b in grades.items():
                 where = f"decisions.pooled_descriptive.{variant}.{front}.{name}"
+                if b["n_groups"] < DESCRIPTIVE_MIN_GROUPS:
+                    out.append(f"{where}: a descriptive figure over {b['n_groups']} groups, fewer than {DESCRIPTIVE_MIN_GROUPS}")
                 if b["n_groups"] >= d["min_groups"]:
                     out.append(f"{where}: a descriptive figure over {b['n_groups']} groups, which is a headline figure")
                 if b["lo"] > b["hi"]:

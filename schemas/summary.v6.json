@@ -2627,7 +2627,7 @@
                     }
                 },
                 "pooled_descriptive": {
-                    "description": "Front F1 and front distance pooled over cases (each the mean over the cases where it is defined), for each variant, front and grade whose pooled headline figure is withheld (fewer than min_groups model-chip groups give a value) and that has at least one case with a value: the pooled figure, the percentile bootstrap interval over groups, and the groups and cases it rests on (undefined: the cases with no value). The companion of order_descriptive for the other two grades. Descriptive, not a headline; a grade with a headline figure is absent. Optional: snapshots built before it was added have no such key.",
+                    "description": "Front F1 and front distance pooled over cases (each the mean over the cases where it is defined), for each variant, front and grade whose pooled headline figure is withheld (fewer than min_groups model-chip groups give a value) and whose values come from at least 3 model-chip groups (DESCRIPTIVE_MIN_GROUPS: over one group the interval has no width, and over one case it is that case's grade): the pooled figure, the percentile bootstrap interval over groups, and the groups and cases it rests on (undefined: the cases with no value). The companion of order_descriptive for the other two grades. Descriptive, not a headline; a grade with a headline figure is absent. Optional: snapshots built before it was added have no such key.",
                     "type": "object",
                     "additionalProperties": false,
                     "properties": {
@@ -2947,7 +2947,7 @@
                         },
                         "n_groups": {
                             "type": "integer",
-                            "minimum": 1
+                            "minimum": 3
                         },
                         "n_cases": {
                             "type": "integer",
@@ -2982,7 +2982,7 @@
                         },
                         "n_groups": {
                             "type": "integer",
-                            "minimum": 1
+                            "minimum": 3
                         },
                         "n_cases": {
                             "type": "integer",

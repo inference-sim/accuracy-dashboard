@@ -423,26 +423,44 @@ def _case_f1_dist(key, f1, dist):
 
 
 def test_descriptive_pooled_is_the_mean_over_cases_where_the_headline_is_withheld():
-    cases = [_case_f1_dist("a|c|p|w", 1.0, 0.0), _case_f1_dist("a|c|p|v", 0.5, 0.2), _case_f1_dist("b|c|p|w", 0.0, None)]
+    cases = [_case_f1_dist("a|c|p|w", 1.0, 0.0), _case_f1_dist("a|c|p|v", 0.5, 0.2), _case_f1_dist("b|c|p|w", 0.0, None),
+             _case_f1_dist("d|c|p|w", 0.5, 0.4), _case_f1_dist("e|c|p|w", 0.0, 0.2)]
     d = dg.descriptive_pooled(cases, min_groups=10, boot=200)["blis"]["XI"]
-    assert d["f1"]["mean"] == pytest.approx(0.5)            # (1.0 + 0.5 + 0.0) / 3: pooled, each case once
-    assert (d["f1"]["n_groups"], d["f1"]["n_cases"], d["f1"]["undefined"]) == (2, 3, 0)
-    assert d["distance"]["mean"] == pytest.approx(0.1)      # the case with no distance is left out and counted
-    assert (d["distance"]["n_groups"], d["distance"]["n_cases"], d["distance"]["undefined"]) == (1, 2, 1)
-    assert d["f1"]["lo"] <= d["f1"]["hi"] and d["distance"]["lo"] <= d["distance"]["hi"]
+    assert d["f1"]["mean"] == pytest.approx(0.4)            # (1.0 + 0.5 + 0.0 + 0.5 + 0.0) / 5: pooled, each case once
+    assert (d["f1"]["n_groups"], d["f1"]["n_cases"], d["f1"]["undefined"]) == (4, 5, 0)
+    assert d["distance"]["mean"] == pytest.approx(0.2)      # the case with no distance is left out and counted
+    assert (d["distance"]["n_groups"], d["distance"]["n_cases"], d["distance"]["undefined"]) == (3, 4, 1)
+    assert d["f1"]["lo"] < d["f1"]["hi"] and d["distance"]["lo"] <= d["distance"]["hi"]
+
+
+def test_a_descriptive_figure_needs_the_minimum_of_groups_so_no_case_or_group_is_shown_alone():
+    one_case = [_case_f1_dist("a|c|p|w", 0.9, 0.1)]
+    one_group = [_case_f1_dist("a|c|p|w", 0.8, 0.1), _case_f1_dist("a|c|p|v", 0.5, 0.2), _case_f1_dist("a|c|q|w", 0.6, 0.3)]
+    two_groups = one_group + [_case_f1_dist("b|c|p|w", 0.4, 0.1)]
+    for cases in (one_case, one_group, two_groups):
+        assert dg.descriptive_pooled(cases, min_groups=10, boot=50) == {}
+        assert dg.descriptive_order(cases, min_groups=10, boot=50) == {}
+    three = two_groups + [_case_f1_dist("c|c|p|w", 0.7, 0.2)]
+    assert dg.descriptive_pooled(three, min_groups=10, boot=50)["blis"]["XI"]["f1"]["n_groups"] == dg.DESCRIPTIVE_MIN_GROUPS
+    paired = [_case_with_pairs(f"m{k}|c|p|w", {"XI": 4, "XT": 4, "IT": 4, "XIT": 4}) for k in range(2)]
+    assert dg.descriptive_order(paired, min_groups=10, boot=20) == {}
 
 
 def test_descriptive_pooled_agrees_with_the_withheld_pooled_figure():
-    graded = _graded_fixture()
+    graded = [dg.grade_case({**case, "key": f"m{i % 3}|chip|fp8|1024x1024"}, eps=DOC["epsilon"])   # three groups
+              for i, case in enumerate(CASES.values())]
+    assert len({g["group"] for g in graded}) == 3
     shown = dg.aggregate_pooled(graded, min_groups=1, boot=50)["variants"]["blis"]
     desc = dg.descriptive_pooled(graded, min_groups=10, boot=50)["blis"]
+    assert desc
     for front, grades in desc.items():
         for name, b in grades.items():
-            assert b["mean"] == pytest.approx(shown[front][name]["mean"])
+            assert (b["mean"], b["lo"], b["hi"]) == pytest.approx(
+                (shown[front][name]["mean"], shown[front][name]["lo"], shown[front][name]["hi"]))   # the same draws
 
 
 def test_descriptive_pooled_is_absent_at_the_group_minimum_and_reproducible():
     cases = [_case_f1_dist(f"m{k}|c|p|w", 0.8, 0.1) for k in range(12)]
     assert dg.descriptive_pooled(cases, min_groups=10, boot=50) == {}
-    few = cases[:4]
+    few = cases[:4]                                          # 4 groups: above the descriptive minimum, below the headline's
     assert dg.descriptive_pooled(few, min_groups=10, boot=100) == dg.descriptive_pooled(few, min_groups=10, boot=100)

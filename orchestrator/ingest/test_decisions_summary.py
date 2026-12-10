@@ -72,21 +72,28 @@ def test_the_summary_carries_the_decisions_block_when_the_contract_holds_the_cas
     assert vs2.problems(doc) == []
 
 
-def test_the_block_carries_descriptive_f1_and_distance_where_the_headline_is_withheld(tmp_path):
+def test_a_one_group_block_publishes_no_descriptive_f1_or_distance(tmp_path):
     doc = b2.build(with_decisions(tmp_path), generated_at=STAMP, evaluator_commit="test")
     dec = doc["decisions"]
-    pd = dec["pooled_descriptive"]["blis"]["XIT"]["f1"]
-    assert dec["pooled"]["blis"]["XIT"]["f1"]["reason"] == "too few groups"         # withheld as a headline
-    assert pd["n_groups"] == 1 and pd["n_cases"] == 1 and 0 <= pd["lo"] <= pd["mean"] <= pd["hi"] <= 1
+    assert dec["counts"]["groups"] == 1 and dec["pooled"]["blis"]["XIT"]["f1"]["reason"] == "too few groups"
+    assert dec["pooled_descriptive"] == {}          # one group, one case: its interval would have no width and be the case's grade
     assert vs2.problems(doc) == []
 
 
-def test_a_descriptive_figure_beside_a_headline_or_over_the_minimum_does_not_validate(tmp_path):
+def _descriptive(n_groups):
+    return {"mean": 0.6, "lo": 0.5, "hi": 0.7, "n_groups": n_groups, "n_cases": n_groups + 1, "undefined": 0}
+
+
+def test_the_validator_accepts_a_descriptive_figure_at_the_minimum_and_refuses_one_below_it_or_beside_a_headline(tmp_path):
     doc = b2.build(with_decisions(tmp_path), generated_at=STAMP, evaluator_commit="test")
-    pd = doc["decisions"]["pooled_descriptive"]["blis"]["XIT"]["f1"]
-    pd["n_groups"] = 10
+    pd = doc["decisions"]["pooled_descriptive"]
+    pd["blis"] = {"XIT": {"f1": _descriptive(3)}}
+    assert vs2.problems(doc) == []
+    pd["blis"]["XIT"]["f1"]["n_groups"] = 10
     assert any("which is a headline figure" in p for p in vs2.problems(doc))
-    pd["n_groups"] = 1
+    pd["blis"]["XIT"]["f1"]["n_groups"] = 1
+    assert vs2.problems(doc)                                    # the schema's minimum, and the validator's own message
+    pd["blis"]["XIT"]["f1"]["n_groups"] = 3
     shown = doc["decisions"]["pooled"]["blis"]["XIT"]["f1"]
     shown.update(mean=0.5, lo=0.4, hi=0.6, n_groups=12, n_cases=12)
     del shown["reason"]
