@@ -52,10 +52,12 @@ const problems = []
 // defect. The browser's generic "Failed to load resource: 404" console message does NOT carry
 // the URL, so we can't filter by text — instead we track which URLs actually 4xx'd via the
 // `response` event, and treat a bare 404 console error as noise IFF the only 4xx responses were
-// the optional index. Any other 4xx (or any non-404 console error) is fatal.
+// the optional index (or overview.json, below). Any other 4xx (or any non-404 console error) is fatal.
 const bad4xx = [] // non-index URLs that returned >=400
 const consoleErrors = [] // collected, judged at the end (avoids a console/response ordering race)
-const isOptionalIndex = (u) => /index\.json(\?|$)/.test(u)
+// data/latest/overview.json is optional the same way: a night that did not publish it (or a check that stages only the summary)
+// shows the Overview's not-published notice, which the Overview check below accepts.
+const isOptionalIndex = (u) => /(index|overview)\.json(\?|$)/.test(u)
 page.on('response', (r) => {
   if (r.status() >= 400 && !isOptionalIndex(r.url())) bad4xx.push(`${r.status()} ${r.url()}`)
 })
