@@ -352,7 +352,7 @@ def lane_of(facet: dict) -> str | None:
 
 
 def summary_block(doc: dict, facets: dict | None = None, *, boot: int = dg.BOOT_B, seed: int = dg.BOOT_SEED) -> dict:
-    """The `decisions` block of the summary (schemas/summary.v5.json): the grades of the decision cases, aggregated over cases
+    """The `decisions` block of the summary (schemas/summary.v6.json): the grades of the decision cases, aggregated over cases
     and model-chip groups with their intervals (decision_grades.aggregate), the counts, the stage artifact, and one view per case
     for the page (case_view): its points and fronts, with no unit id and no grade of the case. `facets` (the contract's) lets it say
     how many case points the API lane scored: the dump lane stamps source=dump."""
@@ -371,6 +371,7 @@ def summary_block(doc: dict, facets: dict | None = None, *, boot: int = dg.BOOT_
             "case_rule": {"min_configs": MIN_CONFIGS, "min_concurrencies": MIN_CONCURRENCIES},
             "counts": counts, "artifact": doc["artifact"], "variants": agg["variants"], "pooled": pooled["variants"],
             "order_descriptive": dg.descriptive_order(graded, min_groups=MIN_GROUPS, boot=boot, seed=seed),
+            "pooled_descriptive": dg.descriptive_pooled(graded, min_groups=MIN_GROUPS, boot=boot, seed=seed),
             "cases": [case_view(c, g) for c, g in zip(cases, graded)]}
 
 

@@ -145,6 +145,19 @@ describe('configuration order under the minimum number of groups', () => {
     delete doc.decisions.order_descriptive.blis.XI.pairs
     expect(() => validateSummary(doc)).toThrow(/order_descriptive\.blis\.XI/)
   })
+
+  it('loads descriptive front F1 and front distance, and fails loud on one without its counts or of an unknown grade', () => {
+    const blk = { mean: 0.74, lo: 0.6, hi: 0.85, n_groups: 8, n_cases: 17, undefined: 0 }
+    const doc = raw()
+    doc.decisions.pooled_descriptive = { blis: { XI: { f1: { ...blk }, distance: { ...blk, mean: 0.1, lo: 0.02, hi: 0.2 } } } }
+    expect(validateSummary(doc).decisions?.pooled_descriptive?.blis?.XI?.f1?.mean).toBe(0.74)
+    const noCount = raw()
+    noCount.decisions.pooled_descriptive = { blis: { XI: { f1: { ...blk, n_cases: undefined } } } }
+    expect(() => validateSummary(noCount)).toThrow(/pooled_descriptive\.blis\.XI\.f1/)
+    const odd = raw()
+    odd.decisions.pooled_descriptive = { blis: { XI: { order: { ...blk } } } }
+    expect(() => validateSummary(odd)).toThrow(/not a descriptive grade/)
+  })
 })
 
 describe('the points of a case, for a reader who does not use the figure', () => {

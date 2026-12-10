@@ -418,6 +418,8 @@ export interface Decisions {
   pooled?: { blis?: DecisionVariant; stage?: DecisionVariant }
   /** Configuration order where its headline figure is withheld: descriptive, with its groups and ordered pairs. */
   order_descriptive?: { blis?: Partial<Record<DecisionFront, DescriptiveOrder>>; stage?: Partial<Record<DecisionFront, DescriptiveOrder>> }
+  /** Front F1 and front distance pooled over cases where their headline figure is withheld: descriptive, with its groups and cases. */
+  pooled_descriptive?: { blis?: Partial<Record<DecisionFront, DescriptiveFront>>; stage?: Partial<Record<DecisionFront, DescriptiveFront>> }
   /** Every decision case, for the front figure and the per-case table. */
   cases?: DecisionCase[]
 }
@@ -432,6 +434,18 @@ export interface DescriptiveOrder {
   pairs: number
   correct: number
 }
+
+export interface DescriptivePooled {
+  mean: number
+  lo: number
+  hi: number
+  n_groups: number
+  /** cases with a value, and those of the front with none */
+  n_cases: number
+  undefined: number
+}
+
+export type DescriptiveFront = Partial<Record<'f1' | 'distance', DescriptivePooled>>
 
 export interface DecisionObjectives {
   /** throughput per GPU */

@@ -72,6 +72,34 @@ def test_the_summary_carries_the_decisions_block_when_the_contract_holds_the_cas
     assert vs2.problems(doc) == []
 
 
+def test_a_one_group_block_publishes_no_descriptive_f1_or_distance(tmp_path):
+    doc = b2.build(with_decisions(tmp_path), generated_at=STAMP, evaluator_commit="test")
+    dec = doc["decisions"]
+    assert dec["counts"]["groups"] == 1 and dec["pooled"]["blis"]["XIT"]["f1"]["reason"] == "too few groups"
+    assert dec["pooled_descriptive"] == {}          # one group, one case: its interval would have no width and be the case's grade
+    assert vs2.problems(doc) == []
+
+
+def _descriptive(n_groups):
+    return {"mean": 0.6, "lo": 0.5, "hi": 0.7, "n_groups": n_groups, "n_cases": n_groups + 1, "undefined": 0}
+
+
+def test_the_validator_accepts_a_descriptive_figure_at_the_minimum_and_refuses_one_below_it_or_beside_a_headline(tmp_path):
+    doc = b2.build(with_decisions(tmp_path), generated_at=STAMP, evaluator_commit="test")
+    pd = doc["decisions"]["pooled_descriptive"]
+    pd["blis"] = {"XIT": {"f1": _descriptive(3)}}
+    assert vs2.problems(doc) == []
+    pd["blis"]["XIT"]["f1"]["n_groups"] = 10
+    assert any("which is a headline figure" in p for p in vs2.problems(doc))
+    pd["blis"]["XIT"]["f1"]["n_groups"] = 1
+    assert vs2.problems(doc)                                    # the schema's minimum, and the validator's own message
+    pd["blis"]["XIT"]["f1"]["n_groups"] = 3
+    shown = doc["decisions"]["pooled"]["blis"]["XIT"]["f1"]
+    shown.update(mean=0.5, lo=0.4, hi=0.6, n_groups=12, n_cases=12)
+    del shown["reason"]
+    assert any("beside a headline figure" in p for p in vs2.problems(doc))
+
+
 def test_no_unit_id_is_published_in_the_block(tmp_path):
     d = with_decisions(tmp_path)
     text = json.dumps(b2.build(d, generated_at=STAMP, evaluator_commit="test")["decisions"])
@@ -200,6 +228,10 @@ def test_v6_adds_only_a_points_estimate_figure_and_its_error_and_shape_beside_v5
     point6 = v6["definitions"]["pointNode"]["properties"]
     assert set(point6) - set(point5) == {"estimate", "estimate_error_pct", "estimate_shape", "estimate_shape_reason"}
     assert v6["definitions"]["pointNode"]["required"] == v5["definitions"]["pointNode"]["required"]  # both stay optional
+    # The decisions block gains only the optional pooled_descriptive (descriptive F1 and front distance).
+    d5, d6 = v5["definitions"]["decisions"], v6["definitions"]["decisions"]
+    assert set(d6["properties"]) - set(d5["properties"]) == {"pooled_descriptive"}
+    assert d6["required"] == d5["required"]
 
 
 def test_the_night_validator_reads_a_v5_summary_and_names_a_summary_of_another_version(tmp_path):

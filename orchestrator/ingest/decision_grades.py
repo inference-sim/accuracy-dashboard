@@ -296,6 +296,28 @@ def aggregate(case_grades: Sequence[Mapping], min_groups: int = 10, boot: int = 
 
 # ----------------------------------------------------------------------------------------------------- pooled over cases
 
+DESCRIPTIVE_MIN_GROUPS = 3  # a descriptive figure rests on at least this many model-chip groups: over one group its group bootstrap
+                            # interval has no width, and over one case it is that case's grade (design 15.6)
+
+
+def _group_draws(used: Sequence[Mapping], stat, boot: int, seed: int) -> tuple[float, float]:
+    """The 95% percentile bootstrap interval of `stat` (a function of a list of cases) over model-chip groups: `boot` draws of the
+    groups of `used` with replacement, every case of a drawn group entering the draw, seeded. The one resampling every pooled and
+    descriptive figure uses, so they all draw the same way."""
+    by_group: dict[str, list[Mapping]] = {}
+    for c in used:
+        by_group.setdefault(c["group"], []).append(c)
+    groups = sorted(by_group)
+    rng = random.Random(seed)
+    draws = []
+    for _ in range(boot):
+        v = stat([c for g in rng.choices(groups, k=len(groups)) for c in by_group[g]])
+        if v is not None:
+            draws.append(v)
+    draws.sort()
+    return draws[int(0.025 * len(draws))], draws[math.ceil(0.975 * len(draws)) - 1]
+
+
 def _pooled_stat(cases: Sequence[Mapping], variant: str, front: str, name: str) -> float | None:
     """One pooled figure over `cases`, as the stage artifact's `chosen.grades` pools its held-out cases: front F1 (and its
     parts, and the all-points reference) is the mean over the cases, each case counting once; configuration order is the share
@@ -345,21 +367,9 @@ def aggregate_pooled(case_grades: Sequence[Mapping], min_groups: int = 10, boot:
                 if n < min_groups or n == 0 or point is None:
                     blk["reason"] = TOO_FEW_GROUPS if n < min_groups else "not defined"
                 else:
-                    rng = random.Random(seed)
-                    gl = sorted({c["group"] for c in used})
-                    by_used: dict[str, list[Mapping]] = {}
-                    for c in used:
-                        by_used.setdefault(c["group"], []).append(c)
-                    draws = []
-                    for _ in range(boot):
-                        picked = [c for g in rng.choices(gl, k=len(gl)) for c in by_used[g]]
-                        v = _pooled_row(picked, variant, row, gname, fronts)
-                        if v is not None:
-                            draws.append(v)
-                    draws.sort()
                     blk["mean"] = point
-                    blk["lo"] = draws[int(0.025 * len(draws))]
-                    blk["hi"] = draws[math.ceil(0.975 * len(draws)) - 1]
+                    blk["lo"], blk["hi"] = _group_draws(
+                        used, lambda picked: _pooled_row(picked, variant, row, gname, fronts), boot, seed)
                 vres.setdefault(row, {})[gname] = blk
         result["variants"][variant] = vres
     return result
@@ -371,31 +381,51 @@ def descriptive_order(case_grades: Sequence[Mapping], min_groups: int = 10, boot
     "hi", "n_groups", "n_cases", "pairs", "correct"}}}: the share of the ordered pairs named right, its percentile bootstrap
     interval over groups (the same draws as `aggregate_pooled`), and what it rests on. A descriptive figure, not a headline: it
     is shown beside the withheld one with its counts and is labelled as such. Variants and fronts with a headline figure, or
-    with no ordered pair, are absent."""
+    with ordered pairs in fewer than DESCRIPTIVE_MIN_GROUPS groups, are absent."""
     out: dict = {}
     for variant in VARIANTS:
         cases = [c for c in case_grades if variant in c["variants"]]
         for front in FRONTS:
             used = [c for c in cases if front in c["variants"][variant] and c["variants"][variant][front]["order"]["eligible"] > 0]
             groups = sorted({c["group"] for c in used})
-            if not used or len(groups) >= min_groups:
+            if len(groups) < DESCRIPTIVE_MIN_GROUPS or len(groups) >= min_groups:
                 continue
             pairs = sum(c["variants"][variant][front]["order"]["eligible"] for c in used)
             correct = sum(c["variants"][variant][front]["order"]["correct"] for c in used)
-            by_group: dict[str, list[Mapping]] = {}
-            for c in used:
-                by_group.setdefault(c["group"], []).append(c)
-            rng = random.Random(seed)
-            draws = []
-            for _ in range(boot):
-                picked = [c for g in rng.choices(groups, k=len(groups)) for c in by_group[g]]
-                v = _pooled_stat(picked, variant, front, "order")
-                if v is not None:
-                    draws.append(v)
-            draws.sort()
+            lo, hi = _group_draws(used, lambda picked: _pooled_stat(picked, variant, front, "order"), boot, seed)
             out.setdefault(variant, {})[front] = {
-                "mean": correct / pairs, "lo": draws[int(0.025 * len(draws))], "hi": draws[math.ceil(0.975 * len(draws)) - 1],
+                "mean": correct / pairs, "lo": lo, "hi": hi,
                 "n_groups": len(groups), "n_cases": len(used), "pairs": pairs, "correct": correct}
+    return out
+
+
+DESCRIPTIVE_GRADES = ("f1", "distance")
+
+
+def descriptive_pooled(case_grades: Sequence[Mapping], min_groups: int = 10, boot: int = BOOT_B,
+                       seed: int = BOOT_SEED) -> dict:
+    """Front F1 and front distance pooled over cases (`_pooled_stat`: each the mean over the cases where it is defined), for
+    each variant and front whose pooled figure is withheld as a headline (fewer than `min_groups` model-chip groups give a
+    value) and that has at least one case with a value. {variant: {front: {grade: {"mean", "lo", "hi", "n_groups", "n_cases",
+    "undefined"}}}}: the pooled figure, its percentile bootstrap interval over groups (the draws of `aggregate_pooled`), and
+    the groups and cases it rests on, `undefined` counting the cases with no value. The companion of `descriptive_order` for
+    the other two grades: a descriptive figure, not a headline, labelled as such where it is shown. Variants, fronts and
+    grades with a headline figure, or whose values come from fewer than DESCRIPTIVE_MIN_GROUPS groups, are absent: so no figure of
+    one case or one group is in it."""
+    out: dict = {}
+    for variant in VARIANTS:
+        cases = [c for c in case_grades if variant in c["variants"]]
+        for front in FRONTS:
+            on_front = [c for c in cases if front in c["variants"][variant]]
+            for name in DESCRIPTIVE_GRADES:
+                used = [c for c in on_front if _grade_value(c["variants"][variant][front], name) is not None]
+                groups = sorted({c["group"] for c in used})
+                if len(groups) < DESCRIPTIVE_MIN_GROUPS or len(groups) >= min_groups:
+                    continue
+                lo, hi = _group_draws(used, lambda picked: _pooled_stat(picked, variant, front, name), boot, seed)
+                out.setdefault(variant, {}).setdefault(front, {})[name] = {
+                    "mean": _pooled_stat(used, variant, front, name), "lo": lo, "hi": hi,
+                    "n_groups": len(groups), "n_cases": len(used), "undefined": len(on_front) - len(used)}
     return out
 
 

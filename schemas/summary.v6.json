@@ -2240,7 +2240,7 @@
                     }
                 },
                 "order_descriptive": {
-                    "description": "Configuration order pooled over cases for each variant and front whose headline figure is withheld (fewer than min_groups model-chip groups have an ordered pair) and that has at least one ordered pair: the share of ordered pairs named right, the percentile bootstrap interval over groups, and the groups, cases and ordered pairs it rests on. Descriptive, not a headline; a front with a headline figure is absent.",
+                    "description": "Configuration order pooled over cases for each variant and front whose headline figure is withheld (fewer than min_groups model-chip groups have an ordered pair) and whose ordered pairs come from at least 3 model-chip groups (DESCRIPTIVE_MIN_GROUPS; snapshots built before the minimum may carry rows over fewer, so the schema does not enforce it): the share of ordered pairs named right, the percentile bootstrap interval over groups, and the groups, cases and ordered pairs it rests on. Descriptive, not a headline; a front with a headline figure is absent.",
                     "type": "object",
                     "additionalProperties": false,
                     "properties": {
@@ -2625,6 +2625,49 @@
                             }
                         }
                     }
+                },
+                "pooled_descriptive": {
+                    "description": "Front F1 and front distance pooled over cases (each the mean over the cases where it is defined), for each variant, front and grade whose pooled headline figure is withheld (fewer than min_groups model-chip groups give a value) and whose values come from at least 3 model-chip groups (DESCRIPTIVE_MIN_GROUPS: over one group the interval has no width, and over one case it is that case's grade): the pooled figure, the percentile bootstrap interval over groups, and the groups and cases it rests on (undefined: the cases with no value). The companion of order_descriptive for the other two grades. Descriptive, not a headline; a grade with a headline figure is absent. Optional: snapshots built before it was added have no such key.",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "blis": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                                "XI": {
+                                    "$ref": "#/definitions/descriptiveFront"
+                                },
+                                "XT": {
+                                    "$ref": "#/definitions/descriptiveFront"
+                                },
+                                "IT": {
+                                    "$ref": "#/definitions/descriptiveFront"
+                                },
+                                "XIT": {
+                                    "$ref": "#/definitions/descriptiveFront"
+                                }
+                            }
+                        },
+                        "stage": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                                "XI": {
+                                    "$ref": "#/definitions/descriptiveFront"
+                                },
+                                "XT": {
+                                    "$ref": "#/definitions/descriptiveFront"
+                                },
+                                "IT": {
+                                    "$ref": "#/definitions/descriptiveFront"
+                                },
+                                "XIT": {
+                                    "$ref": "#/definitions/descriptiveFront"
+                                }
+                            }
+                        }
+                    }
                 }
             }
         },
@@ -2866,6 +2909,88 @@
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        },
+        "descriptiveFront": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "f1": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "mean",
+                        "lo",
+                        "hi",
+                        "n_groups",
+                        "n_cases",
+                        "undefined"
+                    ],
+                    "properties": {
+                        "mean": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                        },
+                        "lo": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                        },
+                        "hi": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                        },
+                        "n_groups": {
+                            "type": "integer",
+                            "minimum": 3
+                        },
+                        "n_cases": {
+                            "type": "integer",
+                            "minimum": 1
+                        },
+                        "undefined": {
+                            "type": "integer",
+                            "minimum": 0
+                        }
+                    }
+                },
+                "distance": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "mean",
+                        "lo",
+                        "hi",
+                        "n_groups",
+                        "n_cases",
+                        "undefined"
+                    ],
+                    "properties": {
+                        "mean": {
+                            "type": "number"
+                        },
+                        "lo": {
+                            "type": "number"
+                        },
+                        "hi": {
+                            "type": "number"
+                        },
+                        "n_groups": {
+                            "type": "integer",
+                            "minimum": 3
+                        },
+                        "n_cases": {
+                            "type": "integer",
+                            "minimum": 1
+                        },
+                        "undefined": {
+                            "type": "integer",
+                            "minimum": 0
                         }
                     }
                 }
