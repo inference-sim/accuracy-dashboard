@@ -1,0 +1,415 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "$id": "https://inference-sim.github.io/accuracy-dashboard/schemas/overview.v1.json",
+    "title": "overview.json v1",
+    "description": "The Overview page's data, derived from one summary.json by orchestrator/build_overview.py: every graded point, multi-node deployments left out (the summary headline's point set; `latest` marks the newest measurement of each configuration) with exactly the per-point values the page aggregates, the tables they reference, and the summary's decisions block unchanged. No aggregate is stored: the page computes every figure from the visible points. `points` rows are positional, in the order `columns` names (model, workload, gpu, topology, sweep, concurrency, measured_date, latest, grade, tier, measured_ttft_ms, measured_tpot_ms, predicted_ttft_ms, predicted_tpot_ms, error_ttft_pct, error_tpot_pct, shape_ttft, shape_tpot, estimate_ttft_ms, estimate_tpot_ms, estimate_error_ttft_pct, estimate_error_tpot_pct, estimate_shape_ttft, estimate_shape_tpot); model, workload, gpu, topology and sweep are indexes into their tables.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+        "format",
+        "summary",
+        "provenance",
+        "min_points",
+        "coverage",
+        "point_set",
+        "models",
+        "workloads",
+        "gpus",
+        "topologies",
+        "sweeps",
+        "columns",
+        "points"
+    ],
+    "properties": {
+        "format": {
+            "const": "overview-1"
+        },
+        "summary": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+                "snapshot_id",
+                "generated_at",
+                "schema_version",
+                "sha256"
+            ],
+            "properties": {
+                "snapshot_id": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "generated_at": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "schema_version": {
+                    "type": [
+                        "integer",
+                        "null"
+                    ]
+                },
+                "sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                }
+            }
+        },
+        "provenance": {
+            "description": "The summary's provenance block, unchanged.",
+            "type": [
+                "object",
+                "null"
+            ]
+        },
+        "min_points": {
+            "type": [
+                "integer",
+                "null"
+            ]
+        },
+        "coverage": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+                "points",
+                "graded",
+                "not_scored"
+            ],
+            "properties": {
+                "points": {
+                    "type": [
+                        "integer",
+                        "null"
+                    ],
+                    "minimum": 0
+                },
+                "graded": {
+                    "type": [
+                        "integer",
+                        "null"
+                    ],
+                    "minimum": 0
+                },
+                "not_scored": {
+                    "type": [
+                        "integer",
+                        "null"
+                    ],
+                    "minimum": 0
+                }
+            }
+        },
+        "point_set": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+                "rule",
+                "points",
+                "multinode_left_out",
+                "superseded"
+            ],
+            "properties": {
+                "rule": {
+                    "type": "string"
+                },
+                "points": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "multinode_left_out": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "superseded": {
+                    "type": "integer",
+                    "minimum": 0
+                }
+            }
+        },
+        "models": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "model",
+                    "vllm_version"
+                ],
+                "properties": {
+                    "model": {
+                        "type": "string"
+                    },
+                    "vllm_version": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                }
+            }
+        },
+        "workloads": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "label",
+                    "isl",
+                    "osl"
+                ],
+                "properties": {
+                    "label": {
+                        "type": "string"
+                    },
+                    "isl": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "osl": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    }
+                }
+            }
+        },
+        "gpus": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "label"
+                ],
+                "properties": {
+                    "label": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "topologies": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "label",
+                    "framework",
+                    "engine_version",
+                    "precision",
+                    "parallelism",
+                    "serving",
+                    "spec_method"
+                ],
+                "properties": {
+                    "label": {
+                        "type": "string"
+                    },
+                    "framework": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "engine_version": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "precision": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "parallelism": {
+                        "type": [
+                            "object",
+                            "null"
+                        ]
+                    },
+                    "serving": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "spec_method": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                }
+            }
+        },
+        "sweeps": {
+            "type": "array",
+            "items": {
+                "type": [
+                    "string",
+                    "null"
+                ]
+            }
+        },
+        "columns": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            }
+        },
+        "points": {
+            "type": "array",
+            "items": {
+                "type": "array",
+                "minItems": 24,
+                "maxItems": 24,
+                "items": [
+                    {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}"
+                    },
+                    {
+                        "type": "boolean"
+                    },
+                    {
+                        "enum": [
+                            "G1",
+                            "G2",
+                            "G3",
+                            "G4"
+                        ]
+                    },
+                    {
+                        "type": "string"
+                    },
+                    {
+                        "type": [
+                            "number",
+                            "null"
+                        ]
+                    },
+                    {
+                        "type": [
+                            "number",
+                            "null"
+                        ]
+                    },
+                    {
+                        "type": [
+                            "number",
+                            "null"
+                        ]
+                    },
+                    {
+                        "type": [
+                            "number",
+                            "null"
+                        ]
+                    },
+                    {
+                        "type": [
+                            "number",
+                            "null"
+                        ]
+                    },
+                    {
+                        "type": [
+                            "number",
+                            "null"
+                        ]
+                    },
+                    {
+                        "type": [
+                            "number",
+                            "null"
+                        ]
+                    },
+                    {
+                        "type": [
+                            "number",
+                            "null"
+                        ]
+                    },
+                    {
+                        "type": [
+                            "number",
+                            "null"
+                        ]
+                    },
+                    {
+                        "type": [
+                            "number",
+                            "null"
+                        ]
+                    },
+                    {
+                        "type": [
+                            "number",
+                            "null"
+                        ]
+                    },
+                    {
+                        "type": [
+                            "number",
+                            "null"
+                        ]
+                    },
+                    {
+                        "type": [
+                            "number",
+                            "null"
+                        ]
+                    },
+                    {
+                        "type": [
+                            "number",
+                            "null"
+                        ]
+                    }
+                ]
+            }
+        },
+        "decisions": {
+            "description": "The summary's decisions block, unchanged (validated by the summary's own schema).",
+            "type": "object"
+        }
+    }
+}
