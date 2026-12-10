@@ -246,8 +246,11 @@ def point_of(row: dict, freeze: fz.Freeze, recipes: Recipes | None) -> dict | No
     reasons, rc, pe_commit = [], None, None
     if not commit:
         reasons.append("build_unparseable:image tag names no full commit")
-    if _float(row.get("tput_per_gpu")) is None:
-        reasons.append("value_not_recorded:measured: the row records no throughput")
+    # perf-eval's lib/ingest_perf.py: output_tput_per_gpu is vllm bench serve's output_throughput (output tokens over the
+    # benchmark's duration) divided by tp; tput_per_gpu adds the input tokens. At fixed lengths their errors are the same.
+    tput = _float(row.get("output_tput_per_gpu"))
+    if tput is None:
+        reasons.append("value_not_recorded:measured: the row records no output throughput")
     ttft, tpot = _float(row.get("mean_ttft")), _float(row.get("mean_tpot"))
     if ttft is None or tpot is None:
         reasons.append("value_not_recorded:measured: the row records no mean TTFT or TPOT")
@@ -272,7 +275,8 @@ def point_of(row: dict, freeze: fz.Freeze, recipes: Recipes | None) -> dict | No
          "recorded": {"date": str(row.get("date")), "measured_date": str(row.get("date"))[:10], "image": row.get("image"),
                       "precision": row.get("precision"), "perf_eval_commit": pe_commit,
                       "workload": rc["workload"] if rc else None},
-         "measured": {"ttft_us": ttft * 1e6 if ttft is not None else None, "tpot_us": tpot * 1e6 if tpot is not None else None},
+         "measured": {"ttft_us": ttft * 1e6 if ttft is not None else None, "tpot_us": tpot * 1e6 if tpot is not None else None,
+                      "output_tput_per_gpu": tput},
          "reasons": sorted(set(reasons))}
     try:
         tp = int(str(row.get("tp")))

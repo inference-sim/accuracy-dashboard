@@ -10,7 +10,7 @@ export const TOO_FEW = 'too few points'
 export type ClassKind = 'regular' | 'reconstructed' | 'provisional' | 'prospective'
 export const TOO_FEW_GROUPS = 'too few groups'
 export type RankFigure = number | typeof TOO_FEW_GROUPS
-export type ClassStat = 'ttft' | 'tpot' | 'itl'
+export type ClassStat = 'ttft' | 'tpot' | 'itl' | 'tput'
 export const CLASS_GRADES = ['G1', 'G2', 'G3', 'G4', 'G5'] as const
 export const GRADED = ['G1', 'G2', 'G3', 'G4'] as const
 
@@ -106,7 +106,7 @@ export function kindTag(kind: ClassKind): string | null {
 
 /** The statistics a class reports, in column order: a statistic only when some grade has a figure for it (configiq has no TTFT figure; most classes have no ITL). */
 export function statsOf(c: ClassEntry): ClassStat[] {
-  return (['ttft', 'tpot', 'itl'] as ClassStat[]).filter((s) => Object.values(c.accuracy_by_grade).some((g) => g[s]))
+  return (['ttft', 'tpot', 'itl', 'tput'] as ClassStat[]).filter((s) => Object.values(c.accuracy_by_grade).some((g) => g[s]))
 }
 
 /** The Classes tab fetches classes.json only when it is open, once, and only in a browser: not while a document or an error is already held. */

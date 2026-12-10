@@ -182,7 +182,10 @@ describe('the classes page', () => {
     })
 
   it('puts the disclaimer on every prospective card as a banner, with its freeze and its regret', () => {
-    const many = prospective({ groups: 12, configs: 40, regret: 0.051, top1: 0.5, spearman: 0.8125 })
+    const many = {
+      ...prospective({ value: 'output_tput_per_gpu', groups: 12, configs: 40, regret: 0.051, top1: 0.5, spearman: 0.8125 }),
+      accuracy_by_grade: { G1: none, G2: none, G3: none, G4: { ttft: fig(40, 12.5), tpot: fig(40, 8.25), tput: fig(40, 6.5) } },
+    }
     const { html, errors } = render(<Classes doc={{ ...DOC, classes: [DOC.classes[0]!, many] }} error={null} />)
     expect(errors).toEqual([])
     const c = text(card(html, 'vllm-ci-perf'))
@@ -191,6 +194,10 @@ describe('the classes page', () => {
     expect(c).toContain('prospective, development split')
     expect(c).toContain('measured after 2026-11-19 (sources.yaml revision.cutoff)')
     expect(c).toContain('Ranking regret 5.1% over 12 groups of 40 configurations; top-1 50.0%, Spearman 0.81.')
+    expect(c).toContain("Ranked by output throughput per GPU: the benchmark's recorded figure against the simulated run's.")
+    expect(c).toContain('Throughput error')
+    expect(c).toContain('6.5%')
+    expect(text(card(html, 'inferencex'))).not.toContain('Throughput error')
     expect(text(card(html, 'inferencex'))).not.toContain(DISCLAIMER)
     const few = text(card(render(<Classes doc={{ ...DOC, classes: [prospective({ groups: 2, regret: 'too few groups' })] }} error={null} />).html, 'vllm-ci-perf'))
     expect(few).toContain('Ranking regret: too few groups (2 with 3 or more configurations; 10 are needed).')

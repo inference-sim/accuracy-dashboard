@@ -18,7 +18,7 @@ import {
   type RankFigure,
 } from '../classes'
 
-const STAT_LABEL: Record<ClassStat, string> = { ttft: 'TTFT', tpot: 'TPOT', itl: 'ITL' }
+const STAT_LABEL: Record<ClassStat, string> = { ttft: 'TTFT', tpot: 'TPOT', itl: 'ITL', tput: 'Throughput' }
 const GRADE_LABEL: Record<string, string> = {
   G1: 'exact',
   G2: 'estimated',
@@ -63,6 +63,9 @@ function Prospective({ c }: { c: ClassEntry }) {
             ? `Ranking regret ${rank(r.regret, true)} over ${formatCount(r.groups)} groups of ${formatCount(r.configs ?? 0)} configurations; top-1 ${rank(r.top1, true)}, Spearman ${rank(r.spearman, false)}.`
             : `Ranking regret: too few groups (${formatCount(r.groups)} with 3 or more configurations; 10 are needed).`}
         </p>
+      ) : null}
+      {r?.value === 'output_tput_per_gpu' ? (
+        <p className="stat-hint">Ranked by output throughput per GPU: the benchmark's recorded figure against the simulated run's.</p>
       ) : null}
     </>
   )

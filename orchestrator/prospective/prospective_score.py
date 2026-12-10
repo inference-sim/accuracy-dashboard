@@ -208,7 +208,8 @@ def score_point(p: dict, env: Env, work: Path, *, simulate: bool = True) -> dict
         kpath.write_text(key)
     try:
         result.requests_complete(doc, n)
-        s = ix.summarize(result.rows(doc), ins, outs)
+        rows = result.rows(doc)
+        s = ix.summarize(rows, ins, outs)
         subs += result.coefficient_substitutions(doc)
     except result.ResultError as e:
         return {**p, "status": "failed", "fault": f"blis_refused:{e.slug}"}
@@ -216,12 +217,27 @@ def score_point(p: dict, env: Env, work: Path, *, simulate: bool = True) -> dict
         return {**p, "status": "failed", "fault": "blis_refused:requests_not_the_points"}
     if s["mean_tpot_us"] is None:
         return {**p, "status": "failed", "fault": "blis_refused:metrics_incomplete"}
-    pred = {"ttft_us": s["mean_ttft_us"], "tpot_us": s["mean_tpot_us"]}
+    pred = {"ttft_us": s["mean_ttft_us"], "tpot_us": s["mean_tpot_us"],
+            "output_tput_per_gpu": output_tput_per_gpu(rows, int(p["config"]["gpus"]))}
     g = gr.grade(engine_version=env.engine_release,
                  release=gr.Release(None, True, why=f"{p['recorded']['image']} (a vLLM main-branch build)"),
                  substitutions=[x for x in subs if x["kind"] in gr.G2_KINDS] + gr.unchecked())
     return {**p, "status": "scored", "grade": g.grade, "substitutions": g.substitutions, "predicted": pred,
             "errors": errors(pred, p["measured"]), "simulator": env.simulator()}
+
+
+def output_tput_per_gpu(rows: list[dict], gpus: int) -> float | None:
+    """The simulated run's output throughput per GPU as vllm bench serve measures its own: every completed request's output
+    tokens over the run's duration (the first request sent to the last finished), divided by the GPUs (perf-eval divides by
+    tp). None when no request completed."""
+    done = [r for r in rows if r.get("fate") == "completed"]
+    if not done or gpus <= 0:
+        return None
+    start = min(r["arrival_us"] for r in done)
+    end = max(r["arrival_us"] + r["e2e_us"] for r in done)
+    if end <= start:
+        return None
+    return sum(r["output_tokens"] for r in done) / ((end - start) / 1e6) / gpus
 
 
 def errors(pred: dict, meas: dict) -> dict:
@@ -238,8 +254,15 @@ def config_key(p: dict) -> str:
                                                     sort_keys=True))
 
 
+# The figure the ranking ranks on: the output throughput per GPU the benchmark recorded, against the simulated run's own. Not
+# ranking.throughput_per_gpu, which derives a throughput from the two mean latencies: over the prospective rows that derivation
+# is within 0.1% of the recorded figure at the median but 16% or more off for a tenth of them.
+TPUT = "output_tput_per_gpu"
+
+
 def regret(scored: list[dict]) -> dict:
-    """ranking.evaluate over one point per configuration: the newest scored measurement of each."""
+    """The ranking (ranking.evaluate_values) over one point per configuration, the newest scored measurement of each, by its
+    output throughput per GPU: recorded against simulated."""
     newest: dict[str, dict] = {}
     for p in scored:
         k = config_key(p)
@@ -247,14 +270,12 @@ def regret(scored: list[dict]) -> dict:
             newest[k] = p
     pts = []
     for k, p in sorted(newest.items()):
-        c = p["config"]
-        if not all(c.get(x) for x in ("gpus", "osl", "concurrency")):
+        c, pred, meas = p["config"], p["predicted"].get(TPUT), p["measured"].get(TPUT)
+        if pred is None or not meas:
             continue
-        pts.append({"model": c["model"], "hardware": c["hardware"], "isl": c["isl"], "osl": c["osl"],
-                    "concurrency": c["concurrency"], "gpus": c["gpus"], "key": k,
-                    "pred_ttft_us": p["predicted"]["ttft_us"], "pred_tpot_us": p["predicted"]["tpot_us"],
-                    "meas_ttft_us": p["measured"]["ttft_us"], "meas_tpot_us": p["measured"]["tpot_us"]})
-    return {**ranking.evaluate(pts), "configs": len(pts)}
+        pts.append({"model": c["model"], "hardware": c["hardware"], "isl": c["isl"], "osl": c["osl"], "key": k,
+                    "pred": pred, "meas": meas})
+    return {**ranking.evaluate_values(pts, TPUT), "configs": len(pts)}
 
 
 def _err_stats(xs: list[float]) -> dict | None:
@@ -277,7 +298,7 @@ def summary(source: str, freeze: fz.Freeze, outcomes: list[dict], pull: dict | N
             "points": len(outcomes), "scored": by_status["scored"], "refused": by_status["refused"],
             "failed": by_status["failed"], "grades": dict(sorted(Counter(o["grade"] for o in scored).items())),
             "g5": dict(sorted(g5.items())), "g5_subjects": dict(subjects.most_common(10)),
-            "errors": {k: _err_stats([o["errors"][k] for o in scored if k in o.get("errors", {})]) for k in ("ttft_us", "tpot_us")},
+            "errors": {k: _err_stats([o["errors"][k] for o in scored if k in o.get("errors", {})]) for k in ("ttft_us", "tpot_us", TPUT)},
             "regret": regret(scored),
             "measured_dates": {"first": min((o["recorded"]["measured_date"] for o in outcomes), default=None),
                                "last": max((o["recorded"]["measured_date"] for o in outcomes), default=None)},

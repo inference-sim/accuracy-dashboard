@@ -57,7 +57,7 @@ SUPPLEMENTAL_ORDER = ("inferencex-reconstructed", "configiq", "vllm-ci-perf", "s
 # The prospective classes (orchestrator/prospective): their label, said on the card in these words (freeze.DISCLAIMER).
 PROSPECTIVE = ("vllm-ci-perf", "sglang-nightly")
 DISCLAIMER = "development split, not the ledger's official held-out"
-PROSPECTIVE_STAT = {"ttft": "ttft_us", "tpot": "tpot_us"}
+PROSPECTIVE_STAT = {"ttft": "ttft_us", "tpot": "tpot_us", "tput": "output_tput_per_gpu"}
 # Engines whose points the nightly scores and that also get a card of their own, built from the summary each night (never from a
 # committed file, so the card always shows the release the nightly ran). Each is (class id, engine, label).
 ENGINE_CLASSES = (("sglang", "sglang", "InferenceX, SGLang"),)

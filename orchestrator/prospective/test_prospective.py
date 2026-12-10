@@ -60,7 +60,7 @@ vllm_bench:
 def row(**kw):
     r = {"date": "2026-12-01 10:00:00", "model": "org/m", "device": "b200", "tp": "1", "conc": "4", "isl": "1024",
          "osl": "1024", "precision": "fp8", "image": f"public.ecr.aws/q/vllm-release-repo:{SHA}-x86_64",
-         "tput_per_gpu": "100.0", "mean_ttft": "0.2", "mean_tpot": "0.01"}
+         "tput_per_gpu": "200.0", "output_tput_per_gpu": "100.0", "mean_ttft": "0.2", "mean_tpot": "0.01"}
     r.update(kw)
     return r
 
@@ -136,17 +136,19 @@ def test_a_row_joins_the_recipe_in_force_at_its_own_date(perf_eval):
     assert early["launch"]["args"]["max-num-seqs"] == "16" and late["launch"]["args"]["max-num-seqs"] == "32"
     assert early["identity"]["config_sha256"] != late["identity"]["config_sha256"]
     assert early["reasons"] == [] and early["workload"]["num_prompts"] == 16
+    assert early["measured"] == {"ttft_us": 200000.0, "tpot_us": 10000.0, "output_tput_per_gpu": 100.0}
     assert early["identity"]["commit"] == SHA and early["disclaimer"] == fz.DISCLAIMER
 
 
 def test_a_row_on_or_before_the_freeze_is_not_a_point_and_refusals_are_named(perf_eval):
     rec, f = vcp.Recipes(perf_eval), fz.freeze_of(SOURCES, fz.VLLM_CI_PERF)
     assert vcp.point_of(row(date="2026-11-19 12:00:00"), f, rec) is None
-    p = vcp.point_of(row(conc="64", image="r/vllm:nightly", mean_ttft=None), f, rec)
+    p = vcp.point_of(row(conc="64", image="r/vllm:nightly", mean_ttft=None, output_tput_per_gpu=None), f, rec)
     assert p["reasons"] == ["build_unparseable:image tag names no full commit",
                             "value_not_recorded:launch: no perf-eval recipe at " + rec.commit_at(p["recorded"]["date"])[:12]
                             + " matches the row",
-                            "value_not_recorded:measured: the row records no mean TTFT or TPOT"]
+                            "value_not_recorded:measured: the row records no mean TTFT or TPOT",
+                            "value_not_recorded:measured: the row records no output throughput"]
 
 
 def test_the_pull_keeps_a_row_the_api_later_drops(tmp_path):
@@ -242,7 +244,22 @@ def test_a_prospective_vllm_row_is_simulated_as_its_recipe_and_graded_g4(tmp_pat
     saw = e2e._saw(env)
     assert len(saw) == 1
     # the fake simulator answers 180 ms TTFT and 9 ms TPOT; the row measured 200 ms and 10 ms
-    assert o["errors"] == pytest.approx({"ttft_us": -10.0, "tpot_us": -10.0})
+    assert o["errors"]["ttft_us"] == pytest.approx(-10.0) and o["errors"]["tpot_us"] == pytest.approx(-10.0)
+    # throughput: the simulated run's own output tokens over its duration, per GPU (tp 1), against the row's 100 tokens/s
+    rows = [r for r in json.loads(next((tmp_path / "work" / "prospective").glob("*/result.json")).read_text())["request_rows"]
+            if r["fate"] == "completed"]
+    span_s = (max(r["arrival_us"] + r["e2e_us"] for r in rows) - min(r["arrival_us"] for r in rows)) / 1e6
+    tput = sum(r["output_tokens"] for r in rows) / span_s
+    assert len(rows) == 16 and o["predicted"]["output_tput_per_gpu"] == pytest.approx(tput)
+    assert o["errors"]["output_tput_per_gpu"] == pytest.approx((tput - 100.0) / 100.0 * 100)
+
+
+def test_simulated_throughput_is_output_tokens_over_the_runs_duration_per_gpu():
+    rows = [{"fate": "completed", "arrival_us": 0, "e2e_us": 2_000_000, "output_tokens": 100},
+            {"fate": "completed", "arrival_us": 1_000_000, "e2e_us": 3_000_000, "output_tokens": 300},
+            {"fate": "dropped", "arrival_us": 0, "e2e_us": 9_000_000, "output_tokens": 999}]
+    assert ps.output_tput_per_gpu(rows, 2) == pytest.approx(400 / 4.0 / 2)      # 0 s to 4 s, over 2 GPUs
+    assert ps.output_tput_per_gpu(rows[2:], 1) is None
 
 
 def test_a_model_the_catalog_lacks_is_refused_before_the_simulator(tmp_path, perf_eval):
@@ -253,13 +270,16 @@ def test_a_model_the_catalog_lacks_is_refused_before_the_simulator(tmp_path, per
     assert o["status"] == "refused" and o["g5_reason"]["code"] == "not_in_catalog" and e2e._saw(env) == []
 
 
-def scored(model, hw, isl, conc, pred_tput_scale, date="2026-12-01"):
+def scored(model, hw, isl, conc, pred_tput_scale, date="2026-12-01", meas_tput=None):
+    meas_tput = 100.0 * conc if meas_tput is None else meas_tput
     return {"status": "scored", "grade": "G4", "identity": {"config_sha256": f"{model}{hw}{isl}{conc}"},
             "recorded": {"date": date, "measured_date": date},
             "config": {"model": model, "hardware": hw, "isl": isl, "osl": 100, "concurrency": conc, "gpus": 1},
-            "measured": {"ttft_us": 1000.0, "tpot_us": 1000.0 * conc},
-            "predicted": {"ttft_us": 1000.0, "tpot_us": 1000.0 * conc * pred_tput_scale},
-            "errors": {"ttft_us": 0.0, "tpot_us": (pred_tput_scale - 1) * 100}, "substitutions": []}
+            "measured": {"ttft_us": 1000.0, "tpot_us": 1000.0 * conc, "output_tput_per_gpu": meas_tput},
+            "predicted": {"ttft_us": 1000.0, "tpot_us": 1000.0 * conc * pred_tput_scale,
+                          "output_tput_per_gpu": meas_tput * pred_tput_scale},
+            "errors": {"ttft_us": 0.0, "tpot_us": (pred_tput_scale - 1) * 100,
+                       "output_tput_per_gpu": (pred_tput_scale - 1) * 100}, "substitutions": []}
 
 
 def test_regret_ranks_one_point_per_configuration_and_says_when_groups_are_too_few():
@@ -269,6 +289,19 @@ def test_regret_ranks_one_point_per_configuration_and_says_when_groups_are_too_f
     many.append(scored("m0", "b200", 1024, 1, 1.0, date="2026-11-30"))   # an older measurement of a config: not counted twice
     r = ps.regret(many)
     assert r["groups"] == 10 and r["configs"] == 30 and r["regret"] == pytest.approx(0.0)
+    assert r["value"] == "output_tput_per_gpu"
+
+
+def test_regret_ranks_on_the_recorded_throughput_not_one_derived_from_the_latencies():
+    # Every group's latencies say concurrency 4 is best (it has the highest conc / latency), but the benchmark recorded
+    # concurrency 2 as best. BLIS predicts each recorded throughput exactly except that it puts concurrency 4 first: its
+    # pick loses (300 - 270) / 300 = 10% of the best recorded throughput in every group.
+    pts = []
+    for i in range(10):
+        pts += [scored(f"m{i}", "b200", 1024, 1, 1.0, meas_tput=100.0), scored(f"m{i}", "b200", 1024, 2, 1.0, meas_tput=300.0),
+                scored(f"m{i}", "b200", 1024, 4, 1.2, meas_tput=270.0)]          # predicted 324 > 300
+    r = ps.regret(pts)
+    assert r["groups"] == 10 and r["regret"] == pytest.approx(0.1) and r["top1"] == 0.0
 
 
 # ------------------------------------------------------------------ the card
@@ -285,6 +318,7 @@ def test_the_night_writes_a_prospective_class_with_its_disclaimer_freeze_and_reg
     assert c["freeze"] == {"date": "2026-11-19", "basis": f.basis}
     assert c["counts"] == {"points": 13, "scored": 12, "refused": 1, "failed": 0, "withheld": 0}
     assert c["grades"]["G4"] == 12 and c["accuracy_by_grade"]["G4"]["tpot"]["mape"] == pytest.approx(10.0)
+    assert c["accuracy_by_grade"]["G4"]["tput"]["mape"] == pytest.approx(10.0) and c["accuracy_by_grade"]["G4"]["tput"]["n"] == 12
     assert c["regret"]["regret"] == "too few groups"
     summary = json.loads((tmp_path / "vllm-ci-perf" / "summary.json").read_text())
     assert "measured" not in json.dumps(summary).replace("measured_dates", "")      # derived values only

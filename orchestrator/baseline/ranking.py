@@ -120,6 +120,20 @@ def evaluate(points: list[dict], value: str = "throughput_per_gpu", slo_ttft_ms=
             else (lambda t, o: slo_goodput(t, o, p["concurrency"], p["osl"], p["gpus"], slo_ttft_ms, slo_tpot_ms))
         groups[(p["model"], p["hardware"], p["isl"], p["osl"])].append(
             {"key": p["key"], "pred": f(p["pred_ttft_us"], p["pred_tpot_us"]), "meas": f(p["meas_ttft_us"], p["meas_tpot_us"])})
+    return _over_groups(groups, value)
+
+
+def evaluate_values(points: list[dict], value: str) -> dict:
+    """evaluate over values the caller already has: points with model, hardware, isl, osl, a "key" (the configuration) and
+    the predicted and measured value ("pred", "meas"), e.g. a throughput the benchmark recorded rather than one derived from
+    the two latencies. Grouped, left out and averaged as evaluate is."""
+    groups = defaultdict(list)
+    for p in points:
+        groups[(p["model"], p["hardware"], p["isl"], p["osl"])].append({"key": p["key"], "pred": p["pred"], "meas": p["meas"]})
+    return _over_groups(groups, value)
+
+
+def _over_groups(groups: dict, value: str) -> dict:
     per = {g: group_metrics(v) for g, v in sorted(groups.items()) if len(v) >= MIN_CONFIGS}
     out = {"value": value, "groups": len(per), "left_out": len(groups) - len(per)}
     for m in ("spearman", "kendall", "top1", "top3", "regret"):

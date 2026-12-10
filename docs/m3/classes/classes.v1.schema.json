@@ -59,7 +59,8 @@
         "accuracy_by_grade": {
           "type": "object", "additionalProperties": false, "required": ["G1", "G2", "G3", "G4"],
           "patternProperties": {"^G[1-4]$": {"type": "object", "minProperties": 2,
-            "properties": {"ttft": {"$ref": "#/definitions/figure"}, "tpot": {"$ref": "#/definitions/figure"}, "itl": {"$ref": "#/definitions/figure"}},
+            "properties": {"ttft": {"$ref": "#/definitions/figure"}, "tpot": {"$ref": "#/definitions/figure"}, "itl": {"$ref": "#/definitions/figure"},
+              "tput": {"$ref": "#/definitions/figure", "description": "A prospective class's output throughput per GPU: the benchmark's recorded figure against the simulated run's"}},
             "additionalProperties": false}}
         },
         "refusals": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["code", "subject", "points"],

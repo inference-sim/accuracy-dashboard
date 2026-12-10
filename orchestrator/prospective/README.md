@@ -14,7 +14,9 @@ inference-sim's ledger (`substrate/catalog/ledger/sources.yaml`) stays the pin-a
 
 `prospective_score.py` builds each vLLM point's scenario the way `orchestrator/ingest/score.py` builds a launch-config run (the same settings decision, support check, build and argument check), replays the recipe's request count closed loop, and grades it with `grade.py`. A CI image is a nightly build, so a scored point is G4 at best. A parallel size the recipe leaves unstated is vLLM's default (tensor parallel: the row's `tp`), named as an estimated substitution. A point that cannot be scored is G5 with a reason code from `assess.py`.
 
-The summary also has the ranking's regret (`orchestrator/baseline/ranking.py`), taken over the newest scored measurement of each configuration. A figure over fewer than 10 groups reads "too few groups".
+Each scored point has three errors: TTFT, TPOT and output throughput per GPU. The measured throughput is the row's `output_tput_per_gpu`, which perf-eval's `lib/ingest_perf.py` sets to vllm bench serve's `output_throughput / tp`. The predicted throughput is the simulated run's own figure, measured the same way: every completed request's output tokens over the run's duration (first request sent to last finished), divided by `tp`.
+
+The summary also has the ranking's regret (`ranking.evaluate_values`), over the newest scored measurement of each configuration. It ranks on the same two throughputs, recorded against simulated. It doesn't use `ranking.throughput_per_gpu`, which derives throughput from the two mean latencies: over the prospective rows, that derivation is within 0.1% of the recorded figure at the median but 16% or more off for a tenth of them. A figure over fewer than 10 groups reads "too few groups".
 
 SGLang points are pulled and counted, but none is scored yet. The recent consolidated artifacts record no `server_args`, and the SGLang launch from these files is not wired. Each point is refused by name.
 
