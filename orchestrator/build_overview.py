@@ -16,6 +16,16 @@ several days is several points; each carries `latest`, true for the newest measu
 concurrency, ties broken by point id: aggregate.ts latestPerConfig), so a view that wants one measurement per configuration can keep
 those. Values are copied, never recomputed, so a page that aggregates them gets the summary's numbers.
 
+Repeats. The summary's tree shows identical InferenceX runs of one measurement as one point (build_summary_v2.merge_repeats), whose
+measured value is the runs' mean, while its headline and coverage count every run. A row is one tree point, as the tree and the
+page's tables are; `repeat_runs` lists every run of each folded row (its measured TTFT and TPOT, its error against the row's
+prediction, which the runs share by construction, and its role key), so the headline is the mean over rows with each folded row
+replaced by its runs. A run's error is the one value computed here: the summary publishes no error per folded run, and this is how
+its headline computes it.
+
+Role keys. The page withholds a figure that rests on fewer than `min_points` role keys (COV-13), a role key being one deployment
+under one benchmark type (aggregate.ts roleKeyOf). Each row carries its role key, an index into `role_keys`.
+
 `check` validates the document against schemas/overview.v1.json and its own consistency (every reference in range, the counts),
 and, given the summary, that the document is that summary's: the same snapshot, the same sha256 and the same points.
 """
@@ -34,11 +44,15 @@ import interned  # noqa: E402
 FORMAT = "overview-1"
 SCHEMA = HERE.parent / "schemas" / "overview.v1.json"
 GRADED = ("G1", "G2", "G3", "G4")
-COLUMNS = ("model", "workload", "gpu", "topology", "sweep", "concurrency", "measured_date", "latest", "grade", "tier",
+COLUMNS = ("model", "workload", "gpu", "topology", "sweep", "role_key", "concurrency", "measured_date", "latest", "grade", "tier",
            "measured_ttft_ms", "measured_tpot_ms",
-           "predicted_ttft_ms", "predicted_tpot_ms", "error_ttft_pct", "error_tpot_pct", "shape_ttft", "shape_tpot",
+           "predicted_ttft_ms", "predicted_tpot_ms", "error_ttft_pct", "error_tpot_pct", "shape_ttft", "shape_tpot", "shape_reason",
            "estimate_ttft_ms", "estimate_tpot_ms", "estimate_error_ttft_pct", "estimate_error_tpot_pct",
-           "estimate_shape_ttft", "estimate_shape_tpot")
+           "estimate_shape_ttft", "estimate_shape_tpot", "estimate_shape_reason")
+RUN_COLUMNS = ("row", "point_id", "role_key", "measured_ttft_ms", "measured_tpot_ms", "error_ttft_pct", "error_tpot_pct")
+# aggregate.ts roleKeyOf: source (inferencex when unstated), model, hardware, precision, framework, benchmark_type, and the
+# configuration_hash (a snapshot from before unit ids names it `recipe`)
+ROLE_KEY_FIELDS = ("source", "model", "hardware", "precision", "framework", "benchmark_type", "configuration_hash")
 TOPOLOGY_FIELDS = ("label", "framework", "engine_version", "precision", "parallelism", "serving", "spec_method")
 
 
@@ -60,6 +74,20 @@ def leaves(summary: dict):
                         yield m, w, g, t, p
 
 
+def role_key(identity: dict | None) -> dict | None:
+    """The fields of a point's role key, as roleKeyOf joins them; None for a point with no identity (a v1 snapshot)."""
+    if not identity:
+        return None
+    return {"source": identity.get("source") or "inferencex", "model": identity.get("model"), "hardware": identity.get("hardware"),
+            "precision": identity.get("precision"), "framework": identity.get("framework"),
+            "benchmark_type": identity.get("benchmark_type"),
+            "configuration_hash": identity.get("configuration_hash") or identity.get("recipe") or ""}
+
+
+def _err(pred, meas):
+    return None if pred is None or not meas else (pred - meas) / meas * 100.0
+
+
 def sweep_key(m: dict, w: dict, g: dict, t: dict) -> str:
     """The page's sweep key (aggregate.ts flattenPoints): model | workload label | GPU label | topology label."""
     return f"{m['model']}|{w['label']}|{g['label']}|{t['label']}"
@@ -73,7 +101,7 @@ def default_view(summary: dict) -> tuple[list[tuple], set[int], dict]:
     for leaf in leaves(summary):
         m, w, g, t, p = leaf
         if t.get("is_multinode"):
-            multinode += 1
+            multinode += len(p.get("repeats") or []) or 1     # every run of the point, as coverage counts them
             continue
         if p.get("fidelity", {}).get("grade") not in GRADED:
             raise OverviewError(f"point {p.get('point_id')} of the matrix is not graded G1 to G4")
@@ -98,7 +126,7 @@ def _sha256(path: Path) -> str:
 
 def build(summary: dict, summary_sha256: str) -> dict:
     view, latest, left_out = default_view(summary)
-    tables: dict[str, list] = {"models": [], "workloads": [], "gpus": [], "topologies": [], "sweeps": []}
+    tables: dict[str, list] = {"models": [], "workloads": [], "gpus": [], "topologies": [], "sweeps": [], "role_keys": []}
     index: dict[str, dict] = {k: {} for k in tables}
 
     def ref(table: str, key, value) -> int:
@@ -108,7 +136,11 @@ def build(summary: dict, summary_sha256: str) -> dict:
             tables[table].append(value)
         return i
 
-    rows = []
+    def rk(identity) -> int | None:
+        fields = role_key(identity)
+        return None if fields is None else ref("role_keys", json.dumps(fields, sort_keys=True), fields)
+
+    rows, runs = [], []
     for n, (m, w, g, t, p) in enumerate(view):
         mi = ref("models", m["model"], {"model": m["model"], "vllm_version": m.get("vllm_version")})
         wi = ref("workloads", w["label"], {"label": w["label"], "isl": w.get("isl"), "osl": w.get("osl")})
@@ -116,14 +148,19 @@ def build(summary: dict, summary_sha256: str) -> dict:
         tk = json.dumps([t.get(f) for f in TOPOLOGY_FIELDS], sort_keys=True)
         ti = ref("topologies", tk, {f: t.get(f) for f in TOPOLOGY_FIELDS})
         si = ref("sweeps", p.get("sweep_id"), p.get("sweep_id"))
-        rows.append([mi, wi, gi, ti, si, p["concurrency"], p.get("measured_date"), n in latest, p["fidelity"]["grade"], p.get("tier"),
+        pred = p.get("predicted") or {}
+        for r in p.get("repeats") or []:
+            meas = r.get("measured") or {}
+            runs.append([n, r["point_id"], rk(r.get("identity")), meas.get("ttft_ms"), meas.get("tpot_ms"),
+                         _err(pred.get("ttft_ms"), meas.get("ttft_ms")), _err(pred.get("tpot_ms"), meas.get("tpot_ms"))])
+        rows.append([mi, wi, gi, ti, si, rk(p.get("identity")), p["concurrency"], p.get("measured_date"), n in latest, p["fidelity"]["grade"], p.get("tier"),
                      _pair(p.get("measured"), "ttft_ms"), _pair(p.get("measured"), "tpot_ms"),
                      _pair(p.get("predicted"), "ttft_ms"), _pair(p.get("predicted"), "tpot_ms"),
                      _pair(p.get("error_pct"), "ttft"), _pair(p.get("error_pct"), "tpot"),
-                     _pair(p.get("shape"), "ttft"), _pair(p.get("shape"), "tpot"),
+                     _pair(p.get("shape"), "ttft"), _pair(p.get("shape"), "tpot"), p.get("shape_reason"),
                      _pair(p.get("estimate"), "ttft_ms"), _pair(p.get("estimate"), "tpot_ms"),
                      _pair(p.get("estimate_error_pct"), "ttft"), _pair(p.get("estimate_error_pct"), "tpot"),
-                     _pair(p.get("estimate_shape"), "ttft"), _pair(p.get("estimate_shape"), "tpot")])
+                     _pair(p.get("estimate_shape"), "ttft"), _pair(p.get("estimate_shape"), "tpot"), p.get("estimate_shape_reason")])
     cov = summary.get("coverage", {})
     doc = {
         "format": FORMAT,
@@ -131,7 +168,8 @@ def build(summary: dict, summary_sha256: str) -> dict:
                     "schema_version": summary.get("schema_version"), "sha256": summary_sha256},
         "provenance": summary.get("provenance"),
         "min_points": summary.get("min_points"),
-        "coverage": {"points": cov.get("points"), "graded": cov.get("graded"), "not_scored": cov.get("not_scored")},
+        "coverage": {"points": cov.get("points"), "graded": cov.get("graded"), "not_scored": cov.get("not_scored"),
+                     "repeat_runs_folded": cov.get("repeat_runs_folded") or 0},
         "point_set": {"rule": "every graded point (G1 to G4), multi-node deployments left out: the summary headline's point set; "
                               "`latest` marks the newest measurement of each configuration (sweep key and concurrency, ties by "
                               "point id)",
@@ -139,6 +177,8 @@ def build(summary: dict, summary_sha256: str) -> dict:
         **tables,
         "columns": list(COLUMNS),
         "points": rows,
+        "run_columns": list(RUN_COLUMNS),
+        "repeat_runs": runs,
     }
     if "decisions" in summary:
         doc["decisions"] = summary["decisions"]
@@ -154,6 +194,8 @@ def problems(doc: dict) -> list[str]:
         return out
     if doc["columns"] != list(COLUMNS):
         out.append("columns are not the format's columns")
+    if doc["run_columns"] != list(RUN_COLUMNS):
+        out.append("run_columns are not the format's run columns")
     sizes = {c: len(doc[t]) for c, t in (("model", "models"), ("workload", "workloads"), ("gpu", "gpus"),
                                          ("topology", "topologies"), ("sweep", "sweeps"))}
     for n, row in enumerate(doc["points"]):
@@ -163,10 +205,24 @@ def problems(doc: dict) -> list[str]:
         for c, size in sizes.items():
             if not 0 <= row[COLUMNS.index(c)] < size:
                 out.append(f"points[{n}].{c} names no entry of its table")
+        k = row[COLUMNS.index("role_key")]
+        if k is not None and not 0 <= k < len(doc["role_keys"]):
+            out.append(f"points[{n}].role_key names no entry of role_keys")
+    folded_rows = set()
+    for n, run in enumerate(doc["repeat_runs"]):
+        if not 0 <= run[0] < len(doc["points"]):
+            out.append(f"repeat_runs[{n}] names no row")
+        else:
+            folded_rows.add(run[0])
+        if run[2] is not None and not 0 <= run[2] < len(doc["role_keys"]):
+            out.append(f"repeat_runs[{n}].role_key names no entry of role_keys")
+    if len(doc["repeat_runs"]) - len(folded_rows) != doc["coverage"]["repeat_runs_folded"]:
+        out.append("repeat_runs do not hold coverage.repeat_runs_folded runs beyond their rows")
     if doc["point_set"]["points"] != len(doc["points"]):
         out.append("point_set.points is not the number of points")
-    if doc["coverage"]["graded"] is not None and len(doc["points"]) + doc["point_set"]["multinode_left_out"] != doc["coverage"]["graded"]:
-        out.append("the points and the multi-node points do not add up to coverage.graded")
+    if doc["coverage"]["graded"] is not None and len(doc["points"]) + doc["point_set"]["multinode_left_out"] \
+            + doc["coverage"]["repeat_runs_folded"] != doc["coverage"]["graded"]:
+        out.append("the points, the multi-node runs and the folded repeat runs do not add up to coverage.graded")
     if sum(1 for r in doc["points"] if r[COLUMNS.index("latest")] is False) != doc["point_set"]["superseded"]:
         out.append("point_set.superseded is not the number of points that are not the latest measurement")
     return out

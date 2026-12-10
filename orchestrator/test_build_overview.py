@@ -208,3 +208,88 @@ def test_the_cli_builds_and_checks_a_file(tmp_path):
     assert bo.main(["check", str(out), "--summary", str(src)]) == 0
     src.write_text(json.dumps(_tiny({("a", False): [(8, "2026-01-01", "p1", 2.0)]})))
     assert bo.main(["check", str(out), "--summary", str(src)]) == 1
+
+
+# ------------------------------------------------------------------ folded repeats (merge_repeats)
+
+def _folded():
+    import test_build_summary_v2 as tb
+    import build_summary_v2 as b2
+    d, _, _ = tb._twin_contract(same_inputs=True)
+    return b2.build(d, generated_at=tb.STAMP, evaluator_commit="test")
+
+
+def _headline_runs(doc, metric):
+    """The page's headline over runs: every row, with a folded row replaced by its runs."""
+    folded = {r[0] for r in doc["repeat_runs"]}
+    R = {c: i for i, c in enumerate(bo.RUN_COLUMNS)}
+    vals = [r[C[f"error_{metric}_pct"]] for n, r in enumerate(doc["points"]) if n not in folded]
+    vals += [r[R[f"error_{metric}_pct"]] for r in doc["repeat_runs"]]
+    vals = [abs(v) for v in vals if v is not None]
+    return sum(vals) / len(vals), len(vals)
+
+
+def test_a_summary_with_a_folded_repeat_builds_checks_and_gives_the_headline_over_runs():
+    s = _folded()
+    assert s["coverage"]["repeat_runs_folded"] == 1 and s["coverage"]["graded"] == 10
+    doc = bo.build(s, "0" * 64)
+    assert bo.problems(doc) == []
+    assert len(doc["points"]) == 9 and len(doc["repeat_runs"]) == 2 and doc["coverage"]["repeat_runs_folded"] == 1
+    for metric in ("ttft", "tpot"):
+        mape, n = _headline_runs(doc, metric)
+        assert n == s["headline"]["headline"][metric]["n"] == 10
+        assert mape == pytest.approx(s["headline"]["headline"][metric]["mape"], abs=TOL)
+
+
+def test_the_count_check_counts_folded_runs_and_refuses_a_wrong_graded_count():
+    doc = bo.build(_folded(), "0" * 64)
+    bad = copy.deepcopy(doc)
+    bad["coverage"]["graded"] = 9
+    assert any("coverage.graded" in p for p in bo.problems(bad))
+    bad = copy.deepcopy(doc)
+    bad["coverage"]["repeat_runs_folded"] = 0
+    assert any("repeat_runs_folded" in p for p in bo.problems(bad))
+
+
+# ------------------------------------------------------------------ role keys (COV-13)
+
+def _role_key_string(identity):
+    k = bo.role_key(identity)
+    return "|".join(k[f] for f in bo.ROLE_KEY_FIELDS)
+
+
+def test_every_group_has_the_summarys_role_key_count(latest):
+    """Model, model x GPU and model x GPU x workload: the distinct role keys of the overview's rows and runs are those the
+    summary's own identities give, so the page can withhold a figure under min_points role keys as it does today."""
+    s, doc = latest
+    want: dict = {}
+    for m, w, g, t, p in bo.leaves(s):
+        if t.get("is_multinode"):
+            continue
+        ids = [r["identity"] for r in p.get("repeats") or []] or [p["identity"]]
+        for key in ((m["model"],), (m["model"], g["label"]), (m["model"], g["label"], w["label"])):
+            want.setdefault(key, set()).update(_role_key_string(i) for i in ids)
+    got: dict = {}
+    rk = ["|".join(k[f] for f in bo.ROLE_KEY_FIELDS) for k in doc["role_keys"]]
+    for r in doc["points"]:
+        m, g, w = doc["models"][r[C["model"]]]["model"], doc["gpus"][r[C["gpu"]]]["label"], doc["workloads"][r[C["workload"]]]["label"]
+        for key in ((m,), (m, g), (m, g, w)):
+            got.setdefault(key, set()).add(rk[r[C["role_key"]]])
+    assert {k: len(v) for k, v in got.items()} == {k: len(v) for k, v in want.items()}
+    assert len(doc["role_keys"]) == len({x for v in want.values() for x in v})
+
+
+# ------------------------------------------------------------------ the rest of the point set and the reasons
+
+def test_an_undated_point_counts_as_the_latest_of_its_configuration():
+    s = _tiny({("a", False): [(8, None, "p1", 1.0), (8, None, "p2", 2.0), (16, "2026-01-01", "p3", 3.0)]})
+    doc = bo.build(s, "0" * 64)
+    assert bo.problems(doc) == []
+    assert all(r[C["latest"]] for r in doc["points"]) and doc["point_set"]["superseded"] == 0
+
+
+def test_the_shape_reasons_are_carried(latest):
+    s, doc = latest
+    for col, key in (("shape_reason", "shape_reason"), ("estimate_shape_reason", "estimate_shape_reason")):
+        want = sum(1 for *_, t, p in bo.leaves(s) if not t.get("is_multinode") and p.get(key))
+        assert sum(1 for r in doc["points"] if r[C[col]]) == want
