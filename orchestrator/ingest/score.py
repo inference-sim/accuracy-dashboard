@@ -1346,15 +1346,31 @@ class PdRun:
     subs: list = field(default_factory=list)
 
 
+def _prefix_cache_on(engine: dict | None) -> bool:
+    """Whether a pool's prefix cache is on, so the InferenceX client's warm-up primes the main
+    phase. Each engine names the knob differently: vLLM states enable_prefix_caching (on unless
+    set false); SGLang states disable_radix_cache (its radix cache is the prefix cache, on unless
+    set true). A pool that states neither keeps the engine default, which is on for both. Reading
+    only the vLLM knob tagged every SGLang point primed regardless of its radix-cache setting
+    (issue #246)."""
+    engine = engine or {}
+    if engine.get("enable_prefix_caching") is False:
+        return False
+    if engine.get("disable_radix_cache") is True:
+        return False
+    return True
+
+
 def score_single_turn(o: Outcome, entry: dict, env: Env, work: Path, b: st.Built, header: list[str],
                       name: str, dep: dict, args: list, log: str, sup: sp.Support, pdir_in: Path, *,
                       simulate: bool = True, pd_run: "PdRun | None" = None) -> Outcome:
     """One single-turn point, replayed as the run's client sent it (COV-12).
 
     The requests are the client's seed-0 draws for the row's (isl, osl, conc)
-    (inferencex_client.target_lengths). Where the scenario's engine states
-    enable_prefix_caching false, the warm-up leaves nothing the main phase reads, so the main
-    phase runs from an empty engine. Otherwise it runs primed by the client's own warm-up: the
+    (inferencex_client.target_lengths). Where the scenario's engine states its prefix cache off
+    (vLLM enable_prefix_caching false, or SGLang disable_radix_cache true), the warm-up leaves
+    nothing the main phase reads, so the main phase runs from an empty engine. Otherwise it runs
+    primed by the client's own warm-up: the
     2*CONC copies of request 0 it sends and drains before the main phase (inferencex_client.
     WARMUPS_PER_CONCURRENCY), so the warm-up state is the client's and not an equivalent of it,
     whatever the deployment's data-parallel width. The scenario gains the router block of every
@@ -1382,8 +1398,9 @@ def score_single_turn(o: Outcome, entry: dict, env: Env, work: Path, b: st.Built
     ins, outs = ix.target_lengths(isl, osl, conc)
     # sa-bench (a prefill/decode run's client) sends its warm-up as a separate process whose prompts the main phase
     # never reads, so a prefill/decode point starts cold whatever its prefix-caching setting; the InferenceX client
-    # primes with copies of request 0 and a single-turn point is primed unless prefix caching is off.
-    primed = pd_run is None and any((p["engine"] or {}).get("enable_prefix_caching") is not False for p in dep["pools"])
+    # primes with copies of request 0 and a single-turn point is primed unless the pool's prefix cache is off
+    # (vLLM enable_prefix_caching / SGLang disable_radix_cache, read by _prefix_cache_on).
+    primed = pd_run is None and any(_prefix_cache_on(p["engine"]) for p in dep["pools"])
     copies = ix.WARMUPS_PER_CONCURRENCY * conc if primed else 0
     replay = ix.primed_phase(ins, outs, conc, copies, phased=ix.supports_phases(env.blis)) if primed else ix.main_phase(ins, outs, conc)
 
