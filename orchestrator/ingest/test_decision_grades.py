@@ -412,3 +412,38 @@ def test_descriptive_order_is_absent_for_a_front_with_no_ordered_pair_and_for_a_
     cases = [_case_with_pairs(f"m{k}|c|p|w", {"XI": 0, "XT": 4, "IT": 0, "XIT": 0}) for k in range(3)]
     d = dg.descriptive_order(cases, boot=20)
     assert set(d) == {"blis"} and set(d["blis"]) == {"XT"} and d["blis"]["XT"]["n_groups"] == 3
+
+
+# ------------------------------------------------------------------ descriptive F1 and front distance (pooled_descriptive)
+
+def _case_f1_dist(key, f1, dist):
+    g = {"points": 4, "measured_front": 2, "predicted_front": 2, "precision": f1, "recall": f1, "f1": f1, "f1_all": 0.4,
+         "order": {"correct": 0, "eligible": 0, "share": None}, "distance": dist}
+    return {"key": key, "group": dg.group_of(key), "points": 4, "variants": {"blis": {f: dict(g) for f in FRONTS}}}
+
+
+def test_descriptive_pooled_is_the_mean_over_cases_where_the_headline_is_withheld():
+    cases = [_case_f1_dist("a|c|p|w", 1.0, 0.0), _case_f1_dist("a|c|p|v", 0.5, 0.2), _case_f1_dist("b|c|p|w", 0.0, None)]
+    d = dg.descriptive_pooled(cases, min_groups=10, boot=200)["blis"]["XI"]
+    assert d["f1"]["mean"] == pytest.approx(0.5)            # (1.0 + 0.5 + 0.0) / 3: pooled, each case once
+    assert (d["f1"]["n_groups"], d["f1"]["n_cases"], d["f1"]["undefined"]) == (2, 3, 0)
+    assert d["distance"]["mean"] == pytest.approx(0.1)      # the case with no distance is left out and counted
+    assert (d["distance"]["n_groups"], d["distance"]["n_cases"], d["distance"]["undefined"]) == (1, 2, 1)
+    assert d["f1"]["lo"] <= d["f1"]["hi"] and d["distance"]["lo"] <= d["distance"]["hi"]
+
+
+def test_descriptive_pooled_agrees_with_the_withheld_pooled_figure():
+    graded = _graded_fixture()
+    shown = dg.aggregate_pooled(graded, min_groups=1, boot=50)["variants"]["blis"]
+    desc = dg.descriptive_pooled(graded, min_groups=10, boot=50)["blis"]
+    for front, grades in desc.items():
+        for name, b in grades.items():
+            assert b["mean"] == pytest.approx(shown[front][name]["mean"])
+
+
+def test_descriptive_pooled_is_absent_at_the_group_minimum_and_reproducible():
+    cases = [_case_f1_dist(f"m{k}|c|p|w", 0.8, 0.1) for k in range(12)]
+    assert dg.descriptive_pooled(cases, min_groups=10, boot=50) == {}
+    few = cases[:4]
+    assert dg.descriptive_pooled(few, min_groups=10, boot=100) == dg.descriptive_pooled(few, min_groups=10, boot=100)
+

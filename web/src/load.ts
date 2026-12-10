@@ -167,6 +167,24 @@ function validateDecisions(
       }
     }
   }
+  if (d.pooled_descriptive !== undefined) {
+    const pd = obj(d.pooled_descriptive, 'decisions.pooled_descriptive')
+    for (const v of ['blis', 'stage']) {
+      if (pd[v] === undefined) continue
+      const fr = obj(pd[v], `decisions.pooled_descriptive.${v}`)
+      for (const f of Object.keys(fr)) {
+        if (!(DECISION_FRONTS as readonly string[]).includes(f)) bad(`decisions.pooled_descriptive.${v}.${f}`, 'is not a front')
+        const gr = obj(fr[f], `decisions.pooled_descriptive.${v}.${f}`)
+        for (const g of Object.keys(gr)) {
+          const path = `decisions.pooled_descriptive.${v}.${f}.${g}`
+          if (g !== 'f1' && g !== 'distance') bad(path, 'is not a descriptive grade')
+          const b = obj(gr[g], path)
+          need(b, ['mean', 'lo', 'hi', 'n_groups', 'n_cases', 'undefined'], path)
+          for (const k of ['mean', 'lo', 'hi', 'n_groups', 'n_cases', 'undefined']) num(b[k], `${path}.${k}`)
+        }
+      }
+    }
+  }
   if (d.cases !== undefined) {
     if (!Array.isArray(d.cases)) bad('decisions.cases', 'is not a list')
     ;(d.cases as unknown[]).forEach((raw, n) => {

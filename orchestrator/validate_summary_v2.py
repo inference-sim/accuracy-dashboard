@@ -288,6 +288,19 @@ def decision_problems(d: dict, shown: int, cov: dict) -> list[str]:
                 out.append(f"{where}: the share is not the named pairs over the ordered pairs")
             if b["lo"] > b["hi"]:
                 out.append(f"{where}: the interval is reversed")
+    for variant, fronts in d.get("pooled_descriptive", {}).items():
+        for front, grades in fronts.items():
+            for name, b in grades.items():
+                where = f"decisions.pooled_descriptive.{variant}.{front}.{name}"
+                if b["n_groups"] >= d["min_groups"]:
+                    out.append(f"{where}: a descriptive figure over {b['n_groups']} groups, which is a headline figure")
+                if b["lo"] > b["hi"]:
+                    out.append(f"{where}: the interval is reversed")
+                if name == "f1" and not (-1e-9 <= b["lo"] and b["hi"] <= 1 + 1e-9 and -1e-9 <= b["mean"] <= 1 + 1e-9):
+                    out.append(f"{where}: a share outside [0, 1]")
+                withheld = d.get("pooled", {}).get(variant, {}).get(front, {}).get(name)
+                if withheld is not None and withheld.get("mean") is not None:
+                    out.append(f"{where}: given beside a headline figure, which is not withheld")
     if "cases" in d:
         if len(d["cases"]) != c["cases"]:
             out.append(f"decisions.cases holds {len(d['cases'])} cases, counts.cases says {c['cases']}")

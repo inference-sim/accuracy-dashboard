@@ -399,6 +399,46 @@ def descriptive_order(case_grades: Sequence[Mapping], min_groups: int = 10, boot
     return out
 
 
+DESCRIPTIVE_GRADES = ("f1", "distance")
+
+
+def descriptive_pooled(case_grades: Sequence[Mapping], min_groups: int = 10, boot: int = BOOT_B,
+                       seed: int = BOOT_SEED) -> dict:
+    """Front F1 and front distance pooled over cases (`_pooled_stat`: each the mean over the cases where it is defined), for
+    each variant and front whose pooled figure is withheld as a headline (fewer than `min_groups` model-chip groups give a
+    value) and that has at least one case with a value. {variant: {front: {grade: {"mean", "lo", "hi", "n_groups", "n_cases",
+    "undefined"}}}}: the pooled figure, its percentile bootstrap interval over groups (the draws of `aggregate_pooled`), and
+    the groups and cases it rests on, `undefined` counting the cases with no value. The companion of `descriptive_order` for
+    the other two grades: a descriptive figure, not a headline, labelled as such where it is shown. Variants, fronts and
+    grades with a headline figure, or with no case that gives a value, are absent. No figure of one case is in it."""
+    out: dict = {}
+    for variant in VARIANTS:
+        cases = [c for c in case_grades if variant in c["variants"]]
+        for front in FRONTS:
+            on_front = [c for c in cases if front in c["variants"][variant]]
+            for name in DESCRIPTIVE_GRADES:
+                used = [c for c in on_front if _grade_value(c["variants"][variant][front], name) is not None]
+                groups = sorted({c["group"] for c in used})
+                if not used or len(groups) >= min_groups:
+                    continue
+                by_group: dict[str, list[Mapping]] = {}
+                for c in used:
+                    by_group.setdefault(c["group"], []).append(c)
+                rng = random.Random(seed)
+                draws = []
+                for _ in range(boot):
+                    picked = [c for g in rng.choices(groups, k=len(groups)) for c in by_group[g]]
+                    v = _pooled_stat(picked, variant, front, name)
+                    if v is not None:
+                        draws.append(v)
+                draws.sort()
+                out.setdefault(variant, {}).setdefault(front, {})[name] = {
+                    "mean": _pooled_stat(used, variant, front, name),
+                    "lo": draws[int(0.025 * len(draws))], "hi": draws[math.ceil(0.975 * len(draws)) - 1],
+                    "n_groups": len(groups), "n_cases": len(used), "undefined": len(on_front) - len(used)}
+    return out
+
+
 # ------------------------------------------------------------------------------------------------- the stage adapter
 
 REPORT_SCHEMA = 2
