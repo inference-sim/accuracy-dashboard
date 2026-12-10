@@ -2240,7 +2240,7 @@
                     }
                 },
                 "order_descriptive": {
-                    "description": "Configuration order pooled over cases for each variant and front whose headline figure is withheld (fewer than min_groups model-chip groups have an ordered pair) and that has at least one ordered pair: the share of ordered pairs named right, the percentile bootstrap interval over groups, and the groups, cases and ordered pairs it rests on. Descriptive, not a headline; a front with a headline figure is absent.",
+                    "description": "Configuration order pooled over cases for each variant and front whose headline figure is withheld (fewer than min_groups model-chip groups have an ordered pair) and whose ordered pairs come from at least 3 model-chip groups (DESCRIPTIVE_MIN_GROUPS; snapshots built before the minimum may carry rows over fewer, so the schema does not enforce it): the share of ordered pairs named right, the percentile bootstrap interval over groups, and the groups, cases and ordered pairs it rests on. Descriptive, not a headline; a front with a headline figure is absent.",
                     "type": "object",
                     "additionalProperties": false,
                     "properties": {
