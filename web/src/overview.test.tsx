@@ -15,8 +15,8 @@ import {
   validateOverview, type OverviewDoc, type OvPoint,
 } from './overview'
 import { Scatter } from './components/OvCharts'
-import { earlyResultsReason } from './components/OverviewPage'
-import { parseRoute, routeToHash } from './route'
+import { OverviewPage, earlyResultsReason } from './components/OverviewPage'
+import { overviewFallback, parseRoute, routeToHash } from './route'
 import type { Summary } from './types'
 
 const read = (name: string) => JSON.parse(readFileSync(fileURLToPath(new URL(`../testdata/${name}`, import.meta.url)), 'utf8'))
@@ -178,6 +178,43 @@ describe('the page', () => {
     const h = html(null, 'data/latest/overview.json answered 404')
     expect(h).toContain('Could not load the Overview')
     expect(h).toContain('#/?view=details')
+  })
+
+  it('opens Details with a notice, not an empty Overview, when overview.json is not published (#252)', () => {
+    const h = renderToStaticMarkup(
+      <App summary={S6()} loadError={null} initialHash="#/" overviewError="data/latest/overview.json answered 404" overviewNotPublished />,
+    )
+    expect(h).toContain('class="ov-fallback"')
+    expect(h).toContain('The Overview is not published for this site yet; it appears after the next nightly run.')
+    expect(h).toMatch(/class="tab on"[^>]*>Details</)
+    expect(h).toContain('table class="readout')
+    expect(h).not.toContain('class="ov-missing"')
+  })
+
+  it('moves only a visit that opened on the Overview and is still there to Details, keeping its parameters', () => {
+    const ov = parseRoute('#/?view=overview&mode=estimate')
+    expect(overviewFallback('overview', ov)).toEqual({ ...ov, view: 'details' })
+    expect(overviewFallback('overview', parseRoute('#/'))?.view).toBe('details')
+    // A click on the Overview tab from another tab stays on the Overview, which explains itself.
+    expect(overviewFallback('classes', parseRoute('#/'))).toBeNull()
+    expect(overviewFallback('details', parseRoute('#/'))).toBeNull()
+    // A reader who left the Overview before the fetch failed is not moved.
+    expect(overviewFallback('overview', parseRoute('#/?view=classes'))).toBeNull()
+  })
+
+  it('shows no fallback notice on Details when overview.json is published', () => {
+    const h = renderToStaticMarkup(<App summary={S6()} loadError={null} initialHash="#/?view=details" overview={OV6()} />)
+    expect(h).not.toContain('ov-fallback')
+  })
+
+  it('explains a missing overview.json on the Overview tab in one sentence, and ends an error with one full stop', () => {
+    const missing = renderToStaticMarkup(<OverviewPage doc={null} error="data/latest/overview.json answered 404" notPublished />)
+    expect(missing).toContain('It appears after the next nightly run. The full results are on the')
+    expect(missing).not.toContain('answered 404')
+    const broken = renderToStaticMarkup(<OverviewPage doc={null} error="bad format" notPublished={false} />)
+    expect(broken).toContain('bad format. The full results')
+    const dotted = renderToStaticMarkup(<OverviewPage doc={null} error="bad format." notPublished={false} />)
+    expect(dotted).toContain('bad format. The full results')
   })
 
   it('has the five tabs, Overview first', () => {

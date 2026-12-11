@@ -553,3 +553,5 @@ table.dectbl .dec-descriptive{font-weight:600;color:var(--warn-ink);background:v
 .ov-empty,.ov-missing{color:var(--muted);font-size:13.5px}
 @media (max-width:860px){.ov-qs,.ov-two,.ov-chartgrid,.ov-lead2,.ov-kv,.ov-primer-q,.ov-q2{grid-template-columns:1fr}.ov h1{font-size:26px}}
 .ov-qright{margin-left:auto}
+/* Shown on Details when the Overview's data is not published and the page opened Details instead (#252). */
+.ov-fallback{margin:0 0 14px;padding:8px 12px;border-left:3px solid var(--ov-tpot);background:var(--ov-band);color:var(--muted);font-size:13.5px}

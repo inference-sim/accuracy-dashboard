@@ -4,7 +4,7 @@
  * a filter never shows a stale aggregate (B3). State (selected row, tier, filters) lives in
  * the URL hash for deep-linking (route.ts).
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { flattenPoints, aggregatePair, hasAnyEstimate, latestPerConfig, type FlatPoint } from './aggregate'
 import { fetchOverview, OverviewNotPublished, shouldFetchOverview, type OverviewDoc } from './overview'
 import { OverviewPage } from './components/OverviewPage'
@@ -27,7 +27,7 @@ import { Term } from './components/Term'
 import { GRADE_LABELS, inGrade } from './gradeFilter'
 import { formatCount } from './format'
 import type { RunIndex, RunRef } from './load'
-import { DEFAULT_ROUTE, FIGURE_MODES, GRADE_FILTERS, parseRoute, routeToHash, type FigureMode, type RouteState, type View, VIEWS } from './route'
+import { DEFAULT_ROUTE, FIGURE_MODES, GRADE_FILTERS, overviewFallback, parseRoute, routeToHash, type FigureMode, type RouteState, type View, VIEWS } from './route'
 import { buildRows } from './tree'
 import { nextSort, sortModelKeys, type SortKey, type SortSpec } from './sort'
 import { hasV3Shape, isEstimated, type GroundTruthSource, type Summary, type TierKey } from './types'
@@ -59,6 +59,7 @@ export function App({
   funnelError = null,
   overview = null,
   overviewError = null,
+  overviewNotPublished = false,
 }: {
   summary: Summary | null
   /** The second run's snapshot for the A-vs-B compare view; null = single-run mode. */
@@ -77,10 +78,16 @@ export function App({
   /** Test seam: the Overview's data (overview.json). In the browser it is fetched when the Overview opens. */
   overview?: OverviewDoc | null
   overviewError?: string | null
+  /** Test seam: overview.json was not published, as the browser learns when its fetch answers 404 (#252). */
+  overviewNotPublished?: boolean
 }) {
+  const [startRoute] = useState<RouteState>(() => parseRoute(hasWindow ? window.location.hash : (initialHash ?? '')))
   const [route, setRoute] = useState<RouteState>(() =>
-    parseRoute(hasWindow ? window.location.hash : (initialHash ?? '')),
+    overviewNotPublished ? (overviewFallback(startRoute.view, startRoute) ?? startRoute) : startRoute,
   )
+  // The live route, for the Overview fetch's failure handler, which runs after the reader may have moved on.
+  const routeRef = useRef(route)
+  routeRef.current = route
   const [sort, setSort] = useState<SortSpec | null>(null)
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   const [classesDoc, setClassesDoc] = useState<ClassesDoc | null>(classes)
@@ -90,7 +97,9 @@ export function App({
   const [funnelMissing, setFunnelMissing] = useState(false)
   const [overviewDoc, setOverviewDoc] = useState<OverviewDoc | null>(overview)
   const [overviewFail, setOverviewFail] = useState<string | null>(overviewError)
-  const [overviewMissing, setOverviewMissing] = useState(false)
+  const [overviewMissing, setOverviewMissing] = useState(overviewNotPublished)
+  // Set when the Overview's data turned out not to be published and the page moved to Details instead (#252).
+  const [overviewFellBack, setOverviewFellBack] = useState(overviewNotPublished)
 
   useEffect(() => {
     if (!hasWindow) return
@@ -135,8 +144,19 @@ export function App({
       .then((doc) => live && setOverviewDoc(doc))
       .catch((e: Error) => {
         if (!live) return
-        setOverviewMissing(e instanceof OverviewNotPublished)
+        const missing = e instanceof OverviewNotPublished
+        setOverviewMissing(missing)
         setOverviewFail(e.message)
+        // No overview.json on this site (a new site, or code deployed before the nightly that writes the file): a visit that
+        // opened on the Overview goes to Details with a notice instead of an Overview with nothing on it (#252). A reader who
+        // clicked the Overview tab from another tab stays there and reads the tab's own explanation.
+        const next = missing ? overviewFallback(startRoute.view, routeRef.current) : null
+        if (next) {
+          setOverviewFellBack(true)
+          setRoute(next)
+          // replace, not a new history entry, so Back does not return to the empty Overview; the hashchange loads summary.json.
+          if (hasWindow) window.location.replace(routeToHash(next))
+        }
       })
     return () => {
       live = false
@@ -243,6 +263,11 @@ export function App({
 
   return (
     <Shell view="details" onView={(view) => update({ view, sel: null })}>
+      {overviewFellBack && (
+        <p className="ov-fallback" role="status">
+          The Overview is not published for this site yet; it appears after the next nightly run. These are the full results.
+        </p>
+      )}
       <ErrorBoundary resetKey={route.sel}>
         <Overview
           summary={summary}

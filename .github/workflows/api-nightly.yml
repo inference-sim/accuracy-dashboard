@@ -147,6 +147,8 @@ jobs:
     # The staging this night built: promote reads it from here, so a rerun of promote (a new run_attempt) still finds it.
     outputs:
       site_id: ${{ steps.stage.outputs.site_id }}
+      # "false" when a summary was published but its overview.json could not be built or checked; overview-check turns the run red.
+      overview_written: ${{ steps.overview.outputs.written }}
     env:
       NIGHTLY_STORE: ${{ vars.NIGHTLY_STORE }}
       DOWNLOAD_WORKERS: ${{ vars.NIGHTLY_DOWNLOAD_WORKERS || '4' }}
@@ -520,19 +522,23 @@ jobs:
             python3 orchestrator/build_classes.py build --summary data/latest/summary.json --supplemental data/supplemental/classes --out data/latest/classes.json
           fi
       - name: Build the Overview data (overview.json) from the night's summary
+        id: overview
         run: |
           set -euo pipefail
           # The Overview's points, derived from summary.json alone (orchestrator/build_overview.py): validated against
           # schemas/overview.v1.json and checked to be this summary's (its sha256, snapshot and points). A file that fails is removed
-          # with the stale one, so the page never shows another night's points beside this night's summary; the night does not fail.
+          # with the stale one, so the page never shows another night's points beside this night's summary. The night still
+          # publishes (the site then opens Details, #252), and the overview-check job at the end turns the run red.
           if [ -f data/latest/summary.json ]; then
             if python3 orchestrator/build_overview.py build --summary data/latest/summary.json --out data/latest/overview.json.new \
                  --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
                && python3 orchestrator/build_overview.py check data/latest/overview.json.new --summary data/latest/summary.json; then
               mv data/latest/overview.json.new data/latest/overview.json
+              echo "written=true" >> "$GITHUB_OUTPUT"
             else
               rm -f data/latest/overview.json.new data/latest/overview.json
-              echo "::warning title=overview.json not written::build_overview.py could not build or check it; the Overview has no data tonight"
+              echo "written=false" >> "$GITHUB_OUTPUT"
+              echo "::error title=overview.json not written::build_overview.py could not build or check it; the Overview has no data tonight and the site opens Details"
             fi
           fi
       # Row 12 of the funnel (the units whose inputs are recoverable) is the dump's own records: whether each anchor unit's kept record
@@ -832,3 +838,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref "${GITHUB_REF_NAME}"
+
+  # ----------------------------------------------------------------- 7. overview-check
+  # A night whose overview.json could not be built still publishes everything else (the site opens Details instead, #252), but it
+  # must not look green: this job runs last and fails the run, so a missing Overview is seen the next morning, not found by a reader.
+  overview-check:
+    needs: [run-night, promote, pages]
+    if: ${{ always() && needs.run-night.outputs.overview_written == 'false' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail the run when overview.json was not written
+        run: |
+          echo "::error title=overview.json not written::the night published without the Overview's data; see the run-night step 'Build the Overview data'"
+          exit 1
