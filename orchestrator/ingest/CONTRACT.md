@@ -68,13 +68,15 @@ The summary builder refuses to publish a contract holding a failed point unless 
 
 ### `points.csv`
 
-The per-point columns `build_summary.py` already reads (`EXPECTED_HEADER`), then two more:
+The per-point columns `build_summary.py` already reads (`EXPECTED_HEADER`), then throughput per GPU, then the grade and two more:
 
 ```
-scenario,model,gpu,label,concurrency,meas_tpot_us,pred_tpot_us,meas_ttft_us,pred_ttft_us,estimate_tpot_us,estimate_ttft_us,grade,point_id,measured_date
+scenario,model,gpu,label,concurrency,meas_tpot_us,pred_tpot_us,meas_ttft_us,pred_ttft_us,estimate_tpot_us,estimate_ttft_us,meas_tput_per_gpu,pred_tput_per_gpu,estimate_tput_per_gpu,grade,point_id,measured_date
 ```
 
 `estimate_tpot_us` and `estimate_ttft_us` are `blis estimate`'s figure for the same point (`0.0` means absent — not run or refused).
+
+`meas_tput_per_gpu`, `pred_tput_per_gpu` and `estimate_tput_per_gpu` are throughput per GPU (#251, `throughput.py`): prompt plus output tokens per second over every GPU of the deployment, prefill GPUs included, InferenceX's `tput_per_gpu`. `0.0` means absent, as in every other column; a source with no throughput (ConfigIQ) writes `0.0`. The measured side is the row's `tput_per_gpu`, averaged over the unit's measurements. A single-turn point's predicted side is computed like its two means, from the Result's request rows over the main phase only: the completed requests' tokens over the span from the first one's arrival to the last one's end, over the Result's own GPU count (its cluster `total_tok_s` over its cluster `total_tokens_per_second_per_gpu`). An agentic point's is the Result's cluster `total_tokens_per_second_per_gpu`, as its means are the Result's cluster figures. A point's grade never depends on throughput.
 
 - Latencies are **microseconds**. Measured values come from the InferenceX row; predicted values from BLIS.
 - A measured and a predicted value are compared only under one definition (DEV-8). The scorer compares the two figures under the InferenceX client's definitions (`result.CLIENT_DEFINITIONS`): `ttft_mean_ms` is the mean over requests of each request's TTFT, and `tpot_mean_ms` the mean, over requests with two or more output tokens, of each request's (E2E - TTFT) / (output tokens - 1), both over the measured window in milliseconds, unfinished requests excluded. The Result's own validation refuses a figure whose identifier is not in the metric registry; comparing the simulator's definitions with these before scoring waits for a simulator command that prints them.

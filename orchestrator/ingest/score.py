@@ -51,6 +51,7 @@ import blis_commands as bc  # noqa: E402
 import build as bld  # noqa: E402
 import contamination  # noqa: E402
 import support as sp  # noqa: E402
+import throughput as tput  # noqa: E402
 
 AGENTIC_LABEL = "agentx"
 
@@ -1121,7 +1122,7 @@ def score_point(entry: dict, pull_dir: Path, work: Path, env: Env, *, simulate: 
     except result.ResultError as e:
         o.reasons = [f"blis_refused:{e.slug}"]
         return o
-    est_ttft_us, est_tpot_us = _run_estimate_us(estimate_argv(argv), f"estimate\0{key}",
+    est_ttft_us, est_tpot_us, est_tput = _run_estimate_us(estimate_argv(argv), f"estimate\0{key}",
                                                 work / "results" / f"{pid}.estimate.json", env,
                                                 runner=lambda a, timeout, cwd: run_capped(a, timeout=timeout, max_rss_mb=env.max_rss_mb, cwd=cwd))
 
@@ -1157,6 +1158,9 @@ def score_point(entry: dict, pull_dir: Path, work: Path, env: Env, *, simulate: 
                  round(float(m["mean_ttft"]) * 1e6, 3), round(pttft, 3),
                  round(est_tpot_us, 3) if est_tpot_us is not None else 0.0,
                  round(est_ttft_us, 3) if est_ttft_us is not None else 0.0,
+                 # Throughput per GPU (throughput.py): an agentic point's TTFT and TPOT are the Result's cluster figures,
+                 # and so is its throughput.
+                 tput.csv(tput.measured(m)), tput.csv(tput.cluster_figure(doc, tput.TOTAL_PER_GPU)), tput.csv(est_tput),
                  None, pid, ident["measured_date"]]     # the grade column is filled by grade_outcome
     return o
 
@@ -1228,10 +1232,11 @@ def _run_result(o: Outcome, argv: list[str], key: str, cache: Path, env: Env, wo
     return doc
 
 
-def _run_estimate_us(argv: list[str], key: str, cache: Path, env: Env, runner=None) -> tuple[float | None, float | None]:
+def _run_estimate_us(argv: list[str], key: str, cache: Path, env: Env, runner=None) -> tuple[float | None, float | None, float | None]:
     """blis estimate's ttft_mean_ms/tpot_mean_ms for the same point a `blis replay` argv just
-    scored, in microseconds -- best-effort and silent: any failure (timeout, OOM, a refusal, no
-    metrics) returns (None, None). blis estimate is a secondary, optional figure beside blis
+    scored, in microseconds, and its cluster total_tokens_per_second_per_gpu (throughput.py) --
+    best-effort and silent: any failure (timeout, OOM, a refusal, no metrics) returns
+    (None, None, None), and a Result without the throughput figure leaves only that one None. blis estimate is a secondary, optional figure beside blis
     replay's predicted; it never sets a point's reasons or changes its grade. argv is the
     replay's own command line with "replay" swapped for "estimate" (the same trace-source,
     sim-config and result flags are registered on both, so no other flag changes)."""
@@ -1243,21 +1248,25 @@ def _run_estimate_us(argv: list[str], key: str, cache: Path, env: Env, runner=No
             doc, raw, _ = result.run(argv, blis=env.blis, cwd=str(Path(env.blis).parent), timeout=env.timeout_s,
                                      runner=runner)
         except (subprocess.TimeoutExpired, MemoryExceeded, result.RunFailed, result.ResultError):
-            return None, None
+            return None, None, None
         cache.parent.mkdir(parents=True, exist_ok=True)
         cache.write_bytes(raw)
         key_path.write_text(key)
     try:
-        return (result.figure(doc, result.TTFT_MEAN_MS) * 1e3, result.figure(doc, result.TPOT_MEAN_MS) * 1e3)
+        return (result.figure(doc, result.TTFT_MEAN_MS) * 1e3, result.figure(doc, result.TPOT_MEAN_MS) * 1e3,
+                tput.cluster_figure(doc, tput.TOTAL_PER_GPU))
     except result.ResultError:
-        return None, None
+        return None, None, None
 
 
-def _run_estimate_us_single_turn(argv: list[str], key: str, cache: Path, env: Env, ins, outs, primed: bool, header: dict, runner=None) -> tuple[float | None, float | None]:
+def _run_estimate_us_single_turn(argv: list[str], key: str, cache: Path, env: Env, ins, outs, primed: bool, header: dict, runner=None,
+                                 gpus: int | None = None) -> tuple[float | None, float | None, float | None]:
     """Single-turn estimate via the same per-request summarize as replay (primed → main-phase only).
     If the estimate Result carries per-request rows, summarize with the same ignore as replay;
     otherwise skip on primed points (no comparable figure) and fall back to Result-level means
-    for cold points."""
+    for cold points. The third figure is throughput per GPU under the same rule: from the rows over
+    `gpus` (the replay Result's count, throughput.result_gpus), or the estimate Result's cluster
+    figure where the means fall back to the Result's."""
     key_path = cache.with_suffix(".key")
     if cache.exists() and key_path.exists() and key_path.read_text() == key:
         doc = json.loads(cache.read_text())
@@ -1265,27 +1274,29 @@ def _run_estimate_us_single_turn(argv: list[str], key: str, cache: Path, env: En
         try:
             doc, raw, _ = result.run(argv, blis=env.blis, cwd=str(Path(env.blis).parent), timeout=env.timeout_s, runner=runner)
         except (subprocess.TimeoutExpired, MemoryExceeded, result.RunFailed, result.ResultError):
-            return None, None
+            return None, None, None
         cache.parent.mkdir(parents=True, exist_ok=True)
         cache.write_bytes(raw)
         key_path.write_text(key)
     # Try per-request summarize first (comparable to single-turn predicted).
     try:
         rows = result.rows(doc)
-        s = ix.summarize(rows, ins, outs, ignore=ix.main_phase_only(len(ins)) if primed else None)
+        ignore = ix.main_phase_only(len(ins)) if primed else None
+        s = ix.summarize(rows, ins, outs, ignore=ignore)
         if s.get("mean_ttft_us") is not None and s.get("mean_tpot_us") is not None:
-            return s["mean_ttft_us"], s["mean_tpot_us"]
+            return s["mean_ttft_us"], s["mean_tpot_us"], tput.from_rows(rows, gpus, ignore=ignore)
         # summarize succeeded but metrics incomplete → treat as no estimate
         if primed:
-            return None, None
+            return None, None, None
     except (result.ResultError, ValueError, KeyError):
         if primed:
-            return None, None
+            return None, None, None
     # Fallback: Result-level means (cold points, or old estimate without per-request rows).
     try:
-        return (result.figure(doc, result.TTFT_MEAN_MS) * 1e3, result.figure(doc, result.TPOT_MEAN_MS) * 1e3)
+        return (result.figure(doc, result.TTFT_MEAN_MS) * 1e3, result.figure(doc, result.TPOT_MEAN_MS) * 1e3,
+                tput.cluster_figure(doc, tput.TOTAL_PER_GPU))
     except result.ResultError:
-        return None, None
+        return None, None, None
 
 
 def estimate_argv(replay_argv: list[str]) -> list[str]:
@@ -1478,10 +1489,13 @@ def score_single_turn(o: Outcome, entry: dict, env: Env, work: Path, b: st.Built
     # main-phase only (primed points include warm-up copies in the Result-level means).
     # If the estimate Result carries per-request rows, summarize them with the same ignore;
     # otherwise skip the estimate on primed points until a comparable figure exists.
-    est_ttft_us, est_tpot_us = _run_estimate_us_single_turn(
+    # Throughput per GPU (throughput.py), from the same main-phase rows as the two means, over the Result's own GPU count.
+    gpus = tput.result_gpus(doc)
+    pred_tput = tput.from_rows(rows, gpus, ignore=ix.main_phase_only(len(ins)) if primed else None)
+    est_ttft_us, est_tpot_us, est_tput = _run_estimate_us_single_turn(
         estimate_argv(argv), f"estimate\0{key}", pdir / "estimate.json", env,
         ins, outs, primed, replay.header,
-        runner=lambda a, timeout, cwd: run_capped(a, timeout=timeout, max_rss_mb=env.max_rss_mb, cwd=cwd))
+        runner=lambda a, timeout, cwd: run_capped(a, timeout=timeout, max_rss_mb=env.max_rss_mb, cwd=cwd), gpus=gpus)
 
     try:
         o.engine_commit = result.engine_commit(doc)
@@ -1520,6 +1534,7 @@ def score_single_turn(o: Outcome, entry: dict, env: Env, work: Path, b: st.Built
                  round(meas_ttft_us, 3), round(s["mean_ttft_us"], 3),
                  round(est_tpot_us, 3) if est_tpot_us is not None else 0.0,
                  round(est_ttft_us, 3) if est_ttft_us is not None else 0.0,
+                 tput.csv(tput.measured(m)), tput.csv(pred_tput), tput.csv(est_tput),
                  None, pid, ident["measured_date"]]     # the grade column is filled by grade_outcome
     return o
 

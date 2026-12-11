@@ -465,9 +465,20 @@ def test_the_frozen_v2_form_is_still_checked_after_retention_prunes_every_v2_sna
 def _v3() -> dict:
     sys.path.insert(0, str(REPO / "orchestrator"))
     import build_summary_v2 as b2
-    # The builder now writes version 5, which is v3 plus an optional `decisions` block: with none, only the number differs. The v3
+    # The builder now writes version 7: v3 plus an optional `decisions` block (v5), a point's optional estimate (v6) and throughput
+    # per GPU as a third metric (v7, #251). With no decisions or estimate, a v3 document is the build without throughput. The v3
     # schema is frozen (COV-8), and these tests keep holding a v3 document to it.
-    return {**b2.build(FIXTURE / "run-a", generated_at="2026-10-23T00:00:00Z", evaluator_commit="test"), "schema_version": 3}
+    doc = b2.build(FIXTURE / "run-a", generated_at="2026-10-23T00:00:00Z", evaluator_commit="test")
+    return {**_without_throughput(doc), "schema_version": 3, "metrics": ["ttft", "tpot"]}
+
+
+def _without_throughput(x):
+    """`x` with every throughput key (v7's "tput" and "tput_per_gpu") taken out, at any depth."""
+    if isinstance(x, dict):
+        return {k: _without_throughput(v) for k, v in x.items() if k not in ("tput", "tput_per_gpu")}
+    if isinstance(x, list):
+        return [_without_throughput(v) for v in x]
+    return x
 
 
 def _first_point(doc: dict) -> dict:

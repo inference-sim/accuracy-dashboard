@@ -271,7 +271,7 @@ jobs:
           # installed by npm ci, so this step installs the browser for the locked version
           # (a no-op download when the cache above holds it; the system libraries are installed either way).
           npx playwright install --with-deps chromium
-          for v in v2 v3 v5.decisions v5.fronts; do
+          for v in v2 v3 v5.decisions v5.fronts v7; do
             rm -rf public/data dist
             mkdir -p public/data/latest
             cp testdata/render-fixture.$v.summary.json public/data/latest/summary.json

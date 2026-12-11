@@ -58,13 +58,18 @@ def _by_conc(doc, model, gpu, label_prefix):
 def test_point_error_and_shape_are_v1s_arithmetic_worked_by_hand():
     # DeepSeek-V4.1-Flash h200 TP4 sweep, run-a: (conc, meas ttft, meas tpot, pred ttft, pred tpot) in ms
     # c1 (980, 8.10, 1050, 7.20)  c2 (1210, 8.65, 1260, 7.70)  c4 (1650, 9.40, 1590, 8.55)
+    # and throughput per GPU (meas, pred) in tokens/s: c1 (1000, 1100)  c2 (1800, 1890)  c4 (3000, 3300), no estimate
     pts = _by_conc(_build(), "deepseek-v4.1-flash", "h200", "dp1 · ep1 · pp1 · tp4")
-    assert pts[1]["error_pct"] == {"ttft": 7.1429, "tpot": -11.1111}          # 1050/980-1, 7.20/8.10-1
-    assert pts[4]["error_pct"] == {"ttft": -3.6364, "tpot": -9.0426}
-    assert pts[1]["shape"] == {"ttft": None, "tpot": None}                      # the anchor
+    assert pts[1]["error_pct"] == {"ttft": 7.1429, "tpot": -11.1111, "tput": 10.0}   # 1050/980-1, 7.20/8.10-1, 1100/1000-1
+    assert pts[4]["error_pct"] == {"ttft": -3.6364, "tpot": -9.0426, "tput": 10.0}
+    assert pts[2]["error_pct"]["tput"] == 5.0
+    assert pts[1]["measured"]["tput_per_gpu"] == 1000.0 and pts[1]["predicted"]["tput_per_gpu"] == 1100.0
+    assert pts[1]["shape"] == {"ttft": None, "tpot": None, "tput": None}        # the anchor
+    # throughput's shape, re-anchored at c1 like the latencies': (1890/1100) / (1800/1000) - 1, (3300/1100) / (3000/1000) - 1
+    assert pts[2]["shape"]["tput"] == -4.5455 and pts[4]["shape"]["tput"] == 0.0
     # c4: (1590/1050) / (1650/980) - 1 = -10.0606%;  (8.55/7.20) / (9.40/8.10) - 1 = +2.3271%
-    assert pts[4]["shape"] == {"ttft": -10.0606, "tpot": 2.3271}
-    assert pts[2]["shape"] == {"ttft": -2.8099, "tpot": 0.1445}
+    assert pts[4]["shape"] == {"ttft": -10.0606, "tpot": 2.3271, "tput": 0.0}
+    assert pts[2]["shape"] == {"ttft": -2.8099, "tpot": 0.1445, "tput": -4.5455}
 
 
 def test_a_drafter_is_part_of_the_deployment_row_label():
@@ -354,7 +359,7 @@ def test_a_spec_and_a_no_spec_sweep_of_one_layout_are_two_rows_each_with_its_own
     for t in rows.values():
         concs = [p["concurrency"] for p in t["rows"]]
         assert concs == sorted(set(concs))                      # one point per concurrency
-        assert t["rows"][0]["shape"] == {"ttft": None, "tpot": None}  # each row's anchor
+        assert t["rows"][0]["shape"] == {"ttft": None, "tpot": None, "tput": None}  # each row's anchor
 
 
 def test_a_sweep_with_two_points_at_one_concurrency_is_refused_not_built():
@@ -388,12 +393,12 @@ def test_every_metric_block_of_a_v3_summary_is_too_few_points_under_the_minimum(
             for kind in ("mape", "shape"):
                 b = node["metrics"][tier][kind]
                 seen.append((node["level"], b["n"]))
-                for m in ("ttft", "tpot"):
+                for m in ("ttft", "tpot", "tput"):
                     assert b[m] in (None, "too few points") or b["n"] >= 10, (node["level"], tier, kind, b)
         for r in node.get("rows", []):
             if r["level"] != "point":
                 walk(r)
-    assert doc["totals"]["all"]["mape"] == {"ttft": "too few points", "tpot": "too few points", "n": 9}
+    assert doc["totals"]["all"]["mape"] == {"ttft": "too few points", "tpot": "too few points", "tput": "too few points", "n": 9}
     for m in doc["matrix"]:
         walk(m)
     assert {lvl for lvl, _ in seen} == {"model", "workload", "gpu", "topology"}
@@ -523,7 +528,7 @@ def test_two_inferencex_runs_of_one_measurement_are_shown_once_as_their_mean():
     assert doc["coverage"]["graded"] == 10 and len(_points(doc)) == 9 and doc["coverage"]["repeat_runs_folded"] == 1
     # one curve again, so the trend is the same three-point sweep as without the twin
     assert all(q["sweep_id"] == pts[1]["sweep_id"] for q in pts.values())
-    assert pts[1]["shape"] == {"ttft": None, "tpot": None} and pts[4]["shape"]["ttft"] is not None
+    assert pts[1]["shape"] == {"ttft": None, "tpot": None, "tput": None} and pts[4]["shape"]["ttft"] is not None
 
 
 def test_runs_with_different_blis_inputs_are_not_folded():

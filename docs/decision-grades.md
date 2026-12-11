@@ -2,7 +2,7 @@
 
 Closeness grades say how near BLIS is to one measured point. Decision grades say whether BLIS picks the right configurations. An operator who chooses a serving configuration looks at several of them at several concurrencies, and keeps the ones that no other configuration beats. This page says how the dashboard grades that choice (design v5.0.0, section 15.6), what it publishes and how to read it.
 
-The code is `orchestrator/ingest/decision_grades.py` (the grades), `decision_cases.py` (which points form a case) and `decision_run.py` (the decision stage). The summary carries the result as its `decisions` block (`schemas/summary.v6.json`).
+The code is `orchestrator/ingest/decision_grades.py` (the grades), `decision_cases.py` (which points form a case) and `decision_run.py` (the decision stage). The summary carries the result as its `decisions` block (`schemas/summary.v7.json`).
 
 ## The three grades
 

@@ -46,7 +46,13 @@ import headline as hl  # noqa: E402
 SCHEMAS = {2: (REPO / "schemas" / "summary.v2.json", REPO / "schemas" / "fidelity.v2.json"),
            3: (REPO / "schemas" / "summary.v3.json", None),      # v3 defines no fidelity schema: the per-point record is the substrate's (SUB-19)
            5: (REPO / "schemas" / "summary.v5.json", None),      # v5 is v3 plus `decisions`; v4 (coverage.by_source) is never written by the builder
-           6: (REPO / "schemas" / "summary.v6.json", None)}      # v6 is v5 plus a point's optional estimate/estimate_error_pct
+           6: (REPO / "schemas" / "summary.v6.json", None),      # v6 is v5 plus a point's optional estimate/estimate_error_pct
+           7: (REPO / "schemas" / "summary.v7.json", None)}      # v7 is v6 plus throughput per GPU as a third metric (#251)
+
+
+def metrics_of(version: int) -> tuple[str, ...]:
+    """The metrics a summary of this schema version carries: v7 adds throughput per GPU (#251) to TTFT and TPOT."""
+    return ("ttft", "tpot", "tput") if version >= 7 else ("ttft", "tpot")
 
 
 def validator(version: int):
@@ -104,10 +110,13 @@ def problems(doc: dict) -> list[str]:
         if p["point_id"] != min(ids):
             out.append(f"{p['point_id'][:12]}: a folded point's id must be the smallest of its runs'")
         folded += [i for i in ids if i != p["point_id"]]
-        for m in ("ttft_ms", "tpot_ms"):
-            vals = [r["measured"][m] for r in rs]
+        for m in ("ttft_ms", "tpot_ms") + (("tput_per_gpu",) if version >= 7 else ()):
+            vals = [r["measured"].get(m) for r in rs]
+            if m == "tput_per_gpu":
+                # A run without a throughput is left out of the mean (build_summary_v2.merge_repeats).
+                vals = [x for x in vals if x is not None]
             shown = (p.get("measured") or {}).get(m)
-            if None not in vals and shown is not None and abs(sum(vals) / len(vals) - shown) > METRIC_TOLERANCE:
+            if vals and None not in vals and shown is not None and abs(sum(vals) / len(vals) - shown) > METRIC_TOLERANCE:
                 out.append(f"{p['point_id'][:12]}: measured {m} {shown} isn't the mean of its runs")
     if len(folded) != len(set(folded)) or set(folded) & (set(scored) | {n["point_id"] for n in ns}):
         out.append("a folded repeat run also appears as another point")
@@ -180,7 +189,9 @@ def _v3_problems(doc: dict, pts: list[dict]) -> list[str]:
                          "release": p["fidelity"]["run_release"], "grade": p["fidelity"]["grade"],
                          "meas_ttft_us": _us(r["measured"].get("ttft_ms")), "meas_tpot_us": _us(r["measured"].get("tpot_ms")),
                          "pred_ttft_us": _us((p.get("predicted") or {}).get("ttft_ms")),
-                         "pred_tpot_us": _us((p.get("predicted") or {}).get("tpot_ms"))})
+                         "pred_tpot_us": _us((p.get("predicted") or {}).get("tpot_ms")),
+                         "meas_tput_per_gpu": r["measured"].get("tput_per_gpu") or 0.0,
+                         "pred_tput_per_gpu": (p.get("predicted") or {}).get("tput_per_gpu") or 0.0})
     g5 = [{**n, "build": {"release": n["run_release"]}, "release": n["run_release"]} for n in ns]
     out += [f"grade: {x}" for x in gr.check(runs + g5 + [{**f, "grade": gr.G5, "g5_reason": {"code": gr.G5_CODES[0]}}
                                                         for f in failed], engine)]
@@ -215,7 +226,7 @@ def _v3_problems(doc: dict, pts: list[dict]) -> list[str]:
     out += [f"headline: {x}" for x in hl.check(head)]
     out += [f"COV-11: {x}" for x in hl.check_document(doc)]
     again = hl.headline(runs + g5)
-    for m in ("ttft", "tpot"):
+    for m in metrics_of(doc["schema_version"]):
         a, b = head["headline"][m], again["headline"][m]
         if a["n"] != b["n"] or (isinstance(a["mape"], float) != isinstance(b["mape"], float)) or \
                 (isinstance(a["mape"], float) and abs(a["mape"] - b["mape"]) > HEADLINE_TOLERANCE):
@@ -349,15 +360,15 @@ def _mean_abs(values):
     return (sum(vals) / len(vals) if vals else None), len(vals)
 
 
-def recompute(pts: list[dict], tier: str) -> dict:
+def recompute(pts: list[dict], tier: str, metrics: tuple[str, ...] = ("ttft", "tpot")) -> dict:
     """A metric block's mape/shape from its points, as build_summary.aggregate computes it."""
     if tier == "measured_or_resolved":
         pts = [p for p in pts if p["tier"] == "measured_or_resolved"]
     out = {}
     for kind, get in (("mape", lambda p, m: (p.get("error_pct") or {}).get(m)),
                       ("shape", lambda p, m: (p.get("shape") or {}).get(m))):
-        (t, nt), (o, no) = (_mean_abs([get(p, m) for p in pts]) for m in ("ttft", "tpot"))
-        out[kind] = {"ttft": t, "tpot": o, "n": max(nt, no)}
+        figs = {m: _mean_abs([get(p, m) for p in pts]) for m in metrics}
+        out[kind] = {**{m: f[0] for m, f in figs.items()}, "n": max(f[1] for f in figs.values())}
     return out
 
 
@@ -374,11 +385,11 @@ def _metric_problems(where: str, node: dict, pts: list[dict], doc_version: int =
     if node["coverage"]["scored"] != len(pts):
         out.append(f"{where}: coverage.scored {node['coverage']['scored']} != its {len(pts)} points")
     for tier in TIERS:
-        want, got = recompute(pts, tier), node["metrics"][tier]
+        want, got = recompute(pts, tier, metrics_of(doc_version)), node["metrics"][tier]
         for kind in ("mape", "shape"):
             if got[kind]["n"] != want[kind]["n"]:
                 out.append(f"{where}: {tier} {kind} n {got[kind]['n']} != {want[kind]['n']} from its points")
-            for m in ("ttft", "tpot"):
+            for m in metrics_of(doc_version):
                 a, b = got[kind][m], want[kind][m]
                 if doc_version >= 3 and a == hl.TOO_FEW:
                     # Published as too few points: the points under it must be fewer than the minimum.

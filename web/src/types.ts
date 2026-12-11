@@ -355,7 +355,7 @@ export interface HeadlineBlock {
 
 export interface Summary {
   /** 5 is v3 plus the optional `decisions` block; 6 is 5 plus a point's optional estimate/estimate_error_pct. */
-  schema_version: 1 | 2 | 3 | 5 | 6
+  schema_version: 1 | 2 | 3 | 5 | 6 | 7
   snapshot_id: string
   generated_at: string
   provenance: Provenance
