@@ -89,7 +89,7 @@ export function Dropdown({ value, options, onChange, className = '', disabled = 
     <div className={`dd${open ? ' open' : ''}${disabled ? ' disabled' : ''}`} ref={rootRef}>
       <button
         type="button"
-        className={`dd-trigger box ${className}`}
+        className={`dd-trigger ${className}`}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={ariaLabel}

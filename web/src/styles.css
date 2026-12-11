@@ -54,8 +54,6 @@ h2.viewhead{margin:0 0 6px;font-size:22px;font-weight:600;letter-spacing:-0.01em
 .toggle.on .sw{background:var(--accent)}
 .toggle.on .sw .dot{left:13px}
 .flt{font-size:11.5px;font-family:var(--font-mono);color:var(--muted);display:inline-flex;align-items:center;gap:5px}
-.flt .box{border:1px solid var(--line-strong);border-radius:4px;padding:2px 8px;background:var(--panel);color:var(--ink)}
-.flt .box .car{color:var(--muted);margin-left:4px;font-size:9px}
 .tierseg{display:inline-flex;border:1px solid var(--line-strong);border-radius:5px;overflow:hidden;font-size:11px;font-family:var(--font-mono)}
 .tierseg span{padding:3px 9px;color:var(--muted)}
 .tierseg span.on{background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
@@ -131,8 +129,8 @@ thead tr.col th button.sortbtn {
   font: inherit; font-weight: 600; color: inherit;
 }
 thead tr.col th button.sortbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.rail .pill, .ver, .dl, .tierseg span, .flt .box { cursor: default; }
-.tierseg span.clk, .flt .box.clk, .dl[href] { cursor: pointer; }
+.rail .pill, .ver, .dl, .tierseg span { cursor: default; }
+.tierseg span.clk, .dl[href] { cursor: pointer; }
 .tierseg span.clk:hover { background: var(--line); }
 .toggle.clk { cursor: pointer; }
 .toggle.disabled { cursor: not-allowed; opacity: 0.75; }
@@ -496,7 +494,9 @@ table.dectbl .dec-descriptive{font-weight:600;color:var(--warn-ink);background:v
 .ov-seg button+button{border-left:1px solid var(--line-strong)}
 .ov-seg button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
 .ov-seg button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.ov select{font:12px var(--font-mono);color:var(--ink);background:var(--panel);border:1px solid var(--line-strong);border-radius:6px;padding:5px 8px;max-width:100%}
+.ov-ctrls .dd{min-width:0;max-width:100%}
+.ov-ctrls .dd-trigger{max-width:100%}
+.ov-ctrls .dd-label{min-width:0}
 .ov-ctrls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .ov-bh{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}
 .ov-bh h3{margin:0;font-size:15px}
