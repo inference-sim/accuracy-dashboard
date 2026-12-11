@@ -64,6 +64,17 @@ TIER_UNSCORABLE = "UNSCORABLE"
 SCHEMA_TIERS = ["measured_or_resolved", "all"]
 
 MIN_SHAPE_POINTS = 3  # a sweep with < 3 concurrencies has no shape (RFC §4.4)
+
+# The per-point figures. TTFT and TPOT are latencies in microseconds; throughput per GPU (#251) is tokens per second per GPU, so
+# its columns are named for that unit and not `_us`. A row that has no throughput columns (a v1 signedprobe CSV) simply has no
+# throughput figure: every reader below takes it with .get().
+LATENCY_METRICS = ("ttft", "tpot")
+METRICS = LATENCY_METRICS + ("tput",)
+
+
+def col(side: str, metric: str) -> str:
+    """The row column of one side ("meas", "pred" or "estimate") of one metric."""
+    return f"{side}_tput_per_gpu" if metric == "tput" else f"{side}_{metric}_us"
 FALLBACK_NOISE_FLOOR_PCT = 1.6  # corpus-wide median; documented fallback only (RFC §4.4)
 
 
@@ -245,12 +256,12 @@ def sweep_shape(points: list[dict[str, Any]], metric: str, pred_col: str | None 
     where meas_relative = meas/meas_anchor -- identical to metricscore, both anchors cancelled to
     the same surviving point. Returns {} (no shape) if < 3 points survive.
 
-    pred_col names the predicted-side column; default pred_{metric}_us (blis replay's figure).
-    Pass estimate_{metric}_us for blis estimate's shape over the same sweep -- the formula and
+    pred_col names the predicted-side column; default col("pred", metric) (blis replay's figure).
+    Pass col("estimate", metric) for blis estimate's shape over the same sweep -- the formula and
     the "0 means absent" convention are identical, only the column differs.
     """
-    pcol, mcol = pred_col or f"pred_{metric}_us", f"meas_{metric}_us"
-    usable = [p for p in points if p[mcol] > 0 and p[pcol] > 0]
+    pcol, mcol = pred_col or col("pred", metric), col("meas", metric)
+    usable = [p for p in points if (p.get(mcol) or 0) > 0 and (p.get(pcol) or 0) > 0]
     usable.sort(key=lambda p: p["concurrency"])
     if len(usable) < MIN_SHAPE_POINTS:
         return {}
@@ -283,16 +294,15 @@ def aggregate(points: list[dict[str, Any]], tier: str) -> dict[str, Any]:
         pts = [p for p in points if p["tier"] == "measured_or_resolved"]
     else:
         pts = points  # all
-    mape_ttft = mean_abs([p["mape_ttft"] for p in pts])
-    mape_tpot = mean_abs([p["mape_tpot"] for p in pts])
-    shape_ttft = mean_abs([p["shape_ttft"] for p in pts])
-    shape_tpot = mean_abs([p["shape_tpot"] for p in pts])
     noise = [p["noise_floor_pct"] for p in pts if p.get("noise_floor_pct") is not None]
-    return {
-        "mape": {"ttft": mape_ttft[0], "tpot": mape_tpot[0], "n": max(mape_ttft[1], mape_tpot[1])},
-        "shape": {"ttft": shape_ttft[0], "tpot": shape_tpot[0], "n": max(shape_ttft[1], shape_tpot[1])},
-        "noise_floor_pct": (sum(noise) / len(noise)) if noise else FALLBACK_NOISE_FLOOR_PCT,
-    }
+    out = {"noise_floor_pct": (sum(noise) / len(noise)) if noise else FALLBACK_NOISE_FLOOR_PCT}
+    # Throughput joins the block only for points that carry its columns (v2 contracts), so a v1 block is unchanged. `n` stays
+    # the larger count of the block's metrics.
+    metrics = METRICS if any(col("meas", "tput") in p for p in pts) else LATENCY_METRICS
+    for kind in ("mape", "shape"):
+        figs = {m: mean_abs([p.get(f"{kind}_{m}") for p in pts]) for m in metrics}
+        out[kind] = {**{m: f[0] for m, f in figs.items()}, "n": max(f[1] for f in figs.values())}
+    return {"mape": out["mape"], "shape": out["shape"], "noise_floor_pct": out["noise_floor_pct"]}
 
 
 def metric_block_pair(points: list[dict[str, Any]]) -> dict[str, Any]:
@@ -307,7 +317,7 @@ def enrich_points(rows: list[dict[str, Any]], noise_by_sweep: dict[tuple[str, st
     for r in rows:
         sweeps.setdefault((r["scenario"], r["label"]), []).append(r)
     for key, pts in sweeps.items():
-        for metric in ("ttft", "tpot"):
+        for metric in LATENCY_METRICS:
             for p in pts:
                 p[f"mape_{metric}"] = point_mape(p[f"pred_{metric}_us"], p[f"meas_{metric}_us"])
                 p[f"mape_estimate_{metric}"] = point_mape(p.get(f"estimate_{metric}_us"), p[f"meas_{metric}_us"])
@@ -347,6 +357,14 @@ def point_node(p: dict[str, Any]) -> dict[str, Any]:
         "error_pct": {"ttft": _r(p["mape_ttft"]), "tpot": _r(p["mape_tpot"])},
         "shape": shape,
     }
+    # Throughput per GPU (#251), on a row that carries its columns: tokens per second per GPU, null when absent.
+    has_tput = col("meas", "tput") in p
+    if has_tput:
+        node["measured"]["tput_per_gpu"] = rate(p.get(col("meas", "tput")))
+        node["predicted"]["tput_per_gpu"] = rate(p.get(col("pred", "tput")))
+        node["error_pct"]["tput"] = _r(p.get("mape_tput"))
+        if shape is not None:
+            shape["tput"] = _r(p.get("shape_tput"))
     if shape_reason:
         node["shape_reason"] = shape_reason
     # blis estimate's figure for the same point, beside predicted/error_pct (v6). Absent (not
@@ -356,6 +374,9 @@ def point_node(p: dict[str, Any]) -> dict[str, Any]:
     if est_ttft_ms is not None or est_tpot_ms is not None:
         node["estimate"] = {"ttft_ms": est_ttft_ms, "tpot_ms": est_tpot_ms}
         node["estimate_error_pct"] = {"ttft": _r(p.get("mape_estimate_ttft")), "tpot": _r(p.get("mape_estimate_tpot"))}
+        if has_tput:
+            node["estimate"]["tput_per_gpu"] = rate(p.get(col("estimate", "tput")))
+            node["estimate_error_pct"]["tput"] = _r(p.get("mape_estimate_tput"))
         # The trend/shape error against blis estimate, same arithmetic as shape/shape_reason
         # above but anchored on estimate_{ttft,tpot}_us. Computed over whichever points of the
         # sweep carry a blis estimate figure, independently of the full-run shape's own anchor.
@@ -364,11 +385,18 @@ def point_node(p: dict[str, Any]) -> dict[str, Any]:
         else:
             est_shape_ttft, est_shape_tpot = p.get("shape_estimate_ttft"), p.get("shape_estimate_tpot")
             node["estimate_shape"] = {"ttft": _r(est_shape_ttft), "tpot": _r(est_shape_tpot)}
+            if has_tput:
+                node["estimate_shape"]["tput"] = _r(p.get("shape_estimate_tput"))
     return node
 
 
 def _r(v: float | None) -> float | None:
     return round(v, 4) if v is not None else None
+
+
+def rate(v: float | None) -> float | None:
+    """A throughput as summary.json stores it: tokens per second per GPU to 4 decimals, None for absent (0.0 in the CSV)."""
+    return round(v, 4) if v and v > 0 else None
 
 
 def build_matrix(sweeps, facets, vllm_by_sweep, totals_in_scope):
@@ -480,14 +508,14 @@ def assert_self_consistent(flat, totals):
             points = [p for p in points if p["tier"] == "measured_or_resolved"]
         acc, n = 0.0, 0
         for p in points:
-            v = p[field]
+            v = p.get(field)
             if v is not None:
                 acc += abs(v)
                 n += 1
         return (acc / n) if n else None, n
 
     for tier in SCHEMA_TIERS:
-        for metric in ("ttft", "tpot"):
+        for metric in [m for m in METRICS if m in totals[tier]["mape"]]:
             want = totals[tier]["mape"][metric]
             got, _ = independent_mean_abs(flat, tier, f"mape_{metric}")
             if not _close(want, got):

@@ -222,9 +222,13 @@ def cmd_contract_to_predictions(a) -> int:
             for col, v in r.items():
                 if col.startswith("pred_") and v not in ("", None):
                     try:
-                        vals[col[5:]] = float(v)
+                        x = float(v)
                     except ValueError:
-                        pass
+                        continue
+                    # 0.0 is the contract's "absent" (a point with no throughput per GPU, #251): no prediction, never a
+                    # value a pre-registration would score as a 100% error. The measured table drops non-positive values too.
+                    if x > 0:
+                        vals[col[5:]] = x
         out.append({"source": pd_.SOURCE, "unit_id": uid,
                     **({"values": vals} if vals else {"reason": "not scored by the harness" if r is None else "no prediction"})})
     harness = harness_digest(Path(a.contract, "provenance.json"))

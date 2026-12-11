@@ -14,8 +14,9 @@ import { DECISION_FRONTS, DECISION_GRADES, hasV3Shape, type Summary } from './ty
 export class SummaryLoadError extends Error {}
 
 /** The summary versions this build renders. Version 5 is version 3 plus the optional `decisions`
- *  block; version 6 is version 5 plus a point's optional `estimate`/`estimate_error_pct`. */
-export const ACCEPTED_SCHEMA_VERSIONS: readonly unknown[] = [1, 2, 3, 5, 6]
+ *  block; version 6 is version 5 plus a point's optional `estimate`/`estimate_error_pct`; version 7 is version 6 plus throughput
+ *  per GPU (`tput`) beside TTFT and TPOT, which this build does not show yet and reads past (#251). */
+export const ACCEPTED_SCHEMA_VERSIONS: readonly unknown[] = [1, 2, 3, 5, 6, 7]
 
 /** The current snapshot (CI keeps data/latest/ pointing at the newest run). */
 export const SUMMARY_URL = 'data/latest/summary.json'

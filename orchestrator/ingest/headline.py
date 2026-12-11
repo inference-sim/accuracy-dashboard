@@ -17,11 +17,20 @@ import grade as gr
 # The smallest number of points a published figure may cover (the summary schema's minimum).
 MIN_POINTS = 10
 TOO_FEW = "too few points"
+# The headline's figures: mean TTFT and TPOT, and throughput per GPU (#251). A point's grade never depends on throughput.
+METRICS = ("ttft", "tpot", "tput")
+
+
+def _col(side: str, metric: str) -> str:
+    # build_summary.col, restated: headline.py is imported without the repository root on the path.
+    return f"{side}_tput_per_gpu" if metric == "tput" else f"{side}_{metric}_us"
 
 
 def _mape(points: list[dict], metric: str):
-    errs = [abs(p[f"pred_{metric}_us"] - p[f"meas_{metric}_us"]) / p[f"meas_{metric}_us"] * 100
-            for p in points if p.get(f"meas_{metric}_us") and p.get(f"pred_{metric}_us") is not None]
+    meas, pred = _col("meas", metric), _col("pred", metric)
+    # A point counts when both sides are present: latencies are never 0, and 0.0 is the contract's "absent" for throughput.
+    errs = [abs(p[pred] - p[meas]) / p[meas] * 100
+            for p in points if p.get(meas) and p.get(pred) is not None and (metric != "tput" or p[pred] > 0)]
     return errs
 
 
@@ -52,11 +61,11 @@ def headline(points: list[dict]) -> dict:
     graded = [p for p in points if p["grade"] in gr.GRADED]
     n = len(graded)
     out = {"points": len(points), "graded": n, "not_scored": by.get(gr.G5, 0),
-           "headline": {m: figure(graded, m) for m in ("ttft", "tpot")}, "grades": {}}
+           "headline": {m: figure(graded, m) for m in METRICS}, "grades": {}}
     for g in gr.GRADED:
         pts = [p for p in graded if p["grade"] == g]
         out["grades"][g] = {"points": len(pts), "share": share(len(pts), n),
-                            **{m: figure(pts, m) for m in ("ttft", "tpot")}}
+                            **{m: figure(pts, m) for m in METRICS}}
     if sum(v["points"] for v in out["grades"].values()) + out["not_scored"] != len(points):
         raise ValueError("the grade counts do not sum to the total (COV-1)")
     return out
@@ -95,8 +104,9 @@ def check(summary_headline: dict) -> list[str]:
     for m, f in summary_headline["headline"].items():
         fig(f"headline.{m}", f)
     for g, row in summary_headline["grades"].items():
-        for m in ("ttft", "tpot"):
-            fig(f"grades.{g}.{m}", row[m])
+        for m in METRICS:
+            if m in row:
+                fig(f"grades.{g}.{m}", row[m])
     return out
 
 
@@ -111,7 +121,7 @@ def check_document(doc) -> list[str]:
         if isinstance(x, dict):
             n = x.get("n")
             if isinstance(n, int) and not isinstance(n, bool) and n < MIN_POINTS:
-                for k in ("mape", "ttft", "tpot"):
+                for k in ("mape", *METRICS):
                     v = x.get(k)
                     if isinstance(v, (int, float)) and not isinstance(v, bool):
                         out.append(f"{path}.{k}: a figure over {n} points, under the minimum {MIN_POINTS}")

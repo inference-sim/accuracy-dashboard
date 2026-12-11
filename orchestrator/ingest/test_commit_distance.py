@@ -109,7 +109,7 @@ def _outcome(*, build, engine_commit, subs=()):
     o = sc.Outcome(point_id="p" * 64, identity={}, row={"image": build["image"]}, reasons=[], build=build,
                    banner=None, subs=list(subs), engine_commit=engine_commit)
     o.fidelity = {"build": build, "args": [], "resolved": []}
-    o.csv_row = [None] * 12
+    o.csv_row = [None] * len(sc.contract.POINTS_HEADER)
     return o
 
 

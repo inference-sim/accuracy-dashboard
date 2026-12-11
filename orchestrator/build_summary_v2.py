@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Build summary.json v6 from a contract directory (orchestrator/ingest/CONTRACT.md).
+"""Build summary.json v7 from a contract directory (orchestrator/ingest/CONTRACT.md).
 
 Input: a contract directory -- points.csv, fidelity.jsonl, facets.json, not_scored.jsonl,
-failed.jsonl, provenance.json. Output: summary.json v6 (schemas/summary.v6.json).
+failed.jsonl, provenance.json. Output: summary.json v7 (schemas/summary.v7.json).
 
 The tree's arithmetic is v1's, imported from build_summary rather than copied: per-point error,
 sweep shape re-anchored at the lowest surviving concurrency, every level averaging |point
@@ -52,8 +52,9 @@ import headline as hl  # noqa: E402
 
 # 5: v3 plus the `decisions` block (schemas/summary.v5.json). v4 (v3 plus coverage.by_source, the configiq source) is a schema of
 # its own and no builder writes it. 6: v5 plus a point's optional estimate/estimate_error_pct (schemas/summary.v6.json) -- blis
-# estimate's figure beside blis replay's predicted/error_pct.
-SCHEMA_VERSION = 6
+# estimate's figure beside blis replay's predicted/error_pct. 7: v6 plus throughput per GPU (#251) as a third metric beside TTFT
+# and TPOT, on every point and in every metric block and headline figure (schemas/summary.v7.json).
+SCHEMA_VERSION = 7
 BACKLOG_TOP = 10
 
 
@@ -78,7 +79,7 @@ def read_points(directory: Path, fidelity: dict) -> list[dict]:
         for r in reader:
             r["concurrency"] = int(r["concurrency"])
             for k in ("meas_tpot_us", "pred_tpot_us", "meas_ttft_us", "pred_ttft_us",
-                      "estimate_tpot_us", "estimate_ttft_us"):
+                      "estimate_tpot_us", "estimate_ttft_us", *contract.TPUT_COLUMNS):
                 r[k] = float(r[k])
             r["tier"] = tier(fidelity[r["point_id"]]["grade"])
             rows.append(r)
@@ -89,8 +90,8 @@ def _lines(path: Path) -> list[dict]:
     return [json.loads(x) for x in path.read_text().splitlines() if x.strip()]
 
 
-MEAS_KEYS = ("meas_ttft_us", "meas_tpot_us")
-PRED_KEYS = ("pred_ttft_us", "pred_tpot_us")
+MEAS_KEYS = ("meas_ttft_us", "meas_tpot_us", "meas_tput_per_gpu")
+PRED_KEYS = ("pred_ttft_us", "pred_tpot_us", "pred_tput_per_gpu")
 
 
 def merge_repeats(rows: list[dict], facets: dict, fidelity: dict) -> tuple[list[dict], dict]:
@@ -141,12 +142,15 @@ def merge_repeats(rows: list[dict], facets: dict, fidelity: dict) -> tuple[list[
             continue
         kept = dict(g[0])
         for k in MEAS_KEYS:
-            kept[k] = sum(r[k] for r in g) / len(g)
+            # A run without the figure (0.0, absent) is left out of its mean, as score.measured leaves a measurement out.
+            vals = [r[k] for r in g if r[k] > 0]
+            kept[k] = sum(vals) / len(vals) if vals else 0.0
         kept["_curve"] = curve
         # Each run keeps its own identity (not just the shown point's), so a folded repeat inverts
         # losslessly back to one contract row per run -- the merge reads summary.json as its store.
         runs[kept["point_id"]] = [{"point_id": r["point_id"], "identity": facets[r["point_id"]]["identity"],
-                                   "measured": {"ttft_ms": _ms(r["meas_ttft_us"]), "tpot_ms": _ms(r["meas_tpot_us"])}}
+                                   "measured": {"ttft_ms": _ms(r["meas_ttft_us"]), "tpot_ms": _ms(r["meas_tpot_us"]),
+                                                "tput_per_gpu": v1.rate(r["meas_tput_per_gpu"])}}
                                   for r in g]
         out.append(kept)
     return out, runs
@@ -171,12 +175,13 @@ def enrich(rows: list[dict], facets: dict) -> "OrderedDict[str, list[dict]]":
             raise ContractError(f"sweep {sid} has two points at one concurrency")
         for p in pts:
             p["sweep_id"] = sid
-        for metric in ("ttft", "tpot"):
+        for metric in v1.METRICS:
+            meas, pred, est = v1.col("meas", metric), v1.col("pred", metric), v1.col("estimate", metric)
             for p in pts:
-                p[f"mape_{metric}"] = v1.point_mape(p[f"pred_{metric}_us"], p[f"meas_{metric}_us"])
-                p[f"mape_estimate_{metric}"] = v1.point_mape(p.get(f"estimate_{metric}_us"), p[f"meas_{metric}_us"])
+                p[f"mape_{metric}"] = v1.point_mape(p[pred], p[meas])
+                p[f"mape_estimate_{metric}"] = v1.point_mape(p.get(est), p[meas])
             sh = v1.sweep_shape(pts, metric)
-            sh_est = v1.sweep_shape(pts, metric, pred_col=f"estimate_{metric}_us")
+            sh_est = v1.sweep_shape(pts, metric, pred_col=est)
             for p in pts:
                 p[f"shape_{metric}"] = sh.get(p["concurrency"])
                 p[f"shape_estimate_{metric}"] = sh_est.get(p["concurrency"])
@@ -204,7 +209,7 @@ def metric_pair(points: list[dict]) -> dict:
     for tier, block in pair.items():
         pts = [p for p in points if tier == "all" or p["tier"] == "measured_or_resolved"]
         for kind in ("mape", "shape"):
-            for m in ("ttft", "tpot"):
+            for m in v1.METRICS:
                 if sum(1 for p in pts if p[f"{kind}_{m}"] is not None) < hl.MIN_POINTS:
                     block[kind][m] = hl.TOO_FEW
     return pair
@@ -437,7 +442,7 @@ def build(directory: Path, *, generated_at: str, evaluator_commit: str) -> dict:
         "backlog": {"top": [{"reason": r, "points": n} for r, n in bl.top(graded + g5, BACKLOG_TOP)]},
         "new_refusal_codes": new_refusal_codes(not_scored),
         "known_artefacts": [],
-        "metrics": ["ttft", "tpot"],
+        "metrics": list(v1.METRICS),
         "metricscore_comparison": None,
         "totals": totals,
         "matrix": matrix,
@@ -463,6 +468,11 @@ def decisions_of(directory: Path, facets: dict) -> dict | None:
 def _us(ms):
     """ms (as summary stores) back to the µs points.csv carries; None stays 0.0 as the CSV does."""
     return 0.0 if ms is None else round(float(ms) * 1000.0, 3)
+
+
+def _rate(v):
+    """A throughput per GPU as summary stores it, back to the CSV's form: absent (None, or a v6 summary's missing key) is 0.0."""
+    return 0.0 if v is None else float(v)
 
 
 def iter_scored(summary: dict):
@@ -514,6 +524,10 @@ def summary_to_contract(summary: dict, out: Path) -> None:
                          "meas_ttft_us": _us(meas.get("ttft_ms")), "pred_ttft_us": _us((p.get("predicted") or {}).get("ttft_ms")),
                          "estimate_tpot_us": _us((p.get("estimate") or {}).get("tpot_ms")),
                          "estimate_ttft_us": _us((p.get("estimate") or {}).get("ttft_ms")),
+                         # Throughput per GPU (#251); a point of a summary before v7 has none, and inverts to absent.
+                         "meas_tput_per_gpu": _rate(meas.get("tput_per_gpu")),
+                         "pred_tput_per_gpu": _rate((p.get("predicted") or {}).get("tput_per_gpu")),
+                         "estimate_tput_per_gpu": _rate((p.get("estimate") or {}).get("tput_per_gpu")),
                          contract.GRADE_COLUMN: fid["grade"], "point_id": pid, "measured_date": p["measured_date"]})
             fids.append({"point_id": pid, **fid})
             facets[pid] = {"framework": t["framework"], "gpu": g["label"], "identity": ident,
@@ -723,7 +737,7 @@ def main(argv=None) -> int:
     a.out.parent.mkdir(parents=True, exist_ok=True)
     a.out.write_text(dumps(summary))
     c = summary["coverage"]
-    print(f"summary.json v6 written: {a.out} (graded {c['graded']}, not scored {c['not_scored']}, "
+    print(f"summary.json v{SCHEMA_VERSION} written: {a.out} (graded {c['graded']}, not scored {c['not_scored']}, "
           f"failed {c['failed']})", file=sys.stderr)
     return 0
 

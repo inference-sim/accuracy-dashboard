@@ -988,7 +988,7 @@ def _graded(*, image="vllm/vllm-openai:v0.32.0", banner="0.32.0", subs=(), reque
     if scored:
         o.fidelity = {"build": o.build, "args": [], "resolved": [],
                       **({"requests": requests} if requests else {})}
-        o.csv_row = [None] * 12
+        o.csv_row = [None] * len(sc.contract.POINTS_HEADER)
     sc.grade_outcome(o, "0.32.0")
     return o
 
@@ -1006,7 +1006,8 @@ def test_no_point_is_g1_while_four_of_the_g1_conditions_are_not_graded():
     # coefficient, a value class per modelled field, and no resolved value that differs. No source
     # carries these yet, so each scored point names them (grade.UNCHECKED_KINDS) and is G2 at best.
     o = _graded()
-    assert o.fidelity["grade"] == "G2" and o.csv_row[11] == "G2"  # csv_row's grade column (contract.GRADE_COLUMN)
+    import contract as c
+    assert o.fidelity["grade"] == "G2" and o.csv_row[c.POINTS_HEADER.index(c.GRADE_COLUMN)] == "G2"  # its grade column
     assert o.fidelity["substitutions"] == UNCHECKED
     assert o.fidelity["run_release"] == "0.32.0"
     # build.match is not a grade input: the build decides G2 or G4 through its release alone.

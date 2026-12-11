@@ -90,3 +90,10 @@ def test_a_single_turn_point_is_scored_through_the_real_simulator(monkeypatch):
     assert ttft == pytest.approx(want_ttft, abs=5e-4) and tpot == pytest.approx(want_tpot, abs=5e-4)   # points.csv rounds to 3 places
     assert max(r["ttft_us"] for r in done) != pytest.approx(want_ttft, rel=1e-6)   # not the maximum
     assert (ttft, tpot) != (200000.0, 10000.0)                                    # not the measurement
+    # Throughput per GPU (#251). This point is cold, so the main phase is the whole run: the scorer's figure from the rows, over
+    # the Result's own GPU count (output_tok_s over output_tok_s_per_gpu), is the Result's own cluster
+    # total_tokens_per_second_per_gpu. A count read from a figure the Result does not write leaves it 0.0, and fails here.
+    want_tput = doc["metrics"]["total_tokens_per_second_per_gpu"]["value"]
+    assert want_tput > 0
+    assert float(pts[0]["pred_tput_per_gpu"]) == pytest.approx(want_tput, rel=1e-6, abs=5e-4)
+    assert float(pts[0]["meas_tput_per_gpu"]) == float(entry["row"]["metrics"]["tput_per_gpu"])

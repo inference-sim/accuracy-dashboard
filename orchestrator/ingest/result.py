@@ -53,8 +53,9 @@ CLIENT_DEFINITIONS = {
 
 
 # The other figures InferenceX reports, with the definition each has there. The dashboard compares
-# none of them yet; one is added to COMPARED_FIGURES only together with a registry metric that has
-# this definition, and check_definitions refuses the registry when it does not. The ids and keys are
+# total_tokens_per_second_per_gpu (throughput per GPU, #251; throughput.py) and none of the others
+# yet; one is added to COMPARED_FIGURES only together with a registry metric that has this
+# definition, and check_definitions refuses the registry when it does not. The ids and keys are
 # those blis-substrate#52 shipped in layer 7 (contracts/metrics/metrics.go, 41ae65f):
 #   total_tokens_per_second_per_gpu          InferenceX tput_per_gpu: (input + output tokens/s) / all GPUs
 #   output_tokens_per_second_per_decode_gpu  InferenceX output_tput_per_gpu: output tokens/s / the decode GPUs
@@ -75,7 +76,7 @@ CLIENT_RATE_DEFINITIONS = {
 }
 # The figures the harness compares with the client's. check_definitions runs for exactly these, at the
 # start of every scoring run (cli.py cmd_score).
-COMPARED_FIGURES = (TTFT_MEAN_MS, TPOT_MEAN_MS)
+COMPARED_FIGURES = (TTFT_MEAN_MS, TPOT_MEAN_MS, "total_tokens_per_second_per_gpu")
 
 # What each benchmark client's latency field is, as a definition (DEV-8; inference-sim#2128). The clients
 # call three different figures ITL, and under speculative decoding, where one step streams several tokens

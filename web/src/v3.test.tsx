@@ -234,3 +234,25 @@ describe('ground-truth sources show their own dates', () => {
     expect(() => validateSummary(raw)).toThrow(/sources/)
   })
 })
+
+describe('a v7 snapshot (throughput per GPU beside TTFT and TPOT, #251) loads and renders as v6 does', () => {
+  const v7 = () => load('render-fixture.v7.summary.json')
+  it('validates, and carries throughput on its points, which this build reads past', () => {
+    const s = v7()
+    expect(s.schema_version).toBe(7)
+    const raw = JSON.parse(readFileSync(fileURLToPath(new URL('../testdata/render-fixture.v7.summary.json', import.meta.url)), 'utf8'))
+    expect(raw.metrics).toEqual(['ttft', 'tpot', 'tput'])
+    expect(raw.headline.headline.tput).toBeDefined()
+  })
+  it('renders Details with zero console errors and no NaN or undefined', () => {
+    const { html, errors } = render(<App summary={v7()} loadError={null} initialHash="#/?view=details" />)
+    expect(errors).toEqual([])
+    expect(html).not.toMatch(/NaN|undefined/)
+    expect(html).toContain('table class="readout')
+  })
+  it('recomputes the same TTFT and TPOT aggregates as the v6 snapshot of the same contract points', () => {
+    const a = aggregatePair(flattenPoints(v7()))
+    const b = aggregatePair(flattenPoints(load('render-fixture.v6.summary.json')))
+    expect(a).toEqual(b)
+  })
+})

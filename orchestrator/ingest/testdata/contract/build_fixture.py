@@ -95,6 +95,12 @@ REQUESTS = {"client": "inferencex benchmark_serving.py", "start": "cold", "copie
 
 
 # Each scored point: identity, facets, CSV measurements (ms), predictions per run (ms), fidelity.
+# Throughput per GPU (#251), in tokens/s, on the TP4 curve only: fingerprint -> (measured, {run: predicted}). Every other point
+# writes 0.0, the contract's "absent".
+TPUT = {"a1" * 32: (1000.0, {"a": 1100.0, "b": 1150.0}),
+        "a2" * 32: (1800.0, {"a": 1890.0, "b": 1980.0}),
+        "a4" * 32: (3000.0, {"a": 3300.0, "b": 3450.0})}
+
 POINTS = [
     # DeepSeek-V4.1-Flash h200 TP4, agentic, one curve: conc 1/2/4 (shape needs >= 3).
     *[{
@@ -291,10 +297,12 @@ def write_run(name: str, run: dict, base: Path) -> Path:
                      substitutions=sc.substitutions(p["fidelity"].get("_subs", []), fid))
         fid.update(grade=g.grade, substitutions=g.substitutions, run_release=rel.version, simulator=sim)
         pttft, ptpot = p["pred"][name]
+        mtput, ptput = TPUT.get(p["row"]["recipe_fingerprint"], (0.0, {name: 0.0}))
         rows.append([f["scenario"], f["model"], f["gpu"], f["label"], ident["conc"],
                      round(p["meas"][1] * 1000, 3), round(ptpot * 1000, 3),
                      round(p["meas"][0] * 1000, 3), round(pttft * 1000, 3),
                      0.0, 0.0,      # estimate_tpot_us, estimate_ttft_us: the fixture has no blis estimate run
+                     mtput, ptput[name], 0.0,      # throughput per GPU: measured, predicted, no estimate
                      g.grade, pid, ident["measured_date"]])
         fidelity.append({"point_id": pid, **fid})
     for row, image, meas, reasons in NOT_SCORED:
