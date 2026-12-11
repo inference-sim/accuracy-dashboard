@@ -63,7 +63,8 @@ export function OverviewPage({ doc, error, notPublished }: { doc: OverviewDoc | 
       <div className={notPublished ? 'ov-missing' : 'viewerror'} role={notPublished ? 'status' : 'alert'}>
         <h3>{notPublished ? 'The Overview is not published for this site yet.' : 'Could not load the Overview.'}</h3>
         <p>
-          {error} The full results are on the <a href="#/?view=details">Details</a> tab.
+          {notPublished ? 'It appears after the next nightly run.' : error.replace(/\.?$/, '.')} The full results are on the{' '}
+          <a href="#/?view=details">Details</a> tab.
         </p>
       </div>
     )

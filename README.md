@@ -31,7 +31,8 @@ Nightly CI (.github/workflows/nightly.yml)
                    failed/partial run; no-op when inputs are unchanged
 Static site (web/)  a Vite + React SPA (built on inference-sim/leaderboard/web's stack) that
                    opens on the Overview (charts, from data/latest/overview.json) and keeps the
-                   tables on Details (from data/latest/summary.json).
+                   tables on Details (from data/latest/summary.json). A site without
+                   overview.json opens Details, with a notice, instead.
 ```
 
 ### This repo is glue + presentation only

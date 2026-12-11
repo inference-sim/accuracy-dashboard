@@ -59,6 +59,7 @@ export function App({
   funnelError = null,
   overview = null,
   overviewError = null,
+  overviewNotPublished = false,
 }: {
   summary: Summary | null
   /** The second run's snapshot for the A-vs-B compare view; null = single-run mode. */
@@ -77,10 +78,13 @@ export function App({
   /** Test seam: the Overview's data (overview.json). In the browser it is fetched when the Overview opens. */
   overview?: OverviewDoc | null
   overviewError?: string | null
+  /** Test seam: overview.json was not published, as the browser learns when its fetch answers 404 (#252). */
+  overviewNotPublished?: boolean
 }) {
-  const [route, setRoute] = useState<RouteState>(() =>
-    parseRoute(hasWindow ? window.location.hash : (initialHash ?? '')),
-  )
+  const [route, setRoute] = useState<RouteState>(() => {
+    const r = parseRoute(hasWindow ? window.location.hash : (initialHash ?? ''))
+    return overviewNotPublished && r.view === 'overview' ? { ...r, view: 'details' } : r
+  })
   const [sort, setSort] = useState<SortSpec | null>(null)
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   const [classesDoc, setClassesDoc] = useState<ClassesDoc | null>(classes)
@@ -90,7 +94,9 @@ export function App({
   const [funnelMissing, setFunnelMissing] = useState(false)
   const [overviewDoc, setOverviewDoc] = useState<OverviewDoc | null>(overview)
   const [overviewFail, setOverviewFail] = useState<string | null>(overviewError)
-  const [overviewMissing, setOverviewMissing] = useState(false)
+  const [overviewMissing, setOverviewMissing] = useState(overviewNotPublished)
+  // Set when the Overview's data turned out not to be published and the page moved to Details instead (#252).
+  const [overviewFellBack, setOverviewFellBack] = useState(overviewNotPublished)
 
   useEffect(() => {
     if (!hasWindow) return
@@ -142,6 +148,21 @@ export function App({
       live = false
     }
   }, [route.view, overviewDoc, overviewFail])
+
+  // No overview.json on this site (a new site, or code deployed before the nightly that writes the file): rather than an
+  // Overview with nothing on it, open Details and say why (#252). This runs once, when the fetch fails; a later click on the
+  // Overview tab shows the explanation itself.
+  useEffect(() => {
+    if (!overviewMissing) return
+    setOverviewFellBack(true)
+    setRoute((r) => {
+      if (r.view !== 'overview') return r
+      const next = { ...r, view: 'details' as const }
+      // replace, not a new history entry, so Back does not return to the empty Overview; the hashchange loads summary.json.
+      if (hasWindow) window.location.replace(routeToHash(next))
+      return next
+    })
+  }, [overviewMissing])
 
   const update = (next: Partial<RouteState>) => {
     const merged = { ...route, ...next }
@@ -243,6 +264,11 @@ export function App({
 
   return (
     <Shell view="details" onView={(view) => update({ view, sel: null })}>
+      {overviewFellBack && (
+        <p className="ov-fallback" role="status">
+          The Overview is not published for this site yet; it appears after the next nightly run. These are the full results.
+        </p>
+      )}
       <ErrorBoundary resetKey={route.sel}>
         <Overview
           summary={summary}

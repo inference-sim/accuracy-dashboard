@@ -342,3 +342,23 @@ def test_the_run_url_is_carried_and_checked_and_optional():
     bad = copy.deepcopy(doc)
     bad["run"]["url"] = "ftp://x"
     assert bo.problems(bad)
+
+
+def test_nightly_turns_red_when_overview_json_is_not_written():
+    """A night that cannot build overview.json still publishes (the site opens Details, #252) but must not end green."""
+    import yaml
+
+    wf = yaml.safe_load((HERE.parent / ".github" / "workflows" / "api-nightly.yml").read_text())
+    jobs = wf["jobs"]
+    step = next(s for s in jobs["run-night"]["steps"] if s.get("name", "").startswith("Build the Overview data"))
+    assert step["id"] == "overview"
+    run = step["run"]
+    ok, bad = run.split("else", 1)
+    assert 'echo "written=true" >> "$GITHUB_OUTPUT"' in ok
+    assert 'echo "written=false" >> "$GITHUB_OUTPUT"' in bad and "::error" in bad and "exit" not in run
+    assert jobs["run-night"]["outputs"]["overview_written"] == "${{ steps.overview.outputs.written }}"
+    check = jobs["overview-check"]
+    # It runs after the deploy, so the night's other data is published first, and whatever those jobs did.
+    assert {"run-night", "promote", "pages"} <= set(check["needs"])
+    assert check["if"].startswith("${{ always() &&") and "needs.run-night.outputs.overview_written == 'false'" in check["if"]
+    assert check["steps"][-1]["run"].rstrip().endswith("exit 1")

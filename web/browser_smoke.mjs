@@ -71,11 +71,15 @@ page.on('requestfailed', (r) => {
 
 let ok = true
 try {
-  // The Overview (#242) is the default page and reads overview.json; a night that did not publish it shows a notice instead.
+  // The Overview (#242) is the default page and reads overview.json. A site without that file opens Details instead, with a
+  // notice (#252): the page must then be Details with its tables, not an Overview with nothing on it.
   await page.goto(`${BASE}/#/`, { waitUntil: 'networkidle', timeout: 30000 })
-  await page.waitForSelector('.ov h1, .ov-missing, .viewerror', { timeout: 15000 }).catch(() => {})
+  await page.waitForSelector('.ov h1, .ov-fallback, .viewerror', { timeout: 15000 }).catch(() => {})
   if (await page.$('.viewerror')) problems.push('the Overview failed to load overview.json (not a missing file: an invalid one)')
-  else if (!(await page.$('.ov h1')) && !(await page.$('.ov-missing'))) problems.push('the Overview rendered neither its page nor its not-published notice')
+  else if (await page.$('.ov-fallback')) {
+    if (!page.url().includes('view=details')) problems.push(`the not-published fallback left the address at ${page.url()}, not Details`)
+    if (!(await page.waitForSelector('table.readout', { timeout: 15000 }).catch(() => null))) problems.push('the not-published fallback opened Details, but Details drew no table')
+  } else if (!(await page.$('.ov h1'))) problems.push('the Overview rendered neither its page nor the Details fallback')
   else if (await page.$('.ov h1')) {
     const ovText = await page.textContent('.ov')
     for (const bad of ['NaN', 'undefined', 'Infinity']) if (ovText && ovText.includes(bad)) problems.push(`the Overview contains "${bad}"`)
