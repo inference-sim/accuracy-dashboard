@@ -229,6 +229,29 @@ def _headline_runs(doc, metric):
     return sum(vals) / len(vals), len(vals)
 
 
+def test_each_folded_run_carries_its_own_measured_values_error_and_role_key():
+    """Every run of a folded row: its own measured TTFT and TPOT, its error against the row's shared prediction (computed here from
+    the summary's own repeat record, to well under the headline's tolerance), and its own identity's role key."""
+    s = _folded()
+    doc = bo.build(s, "0" * 64)
+    R = {c: i for i, c in enumerate(bo.RUN_COLUMNS)}
+    rk = ["|".join(str(k[f]) for f in bo.ROLE_KEY_FIELDS) for k in doc["role_keys"]]
+    want = {}
+    for *_, p in bo.leaves(s):
+        for r in p.get("repeats") or []:
+            want[r["point_id"]] = (r, p["predicted"])
+    assert len(want) == len(doc["repeat_runs"]) == 2
+    for run in doc["repeat_runs"]:
+        r, pred = want[run[R["point_id"]]]
+        for m in ("ttft", "tpot"):
+            meas = r["measured"][f"{m}_ms"]
+            assert run[R[f"measured_{m}_ms"]] == meas
+            assert run[R[f"error_{m}_pct"]] == pytest.approx((pred[f"{m}_ms"] - meas) / meas * 100.0, abs=1e-9)
+        assert rk[run[R["role_key"]]] == _role_key_string(r["identity"])
+    errs = [run[R["error_ttft_pct"]] for run in doc["repeat_runs"]]
+    assert errs[0] != errs[1]          # the two runs' measured TTFT differ, so their errors do: not the row's error twice
+
+
 def test_a_summary_with_a_folded_repeat_builds_checks_and_gives_the_headline_over_runs():
     s = _folded()
     assert s["coverage"]["repeat_runs_folded"] == 1 and s["coverage"]["graded"] == 10
@@ -254,8 +277,11 @@ def test_the_count_check_counts_folded_runs_and_refuses_a_wrong_graded_count():
 # ------------------------------------------------------------------ role keys (COV-13)
 
 def _role_key_string(identity):
-    k = bo.role_key(identity)
-    return "|".join(k[f] for f in bo.ROLE_KEY_FIELDS)
+    """roleKeyOf (web/src/aggregate.ts), joined here independently of the builder: source (inferencex when unstated), model,
+    hardware, precision, framework, benchmark_type, and the configuration hash (`recipe` before unit ids)."""
+    return "|".join(str(v) for v in (identity.get("source") or "inferencex", identity.get("model"), identity.get("hardware"),
+                                    identity.get("precision"), identity.get("framework"), identity.get("benchmark_type"),
+                                    identity.get("configuration_hash") or identity.get("recipe") or ""))
 
 
 def test_every_group_has_the_summarys_role_key_count(latest):
@@ -270,7 +296,7 @@ def test_every_group_has_the_summarys_role_key_count(latest):
         for key in ((m["model"],), (m["model"], g["label"]), (m["model"], g["label"], w["label"])):
             want.setdefault(key, set()).update(_role_key_string(i) for i in ids)
     got: dict = {}
-    rk = ["|".join(k[f] for f in bo.ROLE_KEY_FIELDS) for k in doc["role_keys"]]
+    rk = ["|".join(str(k[f]) for f in bo.ROLE_KEY_FIELDS) for k in doc["role_keys"]]
     for r in doc["points"]:
         m, g, w = doc["models"][r[C["model"]]]["model"], doc["gpus"][r[C["gpu"]]]["label"], doc["workloads"][r[C["workload"]]]["label"]
         for key in ((m,), (m, g), (m, g, w)):
