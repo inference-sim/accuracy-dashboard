@@ -16,11 +16,12 @@ def fig(value, scope="cluster"):
 
 
 def doc(total=None, per_gpu=None):
+    """A Result with its cluster output_tok_s and output_tok_s_per_gpu (what result_gpus reads)."""
     m = {}
     if total is not None:
-        m[tput.TOTAL] = fig(total)
+        m[tput.OUTPUT] = fig(total)
     if per_gpu is not None:
-        m[tput.TOTAL_PER_GPU] = fig(per_gpu)
+        m[tput.OUTPUT_PER_GPU] = fig(per_gpu)
     return {"metrics": m}
 
 
@@ -31,8 +32,13 @@ def row(i, arrival_s, e2e_s, prompt=1000, output=100, fate="completed"):
 
 def test_the_gpu_count_is_the_results_total_over_its_per_gpu_figure():
     assert tput.result_gpus(doc(total=8000.0, per_gpu=1000.0)) == 8
-    assert tput.result_gpus(doc(total=8000.0, per_gpu=1000.0004)) == 8      # rounding in the Result's own figures
+    assert tput.result_gpus(doc(total=8000.0, per_gpu=8000.0 / 8 * (1 + 1e-12))) == 8    # float rounding
     assert tput.result_gpus(doc(total=8000.0, per_gpu=1100.0)) is None      # 7.27: not a count
+    assert tput.result_gpus(doc(total=512.49 * 10.0, per_gpu=10.0)) is None  # 512.49: not a count, however large
+    # The figures the real simulator writes (v0.24.2, a glm-5 3P1D Result): 32 GPUs, prefill included.
+    assert tput.result_gpus(doc(total=32 * 151.25, per_gpu=151.25)) == 32
+    # total_tok_s is never in a Result; output_tok_s and its per-GPU form are the pair read.
+    assert tput.result_gpus({"metrics": {"total_tok_s": fig(8000.0), tput.TOTAL_PER_GPU: fig(1000.0)}}) is None
     assert tput.result_gpus(doc(total=8000.0)) is None
     assert tput.result_gpus(doc(per_gpu=1000.0)) is None
     assert tput.result_gpus(None) is None

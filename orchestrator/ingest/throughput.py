@@ -9,8 +9,10 @@ The measured side is the InferenceX row's `tput_per_gpu`, averaged over the unit
 The predicted side of a single-turn point is computed the way its TTFT and TPOT are: from the Result's per-request rows, over the
 main-phase requests only (a primed run's warm-up copies are left out, as inferencex_client.summarize leaves them out). Its tokens
 are the completed requests' prompt and output tokens, its window runs from the first such request's arrival to the last one's end,
-as the client's benchmark duration does, and the GPUs are the Result's own count: its cluster total_tok_s over its cluster
-total_tokens_per_second_per_gpu, the same window over the same GPUs. An agentic point, whose TTFT and TPOT are the Result's
+as the client's benchmark duration does, and the GPUs are the Result's own count: its cluster output_tok_s over its cluster
+output_tok_s_per_gpu, the same window over the same GPUs as its total_tokens_per_second_per_gpu (inference-sim
+cmd/result_build.go standardMetrics and throughputForms divide all three by one count). No BLIS release writes total_tok_s into a
+Result, though the registry defines it. An agentic point, whose TTFT and TPOT are the Result's
 cluster figures, takes the Result's cluster total_tokens_per_second_per_gpu.
 
 Every function returns None, never zero, when the figure cannot be formed; the contract writes None as 0.0, its "absent".
@@ -18,8 +20,11 @@ Every function returns None, never zero, when the figure cannot be formed; the c
 from __future__ import annotations
 
 TOTAL_PER_GPU = "total_tokens_per_second_per_gpu"
-TOTAL = "total_tok_s"
+OUTPUT = "output_tok_s"
+OUTPUT_PER_GPU = "output_tok_s_per_gpu"
 MEASURED_KEY = "tput_per_gpu"
+# The ratio of two figures divided by one whole count is that count to within float rounding.
+WHOLE_TOLERANCE = 1e-6
 
 
 def _positive(v) -> bool:
@@ -35,14 +40,15 @@ def cluster_figure(doc: dict | None, metric: str) -> float | None:
 
 
 def result_gpus(doc: dict | None) -> int | None:
-    """The GPUs a Result divides its throughput by: cluster total_tok_s over cluster total_tokens_per_second_per_gpu, the same
-    window over the same GPUs, so the ratio is the count. None when either is absent or the ratio is not a whole number."""
-    total, per_gpu = cluster_figure(doc, TOTAL), cluster_figure(doc, TOTAL_PER_GPU)
+    """The GPUs a Result divides its throughput by: cluster output_tok_s over cluster output_tok_s_per_gpu, one window over one
+    count of GPUs (the count its total_tokens_per_second_per_gpu is divided by too), so the ratio is the count. None when either
+    is absent or the ratio is not a whole number."""
+    total, per_gpu = cluster_figure(doc, OUTPUT), cluster_figure(doc, OUTPUT_PER_GPU)
     if total is None or per_gpu is None:
         return None
     n = total / per_gpu
     whole = round(n)
-    if whole < 1 or abs(n - whole) > 1e-3 * max(1.0, n):
+    if whole < 1 or abs(n - whole) > WHOLE_TOLERANCE * n:
         return None
     return int(whole)
 

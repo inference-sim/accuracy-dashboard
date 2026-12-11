@@ -387,12 +387,16 @@ def test_check_pr_reads_the_body_and_the_changes(tmp_path):
 
 def _contract(directory: Path, fake, held_ids=None):
     directory.mkdir(parents=True)
-    cols = "scenario,model,gpu,label,concurrency,meas_tpot_us,pred_tpot_us,meas_ttft_us,pred_ttft_us,grade,point_id,measured_date".split(",")
+    cols = ("scenario,model,gpu,label,concurrency,meas_tpot_us,pred_tpot_us,meas_ttft_us,pred_ttft_us,"
+            "meas_tput_per_gpu,pred_tput_per_gpu,grade,point_id,measured_date").split(",")
     with open(directory / "points.csv", "w", newline="") as f:
         w = csv.writer(f, lineterminator="\n")
         w.writerow(cols)
         for i, u in enumerate(fake.units[:40]):
-            w.writerow(["s", u.identity["model"], u.identity["hardware"], "l", 1, 100 + i, 110 + i, "", "", "A", u.unit_id, "2026-01-01"])
+            # throughput per GPU on every other point; 0.0, the contract's "absent", on the rest
+            tput = (1000.0 + i, 1100.0 + i) if i % 2 else (0.0, 0.0)
+            w.writerow(["s", u.identity["model"], u.identity["hardware"], "l", 1, 100 + i, 110 + i, "", "", *tput, "A", u.unit_id,
+                        "2026-01-01"])
     (directory / "provenance.json").write_text('{"harness": "x"}')
 
 
@@ -417,6 +421,13 @@ def test_build_measured_and_contract_to_predictions(tmp_path, fake, capsys):
     doc = json.loads(pred.read_text())
     by = {r["unit_id"]: r for r in doc["predictions"]}
     assert by["9" * 64]["reason"] and "tpot_us" in next(r for r in doc["predictions"] if "values" in r)["values"]
+    # 0.0 is the contract's "absent" (throughput per GPU on a point without one, #251): never handed on as a prediction.
+    assert all(v > 0 for r in doc["predictions"] for v in (r.get("values") or {}).values())
+    pts = {r["point_id"]: r for r in csv.DictReader(Path(tmp_path / "c" / "points.csv").read_text().splitlines())}
+    for r in doc["predictions"]:
+        p = pts.get(r["unit_id"])
+        if p is not None and "values" in r:
+            assert ("tput_per_gpu" in r["values"]) == (float(p["pred_tput_per_gpu"]) > 0)
     assert doc["candidate"] == fp.CAND and len(doc["harness"]) == 64
     capsys.readouterr()
 

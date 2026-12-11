@@ -206,6 +206,13 @@ REGISTRY = {
                      "description": "Time per output token, excluding the first, computed per request, mean, "
                                     "over the measured window.",
                      "follows": "vllm v0.32.0 vllm/benchmarks/serve.py:624-634"},
+    # throughput per GPU (#251) as v0.24.2's `blis metrics` defines it
+    "total_tokens_per_second_per_gpu": {"id": "total_tokens_per_second_per_gpu",
+                                        **result.CLIENT_RATE_DEFINITIONS["total_tokens_per_second_per_gpu"], **SCOPES,
+                                        "better": "higher_is_better",
+                                        "description": "Prompt and output tokens of the window's completed requests over the "
+                                                       "window's length and over all the GPUs of the scope it describes, prefill "
+                                                       "GPUs included: InferenceX's tput_per_gpu."},
 }
 
 
@@ -232,7 +239,8 @@ def test_a_definition_other_than_the_clients_is_refused_naming_the_field(metric,
 
 def test_a_registry_without_a_metric_the_harness_reads_is_refused():
     assert result.check_definitions({"ttft_mean_ms": REGISTRY["ttft_mean_ms"]}) == [
-        "the simulator's metric registry has no tpot_mean_ms"]
+        "the simulator's metric registry has no tpot_mean_ms",
+        "the simulator's metric registry has no total_tokens_per_second_per_gpu"]
 
 
 # ---- the other figures: a rate or an interactivity is compared only with the same scope and aggregate
@@ -282,7 +290,7 @@ def test_a_registry_that_names_a_figure_by_another_scope_is_refused_not_matched_
 def test_a_figure_with_no_client_definition_is_not_compared():
     assert result.check_definitions(REGISTRY, compared=("goodput",)) == [
         "the harness has no client definition for goodput: it is not compared"]
-    assert result.COMPARED_FIGURES == ("ttft_mean_ms", "tpot_mean_ms")
+    assert result.COMPARED_FIGURES == ("ttft_mean_ms", "tpot_mean_ms", "total_tokens_per_second_per_gpu")
 
 
 # ---- score calls it

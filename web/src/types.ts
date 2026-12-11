@@ -1,5 +1,6 @@
 /**
- * TypeScript mirror of schemas/summary.v1.json through summary.v6.json (RFC §4.4).
+ * TypeScript mirror of schemas/summary.v1.json through summary.v7.json (RFC §4.4). v7's throughput per GPU (#251) is not mirrored
+ * yet: the loader accepts v7 and this build reads past it.
  * Hand-maintained alongside the local schemas: a format break is caught in CI by
  * validate_summary.py / validate_summary_v2.py, and `schema_version` gates the loader here
  * (load.ts) before the site renders anything. Everything v2 and later adds is optional, so v1

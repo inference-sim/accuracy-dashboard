@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Validate a summary.json v2, v3, v5 or v6 against its schema (schemas/summary.v2.json, summary.v3.json, summary.v5.json, summary.v6.json).
+"""Validate a summary.json v2, v3, v5, v6 or v7 against its schema (schemas/summary.v2.json, summary.v3.json, summary.v5.json,
+summary.v6.json, summary.v7.json).
 
 Each $refs its fidelity record's schema (schemas/fidelity.v2.json for v2; v3 defines none: the per-point record is the substrate's) by its $id,
 so the validator is given a registry holding it. v2 is what snapshots published before grades

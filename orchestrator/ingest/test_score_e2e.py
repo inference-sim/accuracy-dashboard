@@ -20,6 +20,7 @@ import csv
 import dataclasses
 import gzip
 import json
+import math
 import shutil
 import stat
 import sys
@@ -106,7 +107,11 @@ doc = {{"kind": "Result", "schema_version": 3, "name": "fake", "requests": count
                 "registry": {{"source": "embedded", "hash": "b" * 64, "combined_hash": "b" * 64}},
                 "released_data": True, "build": "v0.16.0"}},
        "metrics": {{"ttft_mean_ms": {{"value": 1500.0, "samples": 10}}, "tpot_mean_ms": {{"value": 4.5, "samples": 10}},
-                   "itl_mean_ms": {{"value": 17.0, "samples": 10}}}},
+                   "itl_mean_ms": {{"value": 17.0, "samples": 10}},
+                   # throughput at the cluster, as v0.24.2 writes it: 4 GPUs (output_tok_s over output_tok_s_per_gpu)
+                   "output_tok_s": {{"value": 8000.0, "scope": "cluster"}},
+                   "output_tok_s_per_gpu": {{"value": 2000.0, "scope": "cluster"}},
+                   "total_tokens_per_second_per_gpu": {{"value": 3000.0, "scope": "cluster"}}}},
        "reports": {{"engine": {{"cluster": {{"kv_capacity_tokens_per_replica": 100000}}}}, "kernel": {{"pool": "fake"}}}}}}
 if WP is not None:
     doc["input"] = {{"workload_properties": WP}}
@@ -162,6 +167,18 @@ if "--trace-data" in a:
     doc["request_rows"] = rows
 print(json.dumps(doc))
 """
+
+
+FAKE_GPUS = 4     # the fake Result's output_tok_s / output_tok_s_per_gpu
+
+
+def _rows_tput(work: Path, pid: str, keep) -> float:
+    """Throughput per GPU of the cached Result's completed rows that `keep` keeps, worked out here and not by throughput.py:
+    prompt plus output tokens over the first arrival to the last end, over the fake's GPUs."""
+    doc = json.loads((work / "single_turn" / pid / "result.json").read_text())
+    done = [r for r in doc["request_rows"] if r["fate"] == "completed" and keep(r["id"])]
+    span_s = (max(r["arrival_us"] + r["e2e_us"] for r in done) - min(r["arrival_us"] for r in done)) / 1e6
+    return sum(r["prompt_tokens"] + r["output_tokens"] for r in done) / span_s / FAKE_GPUS
 
 
 def _exe(path: Path, body: str) -> str:
@@ -234,7 +251,7 @@ def _setup(tmp: Path, *, log: str = LOG, job_log: str | None = "default", client
            "benchmark_type": benchmark_type, "conc": conc, "isl": isl, "osl": osl, "spec_method": spec,
            "disagg": False, "is_multinode": False, "decode_tp": 1, "decode_ep": 1, "num_decode_gpu": 1,
            "date": date, "run_url": "https://github.com/o/r/actions/runs/1", "curve_workflow_run_id": "7",
-           "image": "vllm/vllm-openai:v0.31.0", "metrics": {"mean_ttft": 0.2, "mean_tpot": 0.01}}
+           "image": "vllm/vllm-openai:v0.31.0", "metrics": {"mean_ttft": 0.2, "mean_tpot": 0.01, "tput_per_gpu": 1234.5}}
     ident = c.unit_identity(row, c.run_dates([row]))
     pid = c.point_id(ident)
     pdir = tmp / "pull" / "points" / pid
@@ -447,6 +464,13 @@ def test_prefix_caching_off_replays_the_main_phase_cold():
         req = o.fidelity["requests"]
         assert (req["start"], req["copies"], req["count"]) == ("cold", 0, 40)
         assert req["client"] == ix.CLIENT_SUBJECT
+        # Throughput per GPU (#251): measured is the row's tput_per_gpu; predicted is every completed request's tokens over the
+        # run's span, over the Result's own GPU count, and not the Result's cluster figure (3000) or the measurement.
+        pts = list(csv.DictReader((tmp / "c1" / c.POINTS_CSV).open()))
+        assert float(pts[0]["meas_tput_per_gpu"]) == 1234.5
+        want = _rows_tput(work, entry["point_id"], lambda i: True)
+        assert math.isclose(float(pts[0]["pred_tput_per_gpu"]), want, abs_tol=5e-4)     # points.csv rounds to 3 places
+        assert float(pts[0]["pred_tput_per_gpu"]) not in (0.0, 3000.0, 1234.5)
     finally:
         shutil.rmtree(tmp)
 
@@ -467,6 +491,11 @@ def test_prefix_caching_on_replays_the_main_phase_primed():
         assert (req["start"], req["copies"]) == ("primed", 8)
         pts = list(csv.DictReader((tmp / "c1" / c.POINTS_CSV).open()))
         assert float(pts[0]["pred_ttft_us"]) == 180000.0      # the warm-up rows are not in the mean
+        # Nor in the throughput (#251): the main phase's 40 requests only, over their own span.
+        main = {f"request_{i}" for i in range(40)}
+        want = _rows_tput(work, entry["point_id"], lambda i: i in main)
+        assert math.isclose(float(pts[0]["pred_tput_per_gpu"]), want, abs_tol=5e-4)
+        assert not math.isclose(want, _rows_tput(work, entry["point_id"], lambda i: True), rel_tol=1e-3)   # the copies would change it
         assert c.validate_dir(tmp / "c1") == []
     finally:
         shutil.rmtree(tmp)
@@ -831,6 +860,9 @@ def test_the_agentic_path_reads_the_registry_means_and_the_engine_report():
         pts = list(csv.DictReader((tmp / "c1" / c.POINTS_CSV).open()))
         # ttft_mean_ms 1500 and tpot_mean_ms 4.5 (not itl_mean_ms 17), in microseconds.
         assert float(pts[0]["pred_ttft_us"]) == 1500000.0 and float(pts[0]["pred_tpot_us"]) == 4500.0
+        # Throughput per GPU (#251): the Result's cluster total_tokens_per_second_per_gpu, as its means are cluster figures, and
+        # the row's tput_per_gpu.
+        assert float(pts[0]["pred_tput_per_gpu"]) == 3000.0 and float(pts[0]["meas_tput_per_gpu"]) == 1234.5
         assert o.fidelity["resolved"][0]["blis"] == 100000 and o.fidelity["resolved"][0]["match"] == "exact"
         assert o.fidelity["blis_kernel_provenance"] == {"pool": "fake"}
         assert o.fidelity["engine_commit"] == ENGINE_COMMIT
