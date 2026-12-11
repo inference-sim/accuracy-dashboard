@@ -35,6 +35,15 @@ describe('routing: the Overview is the default, Details holds the tables', () =>
     expect(parseRoute('#/?view=dev').view).toBe('dev')
   })
 
+  it('keeps the Overview when table parameters carry over from another tab', () => {
+    for (const over of [{ grade: 'G2' as const }, { multinode: true }, { mode: 'estimate' as const }, { run: 'x' }, { by: 'chip', sv: 'h200' }]) {
+      const hash = routeToHash({ ...parseRoute('#/'), ...over })
+      expect(hash.startsWith('#/?view=overview&')).toBe(true)
+      expect(parseRoute(hash).view).toBe('overview')
+    }
+    expect(routeToHash(parseRoute('#/'))).toBe('#/')            // with nothing else, the Overview stays a bare #/
+  })
+
   it('round-trips the Details view', () => {
     const r = parseRoute('#/?view=details')
     expect(r.view).toBe('details')

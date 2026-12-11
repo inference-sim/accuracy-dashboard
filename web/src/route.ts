@@ -131,6 +131,12 @@ export function routeToHash(state: RouteState): string {
   if (state.by) p.set('by', state.by)
   if (state.by && state.sv) p.set('sv', state.sv)
   if (state.mode !== DEFAULT_ROUTE.mode) p.set('mode', state.mode)
+  // Only a bare `#/` means the Overview by default: with any other parameter (a table filter kept across a tab switch) the view
+  // is named, so parseRoute does not read it as a pre-Overview tables link and open Details.
+  if (state.view === 'overview' && p.toString()) {
+    const rest = p.toString()
+    return `#/?view=overview&${rest}`
+  }
   const qs = p.toString()
   return qs ? `#/?${qs}` : '#/'
 }
