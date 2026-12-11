@@ -4,13 +4,13 @@
  * same configurations on the measured Pareto front). Every figure is computed here from the points in view and withheld under
  * min_points role keys; the full tables stay on the Details tab. Explanations sit in tooltips and a collapsed primer.
  */
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import {
   FRONTS, FRONT_NAMES, TOO_FEW, configLabel, figures, gapPercent, groupBy, meanDescriptive, pointsOf, pooledOrder,
   type Figure, type Metric, type OverviewDoc, type OvPoint,
 } from '../overview'
 import type { FigureMode } from '../route'
-import { Front, PrimerABC, Scatter, SERIES, Sweep } from './OvCharts'
+import { Front, METRIC_LABEL, PrimerABC, Scatter, SERIES, Sweep } from './OvCharts'
 import { Dropdown } from './Dropdown'
 import { Term } from './Term'
 
@@ -18,6 +18,11 @@ const NIGHTLY_URL = 'https://github.com/inference-sim/accuracy-dashboard/actions
 const modelName = (doc: OverviewDoc, i: number) => doc.models[i]?.model ?? '—'
 const gpuName = (doc: OverviewDoc, i: number) => (doc.gpus[i]?.label ?? '—').toUpperCase()
 const workloadName = (doc: OverviewDoc, i: number) => doc.workloads[i]?.label ?? '—'
+/** Section 1's name: latency fidelity, and performance fidelity once throughput per GPU stands beside the two latencies. */
+const section1 = (metrics: Metric[]) => (metrics.includes('tput') ? 'Performance fidelity' : 'Latency fidelity')
+/** The metrics the page shows: TTFT and TPOT always, throughput per GPU when any point carries its error (#251). */
+export const metricsOf = (points: OvPoint[]): Metric[] =>
+  points.some((p) => p.run.err.tput != null) ? ['ttft', 'tpot', 'tput'] : ['ttft', 'tpot']
 const pct = (f: Figure, d = 1) => (f == null ? '—' : f === TOO_FEW ? 'too few' : `${f.toFixed(d)}%`)
 const fmt = (n: number) => n.toLocaleString('en-US')
 
@@ -78,7 +83,11 @@ function OverviewBody({ doc }: { doc: OverviewDoc }) {
   const points = useMemo(() => pointsOf(doc), [doc])
   const min = doc.min_points ?? 0
   const [mode, setMode] = useState<FigureMode>('run')
-  const head = { ttft: figures(points, 'ttft', 'run', min, true), tpot: figures(points, 'tpot', 'run', min, true) }
+  // Throughput per GPU (#251) shows only when the data has it: an overview-1 file, or a summary from before v7, has none, and the
+  // page then reads exactly as it did with TTFT and TPOT alone.
+  const shown = metricsOf(points)
+  const SECTION_1 = section1(shown)
+  const head = Object.fromEntries(shown.map((k) => [k, figures(points, k, 'run', min, true)])) as Record<Metric, ReturnType<typeof figures>>
   const order = pooledOrder(doc)
   const f1 = meanDescriptive(doc, 'f1')
   const gap = meanDescriptive(doc, 'distance')
@@ -98,22 +107,19 @@ function OverviewBody({ doc }: { doc: OverviewDoc }) {
           </Info>
         </p>
         <div className="ov-qs">
-          <section className="ov-card ov-q" aria-label="Latency fidelity">
-            <div className="ov-qhead"><span className="ov-qn">1</span><h3>Latency fidelity</h3><span className="ov-small">full run</span></div>
-            <div className="ov-metrics">
+          <section className="ov-card ov-q" aria-label={SECTION_1}>
+            <div className="ov-qhead"><span className="ov-qn">1</span><h3>{SECTION_1}</h3><span className="ov-small">full run</span></div>
+            <div className={`ov-metrics${shown.length > 2 ? ' three' : ''}`}>
               <span />
-              {(['ttft', 'tpot'] as Metric[]).map((k) => (
+              {shown.map((k) => (
                 <span key={k} className="h"><i className="ov-sw" style={{ background: SERIES[k] }} /><Term name={k} /></span>
               ))}
               <span className="rl"><Term name="mape">MAPE</Term></span>
-              <span className="v">{pct(head.ttft.mape)}</span>
-              <span className="v">{pct(head.tpot.mape)}</span>
+              {shown.map((k) => <span key={k} className="v">{pct(head[k].mape)}</span>)}
               <span className="rl"><Term name="shape">shape</Term></span>
-              <span className="v s">{pct(head.ttft.shape)}</span>
-              <span className="v s">{pct(head.tpot.shape)}</span>
+              {shown.map((k) => <span key={k} className="v s">{pct(head[k].shape)}</span>)}
               <span className="rl">within ±20%</span>
-              <span className="v s">{pct(head.ttft.within20, 0)}</span>
-              <span className="v s">{pct(head.tpot.within20, 0)}</span>
+              {shown.map((k) => <span key={k} className="v s">{pct(head[k].within20, 0)}</span>)}
             </div>
             <p className="ov-qfoot">
               <b>{fmt(head.ttft.n)}</b> runs · {doc.models.length} models · {doc.gpus.length} GPUs · {fmt(head.ttft.roleKeys)} deployments{' '}
@@ -142,11 +148,13 @@ function OverviewBody({ doc }: { doc: OverviewDoc }) {
         </div>
       </header>
 
-      <section className="ov-sec" id="ov-latency" aria-label="Latency fidelity evidence">
+      <section className="ov-sec" id="ov-latency" aria-label={`${SECTION_1} evidence`}>
         <div className="ov-sechead">
           <div>
-            <h2><span className="ov-n">1</span>Latency fidelity</h2>
-            <p className="ov-cap">Mean <Term name="ttft" /> and <Term name="tpot" /> per point: error and <Term name="shape">shape</Term>.</p>
+            <h2><span className="ov-n">1</span>{SECTION_1}</h2>
+            <p className="ov-cap">
+              Mean <Term name="ttft" /> and <Term name="tpot" />{shown.includes('tput') && <> and <Term name="tput" /></>} per point: error and <Term name="shape">shape</Term>.
+            </p>
           </div>
           <Seg label="Prediction source" value={mode} onChange={setMode} options={[['run', 'Full run'], ['estimate', 'Fast estimate']]} />
         </div>
@@ -157,9 +165,9 @@ function OverviewBody({ doc }: { doc: OverviewDoc }) {
             <>Fast estimate: <code>blis estimate</code>, priced analytically rather than stepped through the event loop. A secondary figure, on the points that have one; the headline above stays on the full run.</>
           )}
         </div>
-        <ScatterPanel doc={doc} points={points} mode={mode} min={min} />
-        <SweepPanel doc={doc} points={points} mode={mode} />
-        <GroupTable doc={doc} points={points} mode={mode} min={min} />
+        <ScatterPanel doc={doc} points={points} mode={mode} min={min} metrics={shown} />
+        <SweepPanel doc={doc} points={points} mode={mode} metrics={shown} />
+        <GroupTable doc={doc} points={points} mode={mode} min={min} metrics={shown} />
       </section>
 
       <section className="ov-sec" id="ov-selection" aria-label="Configuration selection evidence">
@@ -201,7 +209,7 @@ function OverviewBody({ doc }: { doc: OverviewDoc }) {
   )
 }
 
-function ScatterPanel({ doc, points, mode, min }: { doc: OverviewDoc; points: OvPoint[]; mode: FigureMode; min: number }) {
+function ScatterPanel({ doc, points, mode, min, metrics }: { doc: OverviewDoc; points: OvPoint[]; mode: FigureMode; min: number; metrics: Metric[] }) {
   const [metric, setMetric] = useState<Metric>('tpot')
   const [model, setModel] = useState(-1)
   const [gpu, setGpu] = useState(-1)
@@ -211,9 +219,10 @@ function ScatterPanel({ doc, points, mode, min }: { doc: OverviewDoc; points: Ov
   return (
     <div className="ov-card ov-pad">
       <div className="ov-bh">
-        <h3>Predicted vs. measured <Info>One dot per InferenceX point. x: measured request-mean latency; y: BLIS. Log–log; the diagonal is y = x and the band is ±20%. Notes mark, among the model · GPU · ISL/OSL groups of at least {min} deployments (the tables' minimum), the one with the largest mean signed error and the one with the lowest MAPE, for the current filters.</Info></h3>
+        <h3>Predicted vs. measured <Info>One dot per InferenceX point. x: measured request-mean latency (or throughput per GPU); y: BLIS. Log–log; the diagonal is y = x and the band is ±20%. Notes mark, among the model · GPU · ISL/OSL groups of at least {min} deployments (the tables' minimum), the one with the largest mean signed error and the one with the lowest MAPE, for the current filters.</Info></h3>
         <div className="ov-ctrls">
-          <Seg label="Metric" value={metric} onChange={setMetric} options={[['tpot', 'TPOT'], ['ttft', 'TTFT']]} />
+          <Seg label="Metric" value={metric} onChange={setMetric}
+            options={([['tpot', 'TPOT'], ['ttft', 'TTFT'], ['tput', 'Throughput/GPU']] as [Metric, string][]).filter(([k]) => metrics.includes(k))} />
           <Dropdown
             ariaLabel="Model"
             value={String(model)}
@@ -241,7 +250,7 @@ function ScatterPanel({ doc, points, mode, min }: { doc: OverviewDoc; points: Ov
   )
 }
 
-function SweepPanel({ doc, points, mode }: { doc: OverviewDoc; points: OvPoint[]; mode: FigureMode }) {
+function SweepPanel({ doc, points, mode, metrics }: { doc: OverviewDoc; points: OvPoint[]; mode: FigureMode; metrics: Metric[] }) {
   const sweeps = useMemo(() => {
     const out: { label: string; pts: OvPoint[]; err: number }[] = []
     for (const [, pts] of groupBy(points, (p) => p.sweep)) {
@@ -274,10 +283,10 @@ function SweepPanel({ doc, points, mode }: { doc: OverviewDoc; points: OvPoint[]
           <span className="ov-legend"><i className="ov-ln" />measured <i className="ov-ln dash" />BLIS</span>
         </div>
       </div>
-      <div className="ov-two">
-        {(['ttft', 'tpot'] as Metric[]).map((k) => (
+      <div className={metrics.length > 2 ? 'ov-three' : 'ov-two'}>
+        {metrics.map((k) => (
           <div key={k}>
-            <div className="ov-chtitle"><b>Mean {k.toUpperCase()}</b></div>
+            <div className="ov-chtitle"><b>{k === 'tput' ? 'Throughput per GPU' : `Mean ${METRIC_LABEL[k]}`}</b></div>
             <Sweep points={s.pts} metric={k} mode={mode} />
           </div>
         ))}
@@ -287,18 +296,19 @@ function SweepPanel({ doc, points, mode }: { doc: OverviewDoc; points: OvPoint[]
 }
 
 type Dim = 'model' | 'gpu' | 'workload'
-function GroupTable({ doc, points, mode, min }: { doc: OverviewDoc; points: OvPoint[]; mode: FigureMode; min: number }) {
+function GroupTable({ doc, points, mode, min, metrics }: { doc: OverviewDoc; points: OvPoint[]; mode: FigureMode; min: number; metrics: Metric[] }) {
   const [dim, setDim] = useState<Dim>('model')
   const [open, setOpen] = useState<Set<string>>(() => new Set())
   const label = (d: Dim, k: number) => (d === 'model' ? modelName(doc, k) : d === 'gpu' ? gpuName(doc, k) : workloadName(doc, k))
   const next: Record<Dim, [Dim, Dim]> = { model: ['gpu', 'workload'], gpu: ['model', 'workload'], workload: ['model', 'gpu'] }
   const cells = (pts: OvPoint[]) => {
-    const t = figures(pts, 'ttft', mode, min), p = figures(pts, 'tpot', mode, min)
+    const f = metrics.map((k) => figures(pts, k, mode, min))
     return (
       <>
-        <td className="num">{fmt(t.n)}</td>
-        <td className="num sep">{pct(t.mape)}</td><td className="num">{pct(t.shape)}</td>
-        <td className="num sep">{pct(p.mape)}</td><td className="num">{pct(p.shape)}</td>
+        <td className="num">{fmt(f[0]!.n)}</td>
+        {f.map((x, i) => (
+          <Fragment key={metrics[i]}><td className="num sep">{pct(x.mape)}</td><td className="num">{pct(x.shape)}</td></Fragment>
+        ))}
       </>
     )
   }
@@ -334,8 +344,11 @@ function GroupTable({ doc, points, mode, min }: { doc: OverviewDoc; points: OvPo
       <div className="tscroll">
         <table className="ov-t">
           <thead>
-            <tr><th /><th /><th className="grp sep" colSpan={2}>TTFT</th><th className="grp sep" colSpan={2}>TPOT</th></tr>
-            <tr><th>{dim === 'model' ? 'Model' : dim === 'gpu' ? 'GPU' : 'ISL/OSL'}</th><th>points</th><th className="sep">MAPE</th><th>shape</th><th className="sep">MAPE</th><th>shape</th></tr>
+            <tr><th /><th />{metrics.map((k) => <th key={k} className="grp sep" colSpan={2}>{k === 'tput' ? 'Throughput/GPU' : METRIC_LABEL[k]}</th>)}</tr>
+            <tr>
+              <th>{dim === 'model' ? 'Model' : dim === 'gpu' ? 'GPU' : 'ISL/OSL'}</th><th>points</th>
+              {metrics.map((k) => <Fragment key={k}><th className="sep">MAPE</th><th>shape</th></Fragment>)}
+            </tr>
           </thead>
           <tbody>{rows}</tbody>
         </table>

@@ -241,3 +241,61 @@ describe('labels', () => {
     expect(gapPercent(-0.2)).toBe(0)
   })
 })
+
+describe('throughput per GPU (#251)', () => {
+  const OV7 = (): OverviewDoc => validateOverview(read('render-fixture.v7.overview.json'))
+  /** The same file in overview-1's form, as the nightly published it before #251: throughput's columns taken out. */
+  const asV1 = (doc: OverviewDoc): unknown => {
+    const keep = doc.columns.map((c, i) => [c, i] as const).filter(([c]) => !/tput/.test(c)).map(([, i]) => i)
+    const keepR = doc.run_columns.map((c, i) => [c, i] as const).filter(([c]) => !/tput/.test(c)).map(([, i]) => i)
+    return {
+      ...doc, format: 'overview-1',
+      columns: keep.map((i) => doc.columns[i]), points: doc.points.map((r) => keep.map((i) => r[i])),
+      run_columns: keepR.map((i) => doc.run_columns[i]), repeat_runs: doc.repeat_runs.map((r) => keepR.map((i) => r[i])),
+    }
+  }
+
+  it('reads an overview-1 file, published before throughput, with TTFT and TPOT unchanged and throughput absent', () => {
+    const v2 = OV7()
+    const v1 = validateOverview(asV1(v2))
+    const a = pointsOf(v1), b = pointsOf(v2)
+    expect(a.map((p) => p.run.err.tpot)).toEqual(b.map((p) => p.run.err.tpot))
+    expect(a.map((p) => p.run.err.ttft)).toEqual(b.map((p) => p.run.err.ttft))
+    expect(a.every((p) => p.run.err.tput == null && p.measured.tput == null)).toBe(true)
+    expect(() => validateOverview({ ...(asV1(v2) as object), format: 'overview-2' })).toThrow(/columns/)
+    expect(() => validateOverview({ ...(v2 as object), format: 'overview-3' })).toThrow(/format/)
+  })
+
+  it('carries each point\'s throughput, and computes its figures as the latencies\' are', () => {
+    const pts = pointsOf(OV7())
+    const t = pts.filter((p) => p.run.err.tput != null)
+    // the contract fixture's TP4 curve: errors +10%, +5%, +10%; shapes -4.5455% and 0 after the anchor
+    expect(t.map((p) => p.run.err.tput).sort()).toEqual([10, 10, 5].sort())
+    const f = figures(pts, 'tput', 'run', 0)
+    expect(f.n).toBe(3)
+    expect(f.mape).toBeCloseTo(25 / 3, 9)
+    expect(f.shape).toBeCloseTo(4.5455 / 2, 4)
+    expect(f.within20).toBe(100)
+    expect(figures(pts, 'tput', 'run', 10).mape).toBe(TOO_FEW)       // one deployment, under the role-key minimum
+  })
+
+  it('shows throughput beside TTFT and TPOT only when the data has it', () => {
+    const with7 = html(OV7())
+    expect(with7).toContain('Performance fidelity')
+    expect(with7).toContain('Throughput/GPU')
+    expect(with7).not.toMatch(/NaN|undefined/)
+    for (const h of [html(OV6()), html(validateOverview(asV1(OV7())))]) {
+      expect(h).toContain('Latency fidelity')
+      expect(h).not.toContain('Performance fidelity')
+      expect(h).not.toContain('Throughput/GPU')
+    }
+  })
+
+  it('draws a throughput scatter in tokens per second per GPU', () => {
+    const pts = pointsOf(OV7())
+    const svg = renderToStaticMarkup(<Scatter points={pts} metric="tput" mode="run" names={() => 'x'} minRoleKeys={0} />)
+    expect(svg).toContain('throughput per GPU, tok/s/GPU')
+    expect(svg).toMatch(/tok\/s\/GPU · BLIS/)
+    expect(svg).not.toMatch(/\d ms\b/)
+  })
+})

@@ -54,8 +54,12 @@ def test_the_overview_of_the_committed_summary_is_valid_and_is_that_summarys(lat
 def test_the_headline_recomputed_from_the_points_is_the_summarys_headline_and_totals(latest):
     s, doc = latest
     rows = doc["points"]
-    for metric in ("ttft", "tpot"):
+    # The summary's own metrics: TTFT and TPOT, and throughput per GPU from summary v7 (#251).
+    for metric in s.get("metrics") or ("ttft", "tpot"):
         mape, n = _mean_abs(rows, f"error_{metric}_pct")
+        if not isinstance(s["headline"]["headline"][metric]["mape"], (int, float)):
+            assert n < s["min_points"]                       # published as "too few points"
+            continue
         assert mape == pytest.approx(s["headline"]["headline"][metric]["mape"], abs=TOL)
         assert n == s["headline"]["headline"][metric]["n"]
         assert mape == pytest.approx(s["totals"]["all"]["mape"][metric], abs=TOL)
@@ -84,7 +88,7 @@ def test_every_node_of_the_summarys_tree_is_recomputed_from_the_points(latest):
             sub = [r for r in rows if keep(r)]
             block = node["metrics"]["all"]
             for grade in ("mape", "shape"):
-                for metric in ("ttft", "tpot"):
+                for metric in s.get("metrics") or ("ttft", "tpot"):
                     want = block[grade][metric]
                     if not isinstance(want, (int, float)):
                         continue
@@ -323,7 +327,7 @@ def test_the_shape_reasons_are_carried(latest):
 
 # ------------------------------------------------------------------ the web's fixtures
 
-@pytest.mark.parametrize("name", ["v6", "v5.fronts"])
+@pytest.mark.parametrize("name", ["v7", "v6", "v5.fronts"])
 def test_the_web_overview_fixtures_rebuild_byte_for_byte_from_their_summary_fixtures(name):
     """web/src/overview.test.tsx reads these; they must be the builder's output for the summary fixtures beside them."""
     src = REPO / "web" / "testdata" / f"render-fixture.{name}.summary.json"
@@ -362,3 +366,19 @@ def test_nightly_turns_red_when_overview_json_is_not_written():
     assert {"run-night", "promote", "pages"} <= set(check["needs"])
     assert check["if"].startswith("${{ always() &&") and "needs.run-night.outputs.overview_written == 'false'" in check["if"]
     assert check["steps"][-1]["run"].rstrip().endswith("exit 1")
+
+
+def test_throughput_is_carried_point_for_point_from_a_v7_summary():
+    """Each overview row's throughput columns are its summary point's (summary v7, #251), and a v6 summary's rows carry none."""
+    for name, has in (("v7", True), ("v6", False)):
+        src = REPO / "web" / "testdata" / f"render-fixture.{name}.summary.json"
+        s = interned.load(src)
+        doc = bo.build(s, _sha(src))
+        want = [p for *_, t, p in bo.leaves(s) if not t.get("is_multinode")]
+        assert len(want) == len(doc["points"])
+        for r, p in zip(doc["points"], want):
+            assert r[C["measured_tput_per_gpu"]] == (p.get("measured") or {}).get("tput_per_gpu")
+            assert r[C["predicted_tput_per_gpu"]] == (p.get("predicted") or {}).get("tput_per_gpu")
+            assert r[C["error_tput_pct"]] == (p.get("error_pct") or {}).get("tput")
+            assert r[C["shape_tput"]] == (p.get("shape") or {}).get("tput")
+        assert any(r[C["error_tput_pct"]] is not None for r in doc["points"]) == has
