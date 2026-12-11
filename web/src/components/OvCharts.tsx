@@ -53,7 +53,9 @@ function Note({ x, y, dx, dy, lines, box }: { x: number; y: number; dx: number; 
   )
 }
 
-export function Scatter({ points, metric, mode, names }: { points: OvPoint[]; metric: Metric; mode: FigureMode; names: (p: OvPoint) => string }) {
+/** `minRoleKeys` is the page's role-key minimum: a note names only a group whose points come from at least that many
+ *  deployments, so a note never shows a figure the tables withhold (COV-13). */
+export function Scatter({ points, metric, mode, names, minRoleKeys }: { points: OvPoint[]; metric: Metric; mode: FigureMode; names: (p: OvPoint) => string; minRoleKeys: number }) {
   const W = 760, H = 580, m = { l: 62, r: 12, t: 10, b: 42 }, pw = W - m.l - m.r, ph = H - m.t - m.b
   const pts = points.filter((p) => p.measured[metric] != null && figuresOf(p, mode).pred[metric] != null)
   if (!pts.length) return <p className="ov-empty">No point has a {mode === 'estimate' ? 'fast estimate' : 'prediction'} here.</p>
@@ -70,15 +72,15 @@ export function Scatter({ points, metric, mode, names }: { points: OvPoint[]; me
   const Y = (v: number) => m.t + ph - ((Math.log10(v) - L0) / (L1 - L0)) * ph
   const r = pts.length > 1500 ? 2.3 : pts.length > 300 ? 3.1 : 4.2
   const op = pts.length > 1500 ? 0.32 : 0.6
-  // notes: the model · GPU · ISL/OSL group with the largest mean signed error, and the one with the lowest MAPE
+  // notes: among model · GPU · ISL/OSL groups that clear the role-key minimum, the one with the largest mean signed error and
+  // the one with the lowest MAPE
   const groups = new Map<string, OvPoint[]>()
   for (const p of pts) {
     const k = `${p.model}|${p.gpu}|${p.workload}`
     groups.set(k, [...(groups.get(k) ?? []), p])
   }
-  const minN = Math.max(15, Math.round(pts.length * 0.02))
   const med = (a: number[]) => [...a].sort((x, y) => x - y)[a.length >> 1]!
-  const stats = [...groups.values()].filter((g) => g.length >= minN).map((g) => {
+  const stats = [...groups.values()].filter((g) => new Set(g.map((p) => p.roleKey)).size >= Math.max(1, minRoleKeys)).map((g) => {
     const e = g.map((p) => figuresOf(p, mode).err[metric] ?? 0)
     return { g, bias: e.reduce((a, b) => a + b, 0) / e.length, mape: e.reduce((a, b) => a + Math.abs(b), 0) / e.length }
   })

@@ -12,8 +12,10 @@ import { aggregate, flattenPoints } from './aggregate'
 import { validateSummary } from './load'
 import {
   OverviewLoadError, OverviewNotPublished, TOO_FEW, configLabel, fetchOverview, figures, gapPercent, pointsOf, shouldFetchOverview,
-  validateOverview, type OverviewDoc,
+  validateOverview, type OverviewDoc, type OvPoint,
 } from './overview'
+import { Scatter } from './components/OvCharts'
+import { earlyResultsReason } from './components/OverviewPage'
 import { parseRoute, routeToHash } from './route'
 import type { Summary } from './types'
 
@@ -109,6 +111,32 @@ describe('parity with the Details tab', () => {
   })
 })
 
+describe('the role-key minimum (COV-13)', () => {
+  it('gates the shape on the role keys of the points that have one, not of those that have an error', () => {
+    const doc = OV6()
+    const pts = pointsOf(doc)
+    const keys = figures(pts, 'tpot', 'run', 0).roleKeys
+    // keep the shape on one deployment's points only: the error still rests on every deployment, the shape on one
+    const one = pts[0]!.roleKey
+    for (const p of pts) if (p.roleKey !== one) p.run.shape.tpot = null
+    const f = figures(pts, 'tpot', 'run', keys)
+    expect(f.mape).not.toBe(TOO_FEW)
+    expect(f.shape).toBe(TOO_FEW)
+  })
+
+  it('names in a note only a group of at least the minimum of deployments', () => {
+    const doc = OV6()
+    const pts = pointsOf(doc)
+    const names = (p: OvPoint) => `group-${p.model}-${p.gpu}-${p.workload}`
+    const keysOf = (g: OvPoint[]) => new Set(g.map((p) => p.roleKey)).size
+    const most = Math.max(...[...new Map(pts.map((p) => [names(p), pts.filter((q) => names(q) === names(p))])).values()].map(keysOf))
+    const notes = (min: number) => renderToStaticMarkup(<Scatter points={pts} metric="tpot" mode="run" names={names} minRoleKeys={min} />)
+    const noted = (min: number) => (notes(min).match(/<g class="ov-anno">/g) ?? []).length
+    expect(noted(most)).toBeGreaterThan(0)
+    expect(noted(most + 1)).toBe(0)                           // no group clears the minimum: no note
+  })
+})
+
 describe('the page', () => {
   it('opens on the two questions with their figures, the evidence and the provenance', () => {
     const h = html(OVF())
@@ -121,6 +149,25 @@ describe('the page', () => {
     expect(h).toContain('How to read this section')
     expect(h).toContain('Configurations on the Pareto front, measured vs. BLIS')
     expect(h).not.toMatch(/\bXIT?\b(?![^<]*<\/code>)/)                   // no front codes on the Overview
+  })
+
+  it('keeps the release, the data source and the run out of the header and under "Where these numbers come from"', () => {
+    const doc = OVF()
+    doc.run = { url: 'https://github.com/inference-sim/accuracy-dashboard/actions/runs/42' }
+    const h = html(doc)
+    const header = h.slice(h.indexOf('<header'), h.indexOf('</header>'))
+    for (const s of ['InferenceX', 'v0.', 'measurements through']) expect(header).not.toContain(s)
+    const prov = h.slice(h.indexOf('Where these numbers come from'))
+    expect(prov).toContain('actions/runs/42')
+    expect(html(OVF())).toContain('actions/workflows/api-nightly.yml')     // without a run: the nightly workflow
+  })
+
+  it('says why the configuration-selection figures are early results', () => {
+    const doc = OVF()
+    const h = html(doc)
+    expect(h).toMatch(/aria-label="Why early results"[^>]*>[^]*?Early results/)     // the badge is a tooltip trigger
+    const why = earlyResultsReason(doc)
+    expect(why).toContain(`rest on ${doc.decisions!.counts.groups} model–GPU groups, below the ${doc.decisions!.min_groups}`)
   })
 
   it('reads "too few" where a figure rests on fewer role keys than the minimum', () => {

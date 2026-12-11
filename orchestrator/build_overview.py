@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The Overview page's data (overview.json): every point the Overview draws, in one small file, derived from the night's summary.
 
-    build_overview.py build [--summary data/latest/summary.json] --out data/latest/overview.json
+    build_overview.py build [--summary data/latest/summary.json] [--run-url URL] --out data/latest/overview.json
     build_overview.py check overview.json [--summary data/latest/summary.json]
 
 summary.json is the score store and stays the source of every figure; it is about 60 MB, too large for a page to load to draw a
@@ -124,7 +124,7 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def build(summary: dict, summary_sha256: str) -> dict:
+def build(summary: dict, summary_sha256: str, run_url: str | None = None) -> dict:
     view, latest, left_out = default_view(summary)
     tables: dict[str, list] = {"models": [], "workloads": [], "gpus": [], "topologies": [], "sweeps": [], "role_keys": []}
     index: dict[str, dict] = {k: {} for k in tables}
@@ -180,6 +180,8 @@ def build(summary: dict, summary_sha256: str) -> dict:
         "run_columns": list(RUN_COLUMNS),
         "repeat_runs": runs,
     }
+    if run_url:
+        doc["run"] = {"url": run_url}         # the GitHub Actions run that built it, for "Where these numbers come from"
     if "decisions" in summary:
         doc["decisions"] = summary["decisions"]
     return doc
@@ -235,7 +237,7 @@ def check_against(doc: dict, summary: dict, summary_sha256: str) -> list[str]:
         out.append("overview.json was built from another summary.json (sha256 differs)")
     if doc["summary"]["snapshot_id"] != summary.get("snapshot_id"):
         out.append("overview.json names another snapshot than summary.json")
-    if not out and build(summary, summary_sha256) != doc:
+    if not out and build(summary, summary_sha256, (doc.get("run") or {}).get("url")) != doc:
         out.append("overview.json is not the overview of this summary.json")
     return out
 
@@ -250,12 +252,13 @@ def main(argv=None) -> int:
     b = sub.add_parser("build")
     b.add_argument("--summary", type=Path, default=Path("data/latest/summary.json"))
     b.add_argument("--out", type=Path, default=Path("data/latest/overview.json"))
+    b.add_argument("--run-url", help="the GitHub Actions run building the file, shown with its provenance")
     c = sub.add_parser("check")
     c.add_argument("overview", type=Path)
     c.add_argument("--summary", type=Path)
     a = ap.parse_args(argv)
     if a.cmd == "build":
-        doc = build(load_summary(a.summary), _sha256(a.summary))
+        doc = build(load_summary(a.summary), _sha256(a.summary), a.run_url)
         bad = problems(doc)
         if bad:
             print("overview.json would be invalid:\n  " + "\n  ".join(bad), file=sys.stderr)

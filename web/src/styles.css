@@ -552,3 +552,4 @@ table.dectbl .dec-descriptive{font-weight:600;color:var(--warn-ink);background:v
 .ov-kv dd{margin:0;font-family:var(--font-mono);font-size:12.5px;overflow-wrap:anywhere}
 .ov-empty,.ov-missing{color:var(--muted);font-size:13.5px}
 @media (max-width:860px){.ov-qs,.ov-two,.ov-chartgrid,.ov-lead2,.ov-kv,.ov-primer-q,.ov-q2{grid-template-columns:1fr}.ov h1{font-size:26px}}
+.ov-qright{margin-left:auto}

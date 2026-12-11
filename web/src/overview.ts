@@ -47,6 +47,8 @@ export interface DescriptiveBlock { mean: number; lo: number; hi: number; n_grou
 export interface OverviewDoc {
   format: string
   summary: { snapshot_id: string | null; generated_at: string | null; schema_version: number | null; sha256: string }
+  /** The GitHub Actions run that built the file, when the build was given it (build_overview.py --run-url). */
+  run?: { url: string }
   provenance: Record<string, unknown> | null
   min_points: number | null
   coverage: { points: number | null; graded: number | null; not_scored: number | null; repeat_runs_folded: number }
@@ -184,7 +186,7 @@ export type Figure = number | typeof TOO_FEW | null
 export interface MetricFigures {
   /** mean |signed error|, percent */
   mape: Figure
-  /** mean |shape error| over the points that have one, percent */
+  /** mean |shape error| over the points that have one, percent; withheld under the role keys of those points */
   shape: Figure
   /** share of points within +-20 percent, percent */
   within20: Figure
@@ -200,7 +202,9 @@ export interface MetricFigures {
  */
 export function figures(points: OvPoint[], metric: Metric, mode: FigureMode, minRoleKeys: number, byRun = false): MetricFigures {
   let acc = 0, n = 0, within = 0, sacc = 0, sn = 0
-  const keys = new Set<number>()
+  // Each figure is gated on its own role keys, as aggregate.ts meanAbs counts them: the shape's are those of the points that
+  // have a shape, which can be fewer than those that have an error.
+  const keys = new Set<number>(), shapeKeys = new Set<number>()
   for (const p of points) {
     const f = figuresOf(p, mode)
     const errs: { e: number | null; k: number | null }[] =
@@ -216,12 +220,13 @@ export function figures(points: OvPoint[], metric: Metric, mode: FigureMode, min
     if (s != null) {
       sacc += Math.abs(s)
       sn++
+      if (p.roleKey != null) shapeKeys.add(p.roleKey)
     }
   }
-  const gate = (v: number | null): Figure => (v == null ? null : keys.size < minRoleKeys ? TOO_FEW : v)
+  const gate = (v: number | null, k: Set<number> = keys): Figure => (v == null ? null : k.size < minRoleKeys ? TOO_FEW : v)
   return {
     mape: gate(n ? acc / n : null),
-    shape: gate(sn ? sacc / sn : null),
+    shape: gate(sn ? sacc / sn : null, shapeKeys),
     within20: gate(n ? (100 * within) / n : null),
     n,
     nShape: sn,

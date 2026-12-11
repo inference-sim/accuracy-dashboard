@@ -4,7 +4,7 @@ How accurately BLIS predicts real inference latency, scored nightly against
 [SemiAnalysis InferenceX](https://inferencex.semianalysis.com). v0.1.0 — see
 [`docs/RFC-0001.md`](docs/RFC-0001.md) for the full design. The methodology (how a point is scored and graded, how to reproduce the baseline, the evaluation protocol, the known limits) is in [`docs/README.md`](docs/README.md).
 
-**BLIS only. End-to-end only. Tables only, no plots.** Every number is a full `blis replay`
+**BLIS only. End-to-end only.** The Overview leads with charts (#242); the full tables are on the Details tab. Every number is a full `blis replay`
 through the whole stack (router/admission → scheduler → batch → kernel), scored against the
 pinned weekly InferenceX dump. v0.1.0 reports **mean TTFT and TPOT, each MAPE + shape**. E2E,
 tail p99 and throughput are out of scope for v0.1.0.
@@ -30,7 +30,8 @@ Nightly CI (.github/workflows/nightly.yml)
   3. publish       commit data/latest/summary.json to the Pages-served branch; nothing on a
                    failed/partial run; no-op when inputs are unchanged
 Static site (web/)  a Vite + React SPA (built on inference-sim/leaderboard/web's stack) that
-                   fetches data/latest/summary.json and renders the Overview — two tables.
+                   opens on the Overview (charts, from data/latest/overview.json) and keeps the
+                   tables on Details (from data/latest/summary.json).
 ```
 
 ### This repo is glue + presentation only
@@ -77,7 +78,7 @@ by a tag or a full commit: it may be posted on a pull request, never published a
 | `docs/mockups/` | The approved Overview mockup (`.png` + `.html`). |
 | `schemas/summary.v1.json` | Local JSON schema `summary.json` is validated against (RFC §4.4). |
 | `orchestrator/` | The glue: resolve inputs, build from source, run `blis replay` per point (`ingest/score.py`), shape the CSV into `summary.json`, validate. |
-| `web/` | The static Overview SPA (two tables, no plots). |
+| `web/` | The static SPA: the Overview (charts, read from `overview.json`) and the Details, Classes, Sources and developer tabs. |
 | `data/latest/summary.json` | The current snapshot (CI-produced; the site fetches it). |
 | `/store/site/archive/snapshots/<id>/` | Immutable history, one per run, in the cluster store; not in git (issue #214). |
 | `state/last-run.json` | The `(blis_tag, ix_tag)` diff key. |

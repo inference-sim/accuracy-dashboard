@@ -305,3 +305,14 @@ def test_the_web_overview_fixtures_rebuild_byte_for_byte_from_their_summary_fixt
     doc = bo.build(interned.load(src), _sha(src))
     assert bo.problems(doc) == []
     assert json.dumps(doc, separators=(",", ":"), ensure_ascii=False) + "\n" == want
+
+
+def test_the_run_url_is_carried_and_checked_and_optional():
+    s = _tiny({("a", False): [(8, "2026-01-01", "p1", 1.0)]})
+    url = "https://github.com/inference-sim/accuracy-dashboard/actions/runs/123"
+    doc = bo.build(s, "0" * 64, url)
+    assert doc["run"] == {"url": url} and bo.problems(doc) == [] and bo.check_against(doc, s, "0" * 64) == []
+    assert "run" not in bo.build(s, "0" * 64)
+    bad = copy.deepcopy(doc)
+    bad["run"]["url"] = "ftp://x"
+    assert bo.problems(bad)

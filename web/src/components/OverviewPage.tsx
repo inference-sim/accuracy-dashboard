@@ -13,6 +13,7 @@ import type { FigureMode } from '../route'
 import { Front, PrimerABC, Scatter, SERIES, Sweep } from './OvCharts'
 import { Term } from './Term'
 
+const NIGHTLY_URL = 'https://github.com/inference-sim/accuracy-dashboard/actions/workflows/api-nightly.yml'
 const modelName = (doc: OverviewDoc, i: number) => doc.models[i]?.model ?? '—'
 const gpuName = (doc: OverviewDoc, i: number) => (doc.gpus[i]?.label ?? '—').toUpperCase()
 const workloadName = (doc: OverviewDoc, i: number) => doc.workloads[i]?.label ?? '—'
@@ -28,6 +29,25 @@ function Seg<T extends string>({ value, options, onChange, label }: { value: T; 
         </button>
       ))}
     </div>
+  )
+}
+
+/** "Early results" with the reason, as a tooltip: the figures rest on fewer model–GPU groups than the headline aggregates need. */
+export function earlyResultsReason(doc: OverviewDoc): string {
+  const d = doc.decisions
+  return (
+    `These figures rest on ${d?.counts.groups ?? 0} model–GPU groups, below the ${d?.min_groups ?? 10} the headline aggregates need ` +
+    `(a mean over groups with a 95% bootstrap interval). Until then they are shown as descriptive figures pooled over the ` +
+    `${d?.counts.cases ?? 0} decision cases, with no interval.`
+  )
+}
+
+function EarlyResults({ doc, long = false }: { doc: OverviewDoc; long?: boolean }) {
+  const d = doc.decisions
+  return (
+    <Term content={earlyResultsReason(doc)} ariaLabel="Why early results">
+      <span className="ov-pill">Early results{long && d ? ` · ${d.counts.groups} model–GPU groups` : ''}</span>
+    </Term>
   )
 }
 
@@ -56,9 +76,6 @@ function OverviewBody({ doc }: { doc: OverviewDoc }) {
   const points = useMemo(() => pointsOf(doc), [doc])
   const min = doc.min_points ?? 0
   const [mode, setMode] = useState<FigureMode>('run')
-  const prov = (doc.provenance ?? {}) as Record<string, any>
-  const blis = prov.blis?.release ?? prov.simulator?.build ?? '—'
-  const through = prov.ground_truth?.measurement_date_through ?? '—'
   const head = { ttft: figures(points, 'ttft', 'run', min, true), tpot: figures(points, 'tpot', 'run', min, true) }
   const order = pooledOrder(doc)
   const f1 = meanDescriptive(doc, 'f1')
@@ -67,16 +84,15 @@ function OverviewBody({ doc }: { doc: OverviewDoc }) {
   return (
     <div className="ov">
       <header className="ov-hero">
-        <p className="ov-kicker">
-          Nightly validation against InferenceX · BLIS <b>{blis}</b> · measurements through <b>{through}</b>
-        </p>
+        <p className="ov-kicker">Nightly validation</p>
         <h1>How accurately BLIS simulates LLM inference serving</h1>
         <p className="ov-lede">
-          Every eligible InferenceX point, replayed through the latest BLIS release with its exact configuration and request trace.
+          Every eligible benchmark point, replayed through BLIS with its exact configuration and request trace.
           <Info>
             BLIS is a deterministic, CPU-only discrete-event simulator of the serving stack: arrivals, router admission and routing,
             engine scheduling and batching, KV cache, and a per-step kernel latency model. Each point is replayed with the same model,
-            precision, GPU, TP/EP/DP, engine version and flags, and the request trace the benchmark client sent.
+            precision, GPU, TP/EP/DP, engine version and flags, and the request trace the benchmark client sent. The release, the
+            measurements and the run are under "Where these numbers come from" at the end of this page.
           </Info>
         </p>
         <div className="ov-qs">
@@ -103,7 +119,7 @@ function OverviewBody({ doc }: { doc: OverviewDoc }) {
             </p>
           </section>
           <section className="ov-card ov-q" aria-label="Configuration selection">
-            <div className="ov-qhead"><span className="ov-qn">2</span><h3>Configuration selection</h3><span className="ov-pill">Early results</span></div>
+            <div className="ov-qhead"><span className="ov-qn">2</span><h3>Configuration selection</h3><span className="ov-qright"><EarlyResults doc={doc} /></span></div>
             <div className="ov-q2">
               <div>
                 <div className="ov-big">{f1 == null ? '—' : f1.toFixed(2)}</div>
@@ -153,7 +169,7 @@ function OverviewBody({ doc }: { doc: OverviewDoc }) {
               <Info>Capacity planning depends on ordering, not only on absolute error. Full run figures; BLIS alone, without the decision stage.</Info>
             </p>
           </div>
-          {dec && <span className="ov-pill">Early results · {dec.counts.groups} model–GPU groups</span>}
+          {dec && <EarlyResults doc={doc} long />}
         </div>
         <Primer order={order} />
         {dec ? (
@@ -193,7 +209,7 @@ function ScatterPanel({ doc, points, mode, min }: { doc: OverviewDoc; points: Ov
   return (
     <div className="ov-card ov-pad">
       <div className="ov-bh">
-        <h3>Predicted vs. measured <Info>One dot per InferenceX point. x: measured request-mean latency; y: BLIS. Log–log; the diagonal is y = x and the band is ±20%. Notes mark the model · GPU · ISL/OSL group with the largest mean signed error and the one with the lowest MAPE, for the current filters.</Info></h3>
+        <h3>Predicted vs. measured <Info>One dot per InferenceX point. x: measured request-mean latency; y: BLIS. Log–log; the diagonal is y = x and the band is ±20%. Notes mark, among the model · GPU · ISL/OSL groups of at least {min} deployments (the tables' minimum), the one with the largest mean signed error and the one with the lowest MAPE, for the current filters.</Info></h3>
         <div className="ov-ctrls">
           <Seg label="Metric" value={metric} onChange={setMetric} options={[['tpot', 'TPOT'], ['ttft', 'TTFT']]} />
           <select aria-label="Model" value={model} onChange={(e) => setModel(Number(e.target.value))}>
@@ -207,7 +223,7 @@ function ScatterPanel({ doc, points, mode, min }: { doc: OverviewDoc; points: Ov
         </div>
       </div>
       <div className="ov-chartgrid">
-        <Scatter points={shown} metric={metric} mode={mode} names={names} />
+        <Scatter points={shown} metric={metric} mode={mode} names={names} minRoleKeys={min} />
         <div className="ov-side">
           <div className="k">{pct(f.within20, 0)}</div><div className="kl">within ±20%</div>
           <div className="k s">{pct(f.mape)}</div><div className="kl"><Term name="mape">MAPE</Term></div>
@@ -445,12 +461,20 @@ function Provenance({ doc }: { doc: OverviewDoc }) {
     ['measurements', src.measurement_date_from ? `${src.measurement_date_from} → ${gt.measurement_date_through}` : gt.measurement_date_through ?? '—'],
     ['measurement sha256', short(gt.measurement_sha256, 16)],
     ['snapshot', doc.summary.snapshot_id ?? '—'],
+    ['generated', doc.summary.generated_at ?? '—'],
     ['summary sha256', short(doc.summary.sha256, 16)],
   ]
+  const runUrl = doc.run?.url ?? null
   return (
     <div className="ov-card ov-pad">
       <dl className="ov-kv">
         {rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+        <div>
+          <dt>published by</dt>
+          <dd>
+            {runUrl ? <a href={runUrl}>the nightly run</a> : <a href={NIGHTLY_URL}>the nightly workflow</a>}
+          </dd>
+        </div>
       </dl>
     </div>
   )
