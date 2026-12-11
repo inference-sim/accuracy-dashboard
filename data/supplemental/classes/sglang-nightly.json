@@ -71,8 +71,8 @@
  },
  "counts": {
   "failed": 0,
-  "points": 561,
-  "refused": 561,
+  "points": 612,
+  "refused": 612,
   "scored": 0,
   "withheld": 0
  },
@@ -86,7 +86,7 @@
   "G2": 0,
   "G3": 0,
   "G4": 0,
-  "G5": 561
+  "G5": 612
  },
  "id": "sglang-nightly",
  "interim": false,
@@ -94,14 +94,14 @@
  "label": "SGLang nightly, prospective rows",
  "measured_dates": {
   "first": "2026-11-21",
-  "last": "2026-12-09"
+  "last": "2026-12-11"
  },
  "note": "Rows of the SGLang nightly's consolidated metrics from workflow runs after the ledger's pinned ones. Each is one bench_one_batch_server measurement; a row is scored only when its artifact records the server arguments, which recent runs do not.",
  "provenance": {
   "command": "orchestrator/nightly/prospective_night.py: sglang_nightly pull, prospective_score.py, build_classes.py derive-sglangnightly",
   "freeze_basis": "rows of workflow runs after run 44540138654, the newest of the 52 sources.yaml pins, created 2026-11-19",
   "heads": {
-   "harness": "dde5a213e6385921740389bda244f8784217f844",
+   "harness": "4bfee26f5254e5e19822ad980d21b99ac03c9f4c",
    "workflow": "sgl-project/sglang actions workflow 206785642"
   },
   "pulled_at": "2026-12-11"
@@ -109,7 +109,7 @@
  "refusals": [
   {
    "code": "value_not_recorded",
-   "points": 561,
+   "points": 612,
    "subject": "launch: the consolidated metrics record no server_args"
   }
  ],

@@ -71,8 +71,8 @@
  },
  "counts": {
   "failed": 0,
-  "points": 2424,
-  "refused": 2241,
+  "points": 2425,
+  "refused": 2242,
   "scored": 183,
   "withheld": 0
  },
@@ -86,7 +86,7 @@
   "G2": 0,
   "G3": 0,
   "G4": 183,
-  "G5": 2241
+  "G5": 2242
  },
  "id": "vllm-ci-perf",
  "interim": false,
@@ -101,8 +101,8 @@
   "command": "orchestrator/nightly/prospective_night.py: vllm_ci_perf pull, prospective_score.py, build_classes.py derive-vllmci",
   "freeze_basis": "rows dated after the ledger's last-fit cutoff, revision.cutoff 2026-11-19 in sources.yaml",
   "heads": {
-   "blis": "v0.24.2",
-   "harness": "dde5a213e6385921740389bda244f8784217f844",
+   "blis": "v0.24.3",
+   "harness": "4bfee26f5254e5e19822ad980d21b99ac03c9f4c",
    "perf_eval": "3e2301eb908706f7a03239ca4d582f7ff07230f5"
   },
   "pulled_at": "2026-12-11"
@@ -110,7 +110,7 @@
  "refusals": [
   {
    "code": "field_not_modelled",
-   "points": 1226,
+   "points": 1227,
    "subject": "env.VLLM_ROCM_USE_AITER"
   },
   {

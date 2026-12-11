@@ -220,9 +220,9 @@
    "provenance": {
     "command": "orchestrator/build_summary_v2.py (the nightly)",
     "heads": {
-     "snapshot_id": "2026-12-11_blis-v0.24.2_ix-api-2026-12-11"
+     "snapshot_id": "2026-12-11_blis-v0.24.3_ix-api-2026-12-11"
     },
-    "pulled_at": "2026-12-11T17:13:42Z"
+    "pulled_at": "2026-12-11T22:20:43Z"
    },
    "refusals": [
     {
@@ -341,16 +341,16 @@
    "id": "sglang",
    "interim": false,
    "kind": "regular",
-   "label": "InferenceX, SGLang (nightly, BLIS v0.24.2)",
-   "note": "The SGLang points of the nightly's own run, scored by BLIS v0.24.2: the same points as the sglang row of the regular card, shown on their own. They are part of the regular card's counts, not added to them.",
+   "label": "InferenceX, SGLang (nightly, BLIS v0.24.3)",
+   "note": "The SGLang points of the nightly's own run, scored by BLIS v0.24.3: the same points as the sglang row of the regular card, shown on their own. They are part of the regular card's counts, not added to them.",
    "provenance": {
     "command": "orchestrator/build_classes.py build, from the nightly's summary",
     "heads": {
-     "blis": "v0.24.2",
-     "harness": "dde5a213e6385921740389bda244f8784217f844",
-     "snapshot_id": "2026-12-11_blis-v0.24.2_ix-api-2026-12-11"
+     "blis": "v0.24.3",
+     "harness": "4bfee26f5254e5e19822ad980d21b99ac03c9f4c",
+     "snapshot_id": "2026-12-11_blis-v0.24.3_ix-api-2026-12-11"
     },
-    "pulled_at": "2026-12-11T17:13:42Z"
+    "pulled_at": "2026-12-11T22:20:43Z"
    },
    "refusals": [
     {
@@ -1455,13 +1455,13 @@
     "command": "orchestrator/nightly/configiq_night.py: score_configiq.py over every configiq anchor unit, then build_classes.py derive-configiq",
     "dataset": "21cc6eb06b1934485a83b17a93e634ef38b5799e",
     "heads": {
-     "blis": "d393d47e98eada0a90f6d5a7a87e0f36f6f62ac4",
-     "catalog": "d393d47e98eada0a90f6d5a7a87e0f36f6f62ac4",
+     "blis": "b45eda7210509f9f7199b34a4124fe6c20fa18b3",
+     "catalog": "b45eda7210509f9f7199b34a4124fe6c20fa18b3",
      "dataset": "21cc6eb06b1934485a83b17a93e634ef38b5799e",
-     "harness": "c50c902d1bd96dd3f99d72e7fecbc206abb2e0ca",
-     "registry": "d393d47e98eada0a90f6d5a7a87e0f36f6f62ac4"
+     "harness": "4bfee26f5254e5e19822ad980d21b99ac03c9f4c",
+     "registry": "b45eda7210509f9f7199b34a4124fe6c20fa18b3"
     },
-    "pulled_at": "2026-12-10",
+    "pulled_at": "2026-12-11",
     "split": "none (anchor-only, D9)"
    },
    "refusals": [],
@@ -1781,8 +1781,8 @@
    },
    "counts": {
     "failed": 0,
-    "points": 2424,
-    "refused": 2241,
+    "points": 2425,
+    "refused": 2242,
     "scored": 183,
     "withheld": 0
    },
@@ -1796,7 +1796,7 @@
     "G2": 0,
     "G3": 0,
     "G4": 183,
-    "G5": 2241
+    "G5": 2242
    },
    "id": "vllm-ci-perf",
    "interim": false,
@@ -1811,8 +1811,8 @@
     "command": "orchestrator/nightly/prospective_night.py: vllm_ci_perf pull, prospective_score.py, build_classes.py derive-vllmci",
     "freeze_basis": "rows dated after the ledger's last-fit cutoff, revision.cutoff 2026-11-19 in sources.yaml",
     "heads": {
-     "blis": "v0.24.2",
-     "harness": "dde5a213e6385921740389bda244f8784217f844",
+     "blis": "v0.24.3",
+     "harness": "4bfee26f5254e5e19822ad980d21b99ac03c9f4c",
      "perf_eval": "3e2301eb908706f7a03239ca4d582f7ff07230f5"
     },
     "pulled_at": "2026-12-11"
@@ -1820,7 +1820,7 @@
    "refusals": [
     {
      "code": "field_not_modelled",
-     "points": 1226,
+     "points": 1227,
      "subject": "env.VLLM_ROCM_USE_AITER"
     },
     {
@@ -2197,8 +2197,8 @@
    },
    "counts": {
     "failed": 0,
-    "points": 561,
-    "refused": 561,
+    "points": 612,
+    "refused": 612,
     "scored": 0,
     "withheld": 0
    },
@@ -2212,7 +2212,7 @@
     "G2": 0,
     "G3": 0,
     "G4": 0,
-    "G5": 561
+    "G5": 612
    },
    "id": "sglang-nightly",
    "interim": false,
@@ -2220,14 +2220,14 @@
    "label": "SGLang nightly, prospective rows",
    "measured_dates": {
     "first": "2026-11-21",
-    "last": "2026-12-09"
+    "last": "2026-12-11"
    },
    "note": "Rows of the SGLang nightly's consolidated metrics from workflow runs after the ledger's pinned ones. Each is one bench_one_batch_server measurement; a row is scored only when its artifact records the server arguments, which recent runs do not.",
    "provenance": {
     "command": "orchestrator/nightly/prospective_night.py: sglang_nightly pull, prospective_score.py, build_classes.py derive-sglangnightly",
     "freeze_basis": "rows of workflow runs after run 44540138654, the newest of the 52 sources.yaml pins, created 2026-11-19",
     "heads": {
-     "harness": "dde5a213e6385921740389bda244f8784217f844",
+     "harness": "4bfee26f5254e5e19822ad980d21b99ac03c9f4c",
      "workflow": "sgl-project/sglang actions workflow 206785642"
     },
     "pulled_at": "2026-12-11"
@@ -2235,7 +2235,7 @@
    "refusals": [
     {
      "code": "value_not_recorded",
-     "points": 561,
+     "points": 612,
      "subject": "launch: the consolidated metrics record no server_args"
     }
    ],
@@ -2254,6 +2254,6 @@
   }
  ],
  "format": "classes-1",
- "generated_at": "2026-12-11T17:13:42Z",
- "snapshot_id": "2026-12-11_blis-v0.24.2_ix-api-2026-12-11"
+ "generated_at": "2026-12-11T22:20:43Z",
+ "snapshot_id": "2026-12-11_blis-v0.24.3_ix-api-2026-12-11"
 }
