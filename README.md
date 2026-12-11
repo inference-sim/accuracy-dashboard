@@ -6,8 +6,9 @@ How accurately BLIS predicts real inference latency, scored nightly against
 
 **BLIS only. End-to-end only.** The Overview leads with charts (#242); the full tables are on the Details tab. Every number is a full `blis replay`
 through the whole stack (router/admission → scheduler → batch → kernel), scored against the
-pinned weekly InferenceX dump. v0.1.0 reports **mean TTFT and TPOT, each MAPE + shape**. E2E,
-tail p99 and throughput are out of scope for v0.1.0.
+pinned weekly InferenceX dump. It reports **mean TTFT and TPOT, each MAPE + shape**, and beside them
+**throughput per GPU** (MAPE + shape, from summary v7, #251; never part of a grade). E2E and tail p99
+are out of scope.
 
 Points are scored by `orchestrator/ingest/score.py`. For a single-turn point it writes the
 requests the InferenceX client sent (`orchestrator/ingest/inferencex_client.py`), runs
@@ -160,7 +161,9 @@ the earlier on-target-version rule.
 
 - **In:** mean **TTFT** and **TPOT**, each **MAPE** (absolute level error) and **shape**
   (normalized concurrency-curve error). Tiers: `measured-or-resolved` and `all`.
-- **Out (named as future work, not shown):** E2E, tail p99, throughput.
+- **Beside them (#251):** **throughput per GPU** (InferenceX's `tput_per_gpu`), MAPE and shape, reported
+  and never graded.
+- **Out (named as future work, not shown):** E2E, tail p99.
 - **No quality exclusions:** every point `signedprobe` emits is scored; known measurement
   artefacts are *noted*, not dropped. Speculative (`mtp`) points without an acceptance rate are
   `not_scored`.

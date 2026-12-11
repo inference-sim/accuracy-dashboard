@@ -216,11 +216,15 @@ def test_the_cli_builds_and_checks_a_file(tmp_path):
 
 # ------------------------------------------------------------------ folded repeats (merge_repeats)
 
-def _folded():
+def _folded(throughput: bool = False):
     import test_build_summary_v2 as tb
     import build_summary_v2 as b2
-    d, _, _ = tb._twin_contract(same_inputs=True)
+    d, _, _ = tb._twin_contract(same_inputs=True, throughput=throughput)
     return b2.build(d, generated_at=tb.STAMP, evaluator_commit="test")
+
+
+# The measured value's key in a summary point's `measured` and in the overview's columns, by metric.
+MEAS_KEY = {"ttft": "ttft_ms", "tpot": "tpot_ms", "tput": "tput_per_gpu"}
 
 
 def _headline_runs(doc, metric):
@@ -234,9 +238,10 @@ def _headline_runs(doc, metric):
 
 
 def test_each_folded_run_carries_its_own_measured_values_error_and_role_key():
-    """Every run of a folded row: its own measured TTFT and TPOT, its error against the row's shared prediction (computed here from
-    the summary's own repeat record, to well under the headline's tolerance), and its own identity's role key."""
-    s = _folded()
+    """Every run of a folded row: its own measured TTFT, TPOT and throughput per GPU, its error against the row's shared prediction
+    (computed here from the summary's own repeat record, to well under the headline's tolerance), and its own identity's role
+    key."""
+    s = _folded(throughput=True)
     doc = bo.build(s, "0" * 64)
     R = {c: i for i, c in enumerate(bo.RUN_COLUMNS)}
     rk = ["|".join(str(k[f]) for f in bo.ROLE_KEY_FIELDS) for k in doc["role_keys"]]
@@ -247,22 +252,25 @@ def test_each_folded_run_carries_its_own_measured_values_error_and_role_key():
     assert len(want) == len(doc["repeat_runs"]) == 2
     for run in doc["repeat_runs"]:
         r, pred = want[run[R["point_id"]]]
-        for m in ("ttft", "tpot"):
-            meas = r["measured"][f"{m}_ms"]
-            assert run[R[f"measured_{m}_ms"]] == meas
-            assert run[R[f"error_{m}_pct"]] == pytest.approx((pred[f"{m}_ms"] - meas) / meas * 100.0, abs=1e-9)
+        for m in ("ttft", "tpot", "tput"):
+            k = MEAS_KEY[m]
+            meas = r["measured"][k]
+            assert meas is not None
+            assert run[R[f"measured_{k}"]] == meas
+            assert run[R[f"error_{m}_pct"]] == pytest.approx((pred[k] - meas) / meas * 100.0, abs=1e-9)
         assert rk[run[R["role_key"]]] == _role_key_string(r["identity"])
-    errs = [run[R["error_ttft_pct"]] for run in doc["repeat_runs"]]
-    assert errs[0] != errs[1]          # the two runs' measured TTFT differ, so their errors do: not the row's error twice
+    for m in ("ttft", "tput"):
+        errs = [run[R[f"error_{m}_pct"]] for run in doc["repeat_runs"]]
+        assert errs[0] != errs[1]      # the two runs measured differently, so their errors differ: not the row's error twice
 
 
 def test_a_summary_with_a_folded_repeat_builds_checks_and_gives_the_headline_over_runs():
-    s = _folded()
+    s = _folded(throughput=True)
     assert s["coverage"]["repeat_runs_folded"] == 1 and s["coverage"]["graded"] == 10
     doc = bo.build(s, "0" * 64)
     assert bo.problems(doc) == []
     assert len(doc["points"]) == 9 and len(doc["repeat_runs"]) == 2 and doc["coverage"]["repeat_runs_folded"] == 1
-    for metric in ("ttft", "tpot"):
+    for metric in ("ttft", "tpot", "tput"):
         mape, n = _headline_runs(doc, metric)
         assert n == s["headline"]["headline"][metric]["n"] == 10
         assert mape == pytest.approx(s["headline"]["headline"][metric]["mape"], abs=TOL)
@@ -382,3 +390,17 @@ def test_throughput_is_carried_point_for_point_from_a_v7_summary():
             assert r[C["error_tput_pct"]] == (p.get("error_pct") or {}).get("tput")
             assert r[C["shape_tput"]] == (p.get("shape") or {}).get("tput")
         assert any(r[C["error_tput_pct"]] is not None for r in doc["points"]) == has
+
+
+def test_the_estimates_throughput_is_carried_point_for_point():
+    """blis estimate's throughput per GPU, its error and its shape are each row's summary point's (#251)."""
+    s = _folded(throughput=True)
+    doc = bo.build(s, "0" * 64)
+    want = [p for *_, t, p in bo.leaves(s) if not t.get("is_multinode")]
+    assert len(want) == len(doc["points"])
+    for r, p in zip(doc["points"], want):
+        assert r[C["estimate_tput_per_gpu"]] == (p.get("estimate") or {}).get("tput_per_gpu")
+        assert r[C["estimate_error_tput_pct"]] == (p.get("estimate_error_pct") or {}).get("tput")
+        assert r[C["estimate_shape_tput"]] == (p.get("estimate_shape") or {}).get("tput")
+    assert sum(r[C["estimate_error_tput_pct"]] is not None for r in doc["points"]) == len(doc["points"])
+    assert any(r[C["estimate_shape_tput"]] is not None for r in doc["points"])

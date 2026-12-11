@@ -4,7 +4,7 @@ CI-produced snapshots live here (RFC §4.2). **Nothing in this directory is hand
 
 - `data/latest/summary.json` — the current snapshot the site fetches. First written by a
   nightly/`workflow_dispatch` CI run; every update is a CI commit (provable via `git log`).
-- `data/latest/overview.json` — the Overview page's data (`schemas/overview.v1.json`), derived from that night's `summary.json` by
+- `data/latest/overview.json` — the Overview page's data (`schemas/overview.v2.json`), derived from that night's `summary.json` by
   `orchestrator/build_overview.py`: every graded point (multi-node left out) with the per-point values the page aggregates, the
   tables they reference, and the summary's decisions block. It holds no aggregate of its own, and its `summary.sha256` names the
   summary it was built from; the nightly checks both before publishing it and removes it if either check fails. A night without

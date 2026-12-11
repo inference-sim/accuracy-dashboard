@@ -6,7 +6,7 @@ InferenceX (SemiAnalysis) publishes benchmark runs of inference engines on GPUs:
 
 Two things are reported for each such **point** (one concurrency of one run, identified by a ledger unit, below):
 
-- **Accuracy**: the absolute percentage error of TTFT and TPOT (MAPE), and the error in the shape of the curve over concurrency (the **shape** error: both curves re-anchored at the lowest concurrency of the sweep).
+- **Accuracy**: the absolute percentage error of TTFT and TPOT (MAPE), and the error in the shape of the curve over concurrency (the **shape** error: both curves re-anchored at the lowest concurrency of the sweep). Beside them, and never part of a grade, the same two figures for **throughput per GPU**: prompt plus output tokens per second over all of the deployment's GPUs, InferenceX's `tput_per_gpu` (summary v7, #251).
 - **Closeness**: how nearly the simulation was the run. A point is graded G1 (exact) to G5 (not scored). The grade is computed from data alone and lists every substitution the simulation made. The words are defined on the [closeness page](closeness-grades.md).
 
 A MAPE without its grade says little: a small error from a simulation that guessed half the settings is a different statement from the same error on an exact one. The dashboard therefore reports each grade's accuracy on its own, and counts every point it could not score by the reason.

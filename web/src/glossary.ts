@@ -33,7 +33,7 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
   shape: {
     label: 'trend',
     definition:
-      'Trend error (shape): does BLIS get the trend right as load grows? Compares how latency rises with concurrency, ignoring a constant offset. If BLIS is always 20% high, trend error is 0. Lower is better.',
+      'Trend error (shape): does BLIS get the trend right as load grows? Compares how latency (or throughput) changes with concurrency, ignoring a constant offset. If BLIS is always 20% high, trend error is 0. Lower is better.',
   },
   ttft: {
     label: 'TTFT',

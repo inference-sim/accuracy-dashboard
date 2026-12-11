@@ -291,6 +291,52 @@ describe('throughput per GPU (#251)', () => {
     }
   })
 
+  /** The v7 fixture with a blis estimate of throughput on the TP4 curve, and its c=2 row folded from two runs. */
+  const withEstimateAndRuns = (): OverviewDoc => {
+    const d = OV7()
+    const c = (k: string) => d.columns.indexOf(k)
+    const r = (k: string) => d.run_columns.indexOf(k)
+    const rows = d.points.map((row, i) => [row, i] as const).filter(([row]) => row[c('error_tput_pct')] != null)
+    const est = [12, -6, 3]
+    rows.forEach(([row], i) => {
+      row[c('estimate_tput_per_gpu')] = 1000
+      row[c('estimate_error_tput_pct')] = est[i]!
+      row[c('estimate_shape_tput')] = i === 0 ? null : est[i]! / 2
+    })
+    const [, folded] = rows[1]!
+    const run = (id: string, errTput: number) => {
+      const out: (number | string | boolean | null)[] = d.run_columns.map(() => null)
+      out[r('row')] = folded
+      out[r('point_id')] = id
+      out[r('role_key')] = d.points[folded]![c('role_key')] ?? null
+      out[r('error_ttft_pct')] = d.points[folded]![c('error_ttft_pct')] ?? null
+      out[r('error_tpot_pct')] = d.points[folded]![c('error_tpot_pct')] ?? null
+      out[r('measured_tput_per_gpu')] = 1800
+      out[r('error_tput_pct')] = errTput
+      return out
+    }
+    return validateOverview({ ...d, repeat_runs: [...d.repeat_runs, run('r1', 5), run('r2', -15)] })
+  }
+
+  it('computes the fast estimate\'s throughput figures from its own columns', () => {
+    const f = figures(pointsOf(withEstimateAndRuns()), 'tput', 'estimate', 0)
+    expect(f.n).toBe(3)
+    expect(f.mape).toBeCloseTo((12 + 6 + 3) / 3, 9)
+    expect(f.shape).toBeCloseTo((3 + 1.5) / 2, 9)
+    expect(f.within20).toBe(100)
+  })
+
+  it('counts a folded row\'s runs, each with its own throughput error, in the headline over runs', () => {
+    const pts = pointsOf(withEstimateAndRuns())
+    // rows: +10 (c1) and +10 (c4); the folded c2 row is replaced by its runs, +5 and -15
+    const byRun = figures(pts, 'tput', 'run', 0, true)
+    expect(byRun.n).toBe(4)
+    expect(byRun.mape).toBeCloseTo((10 + 10 + 5 + 15) / 4, 9)
+    expect(byRun.within20).toBe(100)
+    const byRow = figures(pts, 'tput', 'run', 0)
+    expect(byRow.n).toBe(3)                                            // the tables count rows, as the summary's tree does
+  })
+
   it('draws a throughput scatter in tokens per second per GPU', () => {
     const pts = pointsOf(OV7())
     const svg = renderToStaticMarkup(<Scatter points={pts} metric="tput" mode="run" names={() => 'x'} minRoleKeys={0} />)

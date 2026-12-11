@@ -1,6 +1,7 @@
 /**
  * The Overview (#242): the latest run's accuracy at a glance, read from overview.json alone. Two questions, each with its
- * evidence: latency fidelity (TTFT and TPOT error and shape, every point) and configuration selection (does BLIS place the
+ * evidence: latency fidelity (TTFT and TPOT error and shape, every point; performance fidelity once throughput per GPU is in
+ * the data, #251) and configuration selection (does BLIS place the
  * same configurations on the measured Pareto front). Every figure is computed here from the points in view and withheld under
  * min_points role keys; the full tables stay on the Details tab. Explanations sit in tooltips and a collapsed primer.
  */
@@ -388,7 +389,7 @@ function Primer({ order }: { order: { correct: number; pairs: number; share: num
           </div>
         </div>
         <div className="ov-primer-q">
-          <div><b>MAPE</b><span>Are BLIS's TTFT and TPOT numbers close to the measured ones?</span></div>
+          <div><b>MAPE</b><span>Are BLIS's TTFT and TPOT (and throughput per GPU) numbers close to the measured ones?</span></div>
           <div><b>Pareto-set F1</b><span>Does BLIS put the same configurations on its shortlist? 1 means identical.</span></div>
           <div><b>ε-dominance agreement</b><span>When one configuration clearly beats another, does BLIS pick the same winner?</span></div>
           <div><b>Pareto coverage gap</b><span>How much better is the best measured option BLIS's shortlist misses? 0% means none is missed.</span></div>

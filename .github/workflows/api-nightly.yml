@@ -526,7 +526,7 @@ jobs:
         run: |
           set -euo pipefail
           # The Overview's points, derived from summary.json alone (orchestrator/build_overview.py): validated against
-          # schemas/overview.v1.json and checked to be this summary's (its sha256, snapshot and points). A file that fails is removed
+          # schemas/overview.v2.json and checked to be this summary's (its sha256, snapshot and points). A file that fails is removed
           # with the stale one, so the page never shows another night's points beside this night's summary. The night still
           # publishes (the site then opens Details, #252), and the overview-check job at the end turns the run red.
           if [ -f data/latest/summary.json ]; then

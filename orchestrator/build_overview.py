@@ -6,7 +6,8 @@
 
 summary.json is the score store and stays the source of every figure; it is about 60 MB, too large for a page to load to draw a
 headline. overview.json carries, for the points of the page's default view, exactly the per-point values the page aggregates (the
-measured and predicted mean TTFT and TPOT, the signed errors, the shapes, and the same for blis estimate where it was computed),
+measured and predicted mean TTFT and TPOT and throughput per GPU (summary v7, #251), the signed errors, the shapes, and the same
+for blis estimate where it was computed),
 the dimensions it groups them by, and the summary's decisions block unchanged. It holds no aggregate of its own: the page computes
 every figure from the visible points, so a filter can never show a stale number (RFC section 4.4).
 
@@ -18,7 +19,7 @@ those. Values are copied, never recomputed, so a page that aggregates them gets 
 
 Repeats. The summary's tree shows identical InferenceX runs of one measurement as one point (build_summary_v2.merge_repeats), whose
 measured value is the runs' mean, while its headline and coverage count every run. A row is one tree point, as the tree and the
-page's tables are; `repeat_runs` lists every run of each folded row (its measured TTFT and TPOT, its error against the row's
+page's tables are; `repeat_runs` lists every run of each folded row (its measured TTFT, TPOT and throughput per GPU, its error against the row's
 prediction, which the runs share by construction, and its role key), so the headline is the mean over rows with each folded row
 replaced by its runs. A run's error is the one value computed here: the summary publishes no error per folded run, and this is how
 its headline computes it.
@@ -26,7 +27,7 @@ its headline computes it.
 Role keys. The page withholds a figure that rests on fewer than `min_points` role keys (COV-13), a role key being one deployment
 under one benchmark type (aggregate.ts roleKeyOf). Each row carries its role key, an index into `role_keys`.
 
-`check` validates the document against schemas/overview.v1.json and its own consistency (every reference in range, the counts),
+`check` validates the document against schemas/overview.v2.json (format overview-2; overview-1, before throughput, is v1) and its own consistency (every reference in range, the counts),
 and, given the summary, that the document is that summary's: the same snapshot, the same sha256 and the same points.
 """
 from __future__ import annotations
