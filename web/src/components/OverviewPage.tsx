@@ -11,6 +11,7 @@ import {
 } from '../overview'
 import type { FigureMode } from '../route'
 import { Front, PrimerABC, Scatter, SERIES, Sweep } from './OvCharts'
+import { Dropdown } from './Dropdown'
 import { Term } from './Term'
 
 const NIGHTLY_URL = 'https://github.com/inference-sim/accuracy-dashboard/actions/workflows/api-nightly.yml'
@@ -213,14 +214,18 @@ function ScatterPanel({ doc, points, mode, min }: { doc: OverviewDoc; points: Ov
         <h3>Predicted vs. measured <Info>One dot per InferenceX point. x: measured request-mean latency; y: BLIS. Log–log; the diagonal is y = x and the band is ±20%. Notes mark, among the model · GPU · ISL/OSL groups of at least {min} deployments (the tables' minimum), the one with the largest mean signed error and the one with the lowest MAPE, for the current filters.</Info></h3>
         <div className="ov-ctrls">
           <Seg label="Metric" value={metric} onChange={setMetric} options={[['tpot', 'TPOT'], ['ttft', 'TTFT']]} />
-          <select aria-label="Model" value={model} onChange={(e) => setModel(Number(e.target.value))}>
-            <option value={-1}>All models</option>
-            {doc.models.map((m, i) => <option key={m.model} value={i}>{m.model}</option>)}
-          </select>
-          <select aria-label="GPU" value={gpu} onChange={(e) => setGpu(Number(e.target.value))}>
-            <option value={-1}>All GPUs</option>
-            {doc.gpus.map((g, i) => <option key={g.label} value={i}>{g.label.toUpperCase()}</option>)}
-          </select>
+          <Dropdown
+            ariaLabel="Model"
+            value={String(model)}
+            onChange={(v) => setModel(Number(v))}
+            options={[{ value: '-1', label: 'All models' }, ...doc.models.map((m, i) => ({ value: String(i), label: m.model }))]}
+          />
+          <Dropdown
+            ariaLabel="GPU"
+            value={String(gpu)}
+            onChange={(v) => setGpu(Number(v))}
+            options={[{ value: '-1', label: 'All GPUs' }, ...doc.gpus.map((g, i) => ({ value: String(i), label: g.label.toUpperCase() }))]}
+          />
         </div>
       </div>
       <div className="ov-chartgrid">
@@ -260,9 +265,12 @@ function SweepPanel({ doc, points, mode }: { doc: OverviewDoc; points: OvPoint[]
       <div className="ov-bh">
         <h3>Concurrency sweeps <Info>One configuration across a concurrency sweep from a single benchmark run. All sweeps with six or more concurrencies are listed, lowest error first.</Info></h3>
         <div className="ov-ctrls">
-          <select aria-label="Sweep" value={i} onChange={(e) => setI(Number(e.target.value))}>
-            {sweeps.map((w, k) => <option key={k} value={k}>{w.label}</option>)}
-          </select>
+          <Dropdown
+            ariaLabel="Sweep"
+            value={String(Math.min(i, sweeps.length - 1))}
+            onChange={(v) => setI(Number(v))}
+            options={sweeps.map((w, k) => ({ value: String(k), label: w.label }))}
+          />
           <span className="ov-legend"><i className="ov-ln" />measured <i className="ov-ln dash" />BLIS</span>
         </div>
       </div>
@@ -391,9 +399,12 @@ function FrontPanel({ doc }: { doc: OverviewDoc }) {
         <h3>Configurations on the Pareto front, measured vs. BLIS</h3>
         <div className="ov-ctrls">
           <Seg label="Front" value={front} onChange={setFront} options={[['XI', 'Throughput vs. interactivity'], ['XT', 'Throughput vs. TTFT'], ['IT', 'Interactivity vs. TTFT']]} />
-          <select aria-label="Decision case" value={i} onChange={(e) => setI(Number(e.target.value))}>
-            {cases.map((k, n) => <option key={k.key} value={n}>{name(k)}</option>)}
-          </select>
+          <Dropdown
+            ariaLabel="Decision case"
+            value={String(Math.min(i, cases.length - 1))}
+            onChange={(v) => setI(Number(v))}
+            options={cases.map((k, n) => ({ value: String(n), label: name(k) }))}
+          />
         </div>
       </div>
       <p className="ov-small">

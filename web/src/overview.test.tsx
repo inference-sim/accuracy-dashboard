@@ -151,6 +151,15 @@ describe('the page', () => {
     expect(h).not.toMatch(/\bXIT?\b(?![^<]*<\/code>)/)                   // no front codes on the Overview
   })
 
+  it('renders the filters as the styled dropdown, never a native <select> (same convention as the slice picker)', () => {
+    const h = html(OVF())
+    expect(h).not.toContain('<select')                                   // native selects were replaced (jgchn review)
+    expect(h).toContain('dd-trigger')                                    // the styled Dropdown's trigger
+    for (const label of ['aria-label="Model"', 'aria-label="GPU"', 'aria-label="Decision case"']) {
+      expect(h).toContain(label)                                         // each filter kept its accessible name
+    }
+  })
+
   it('keeps the release, the data source and the run out of the header and under "Where these numbers come from"', () => {
     const doc = OVF()
     doc.run = { url: 'https://github.com/inference-sim/accuracy-dashboard/actions/runs/42' }
