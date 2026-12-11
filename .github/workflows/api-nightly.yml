@@ -527,6 +527,7 @@ jobs:
           # with the stale one, so the page never shows another night's points beside this night's summary; the night does not fail.
           if [ -f data/latest/summary.json ]; then
             if python3 orchestrator/build_overview.py build --summary data/latest/summary.json --out data/latest/overview.json.new \
+                 --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
                && python3 orchestrator/build_overview.py check data/latest/overview.json.new --summary data/latest/summary.json; then
               mv data/latest/overview.json.new data/latest/overview.json
             else

@@ -6,6 +6,8 @@
  */
 import { useEffect, useMemo, useState } from 'react'
 import { flattenPoints, aggregatePair, hasAnyEstimate, latestPerConfig, type FlatPoint } from './aggregate'
+import { fetchOverview, OverviewNotPublished, shouldFetchOverview, type OverviewDoc } from './overview'
+import { OverviewPage } from './components/OverviewPage'
 import { applyFilters } from './filter'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { PointsTable } from './components/PointsTable'
@@ -25,7 +27,7 @@ import { Term } from './components/Term'
 import { GRADE_LABELS, inGrade } from './gradeFilter'
 import { formatCount } from './format'
 import type { RunIndex, RunRef } from './load'
-import { DEFAULT_ROUTE, FIGURE_MODES, GRADE_FILTERS, parseRoute, routeToHash, type FigureMode, type RouteState } from './route'
+import { DEFAULT_ROUTE, FIGURE_MODES, GRADE_FILTERS, parseRoute, routeToHash, type FigureMode, type RouteState, type View, VIEWS } from './route'
 import { buildRows } from './tree'
 import { nextSort, sortModelKeys, type SortKey, type SortSpec } from './sort'
 import { hasV3Shape, isEstimated, type GroundTruthSource, type Summary, type TierKey } from './types'
@@ -55,6 +57,8 @@ export function App({
   classesError = null,
   funnel = null,
   funnelError = null,
+  overview = null,
+  overviewError = null,
 }: {
   summary: Summary | null
   /** The second run's snapshot for the A-vs-B compare view; null = single-run mode. */
@@ -70,6 +74,9 @@ export function App({
   /** Test seam: the sources page's data (funnel.json). In the browser it is fetched when the Sources tab opens. */
   funnel?: FunnelDoc | null
   funnelError?: string | null
+  /** Test seam: the Overview's data (overview.json). In the browser it is fetched when the Overview opens. */
+  overview?: OverviewDoc | null
+  overviewError?: string | null
 }) {
   const [route, setRoute] = useState<RouteState>(() =>
     parseRoute(hasWindow ? window.location.hash : (initialHash ?? '')),
@@ -81,6 +88,9 @@ export function App({
   const [funnelDoc, setFunnelDoc] = useState<FunnelDoc | null>(funnel)
   const [funnelFail, setFunnelFail] = useState<string | null>(funnelError)
   const [funnelMissing, setFunnelMissing] = useState(false)
+  const [overviewDoc, setOverviewDoc] = useState<OverviewDoc | null>(overview)
+  const [overviewFail, setOverviewFail] = useState<string | null>(overviewError)
+  const [overviewMissing, setOverviewMissing] = useState(false)
 
   useEffect(() => {
     if (!hasWindow) return
@@ -117,6 +127,22 @@ export function App({
     }
   }, [route.view, funnelDoc, funnelFail])
 
+  // The Overview's data loads when its tab opens, once; it needs nothing else, so the Overview never waits for summary.json.
+  useEffect(() => {
+    if (!shouldFetchOverview(route.view, overviewDoc, overviewFail, hasWindow)) return
+    let live = true
+    fetchOverview()
+      .then((doc) => live && setOverviewDoc(doc))
+      .catch((e: Error) => {
+        if (!live) return
+        setOverviewMissing(e instanceof OverviewNotPublished)
+        setOverviewFail(e.message)
+      })
+    return () => {
+      live = false
+    }
+  }, [route.view, overviewDoc, overviewFail])
+
   const update = (next: Partial<RouteState>) => {
     const merged = { ...route, ...next }
     if (hasWindow) window.location.hash = routeToHash(merged)
@@ -141,6 +167,17 @@ export function App({
         update({ run: route.run === latest ? null : route.run, runB: null, sel: null })
       }
     },
+  }
+
+  // The Overview reads overview.json only (#242): it shows without summary.json, which only Details and the developer view load.
+  if (route.view === 'overview') {
+    return (
+      <Shell view="overview" onView={(view) => update({ view, runB: null, run: null, sel: null })}>
+        <ErrorBoundary resetKey={overviewDoc?.summary.sha256 ?? null}>
+          <OverviewPage doc={overviewDoc} error={overviewFail} notPublished={overviewMissing} />
+        </ErrorBoundary>
+      </Shell>
+    )
   }
 
   // The classes page reads classes.json only, so it shows even while the summary is still loading.
@@ -205,7 +242,7 @@ export function App({
   }
 
   return (
-    <Shell view="overview" onView={(view) => update({ view, sel: null })}>
+    <Shell view="details" onView={(view) => update({ view, sel: null })}>
       <ErrorBoundary resetKey={route.sel}>
         <Overview
           summary={summary}
@@ -221,31 +258,18 @@ export function App({
   )
 }
 
-/** The page frame: one column, two tabs. No sidebar: the Overview needs no controls (#23). */
-function Shell({
-  view,
-  onView,
-  children,
-}: {
-  view: 'overview' | 'classes' | 'sources' | 'dev'
-  onView: (v: 'overview' | 'classes' | 'sources' | 'dev') => void
-  children: React.ReactNode
-}) {
+const TAB_LABEL: Record<View, string> = { overview: 'Overview', classes: 'Classes', sources: 'Sources', details: 'Details', dev: 'For developers' }
+
+/** The page frame: one column and the tabs. No sidebar: the Overview needs no controls (#23). */
+function Shell({ view, onView, children }: { view: View; onView: (v: View) => void; children: React.ReactNode }) {
   return (
     <div className="page">
       <nav className="tabs" aria-label="Views">
-        <button type="button" className={`tab${view === 'overview' ? ' on' : ''}`} onClick={() => onView('overview')}>
-          Overview
-        </button>
-        <button type="button" className={`tab${view === 'classes' ? ' on' : ''}`} onClick={() => onView('classes')}>
-          Classes
-        </button>
-        <button type="button" className={`tab${view === 'sources' ? ' on' : ''}`} onClick={() => onView('sources')}>
-          Sources
-        </button>
-        <button type="button" className={`tab${view === 'dev' ? ' on' : ''}`} onClick={() => onView('dev')}>
-          For developers
-        </button>
+        {VIEWS.map((v) => (
+          <button key={v} type="button" className={`tab${view === v ? ' on' : ''}`} onClick={() => onView(v)}>
+            {TAB_LABEL[v]}
+          </button>
+        ))}
         <a className="ghlink tabs-gh" href="https://github.com/inference-sim/accuracy-dashboard">
           <GithubMark />
           <span>Source</span>

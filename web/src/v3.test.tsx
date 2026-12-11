@@ -44,7 +44,7 @@ describe('a v3 snapshot renders', () => {
   })
 
   it('heads the page with the accuracy over G1 to G4, and says "too few points" under the minimum', () => {
-    const h = headline(render(<App summary={v3a()} loadError={null} initialHash="#/" />).html)
+    const h = headline(render(<App summary={v3a()} loadError={null} initialHash="#/?view=details" />).html)
     expect(h).toContain('G1 to G4')
     // run-a holds 9 graded points, under the minimum of 10: no figure is shown as a number.
     expect(h).toContain('too few points')
@@ -53,7 +53,7 @@ describe('a v3 snapshot renders', () => {
   })
 
   it('shows every graded grade with its count, share and accuracy', () => {
-    const h = headline(render(<App summary={v3a()} loadError={null} initialHash="#/" />).html)
+    const h = headline(render(<App summary={v3a()} loadError={null} initialHash="#/?view=details" />).html)
     for (const g of ['G1', 'G2', 'G3', 'G4']) expect(h).toContain(`<th scope="row">${g} `)
     // Under the minimum a grade shows its count and no share (COV-11): G1, G2 and G4 hold 3 points, G3 none.
     expect(h).toContain('<td class="num">3</td><td class="num toofew">too few points</td>')
@@ -96,9 +96,9 @@ describe('a v3 snapshot renders', () => {
   })
 
   it('counts graded points over every point, and a failed one apart', () => {
-    const a = render(<App summary={v3a()} loadError={null} initialHash="#/" />).html
+    const a = render(<App summary={v3a()} loadError={null} initialHash="#/?view=details" />).html
     expect(a).toMatch(/points graded<\/span><\/span> <b>9<\/b> of 14|points graded.*?<b>9<\/b> of 14/)
-    const b = render(<App summary={v3b()} loadError={null} initialHash="#/" />).html
+    const b = render(<App summary={v3b()} loadError={null} initialHash="#/?view=details" />).html
     expect(b).toMatch(/failed <b>1<\/b>/)
   })
 })
@@ -182,7 +182,7 @@ const withSources = (sources: GroundTruthSource[]): Summary => {
   return s
 }
 const about = (s: Summary) => {
-  const html = render(<App summary={s} loadError={null} initialHash="#/" />).html
+  const html = render(<App summary={s} loadError={null} initialHash="#/?view=details" />).html
   return html.slice(html.indexOf('class="about-prov"'))
 }
 
@@ -201,7 +201,7 @@ describe('ground-truth sources show their own dates', () => {
   })
 
   it('names the dump and the API feed in the headline, each with its own range', () => {
-    const h = render(<App summary={withSources([DUMP, API])} loadError={null} initialHash="#/" />).html.match(
+    const h = render(<App summary={withSources([DUMP, API])} loadError={null} initialHash="#/?view=details" />).html.match(
       /<p class="context">[\s\S]*?<\/p>/)![0]
     expect(h).toContain('InferenceX dump 2026-10-01 data range 2026-09-03 to 2026-09-30, pulled 2026-10-02')
     expect(h).toContain('InferenceX API feed data range 2026-10-02 to 2026-10-21, API pull date 2026-10-23')

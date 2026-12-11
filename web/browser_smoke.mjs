@@ -52,10 +52,12 @@ const problems = []
 // defect. The browser's generic "Failed to load resource: 404" console message does NOT carry
 // the URL, so we can't filter by text — instead we track which URLs actually 4xx'd via the
 // `response` event, and treat a bare 404 console error as noise IFF the only 4xx responses were
-// the optional index. Any other 4xx (or any non-404 console error) is fatal.
+// the optional index (or overview.json, below). Any other 4xx (or any non-404 console error) is fatal.
 const bad4xx = [] // non-index URLs that returned >=400
 const consoleErrors = [] // collected, judged at the end (avoids a console/response ordering race)
-const isOptionalIndex = (u) => /index\.json(\?|$)/.test(u)
+// data/latest/overview.json is optional the same way: a night that did not publish it (or a check that stages only the summary)
+// shows the Overview's not-published notice, which the Overview check below accepts.
+const isOptionalIndex = (u) => /(index|overview)\.json(\?|$)/.test(u)
 page.on('response', (r) => {
   if (r.status() >= 400 && !isOptionalIndex(r.url())) bad4xx.push(`${r.status()} ${r.url()}`)
 })
@@ -69,7 +71,18 @@ page.on('requestfailed', (r) => {
 
 let ok = true
 try {
+  // The Overview (#242) is the default page and reads overview.json; a night that did not publish it shows a notice instead.
   await page.goto(`${BASE}/#/`, { waitUntil: 'networkidle', timeout: 30000 })
+  await page.waitForSelector('.ov h1, .ov-missing, .viewerror', { timeout: 15000 }).catch(() => {})
+  if (await page.$('.viewerror')) problems.push('the Overview failed to load overview.json (not a missing file: an invalid one)')
+  else if (!(await page.$('.ov h1')) && !(await page.$('.ov-missing'))) problems.push('the Overview rendered neither its page nor its not-published notice')
+  else if (await page.$('.ov h1')) {
+    const ovText = await page.textContent('.ov')
+    for (const bad of ['NaN', 'undefined', 'Infinity']) if (ovText && ovText.includes(bad)) problems.push(`the Overview contains "${bad}"`)
+    if (!(await page.$('.ov svg.ov-chart circle'))) problems.push('the Overview drew no point in its charts')
+  }
+  // The full tables moved to the Details tab.
+  await page.goto(`${BASE}/#/?view=details`, { waitUntil: 'networkidle', timeout: 30000 })
   // The data load is async; wait for a real number cell to appear.
   await page.waitForSelector('table.readout', { timeout: 15000 })
   // Drill model → workload → GPU → topology so the POINTS table renders. FAIL LOUD if a level is
@@ -169,7 +182,7 @@ try {
   // point reached from the keyboard whose title names its configuration.
   const fixture = await readFile(join(process.cwd(), 'testdata', 'render-fixture.v5.fronts.summary.json'), 'utf8')
   await page.route('**/data/latest/summary.json', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: fixture }))
-  await page.goto(`${BASE}/?decisions-fixture#/`, { waitUntil: 'networkidle', timeout: 30000 })
+  await page.goto(`${BASE}/?decisions-fixture#/?view=details`, { waitUntil: 'networkidle', timeout: 30000 })
   await page.waitForSelector('.dec-panels figure', { timeout: 10000 }).catch(() => {})
   if ((await page.$$('.dec-panels figure')).length !== 3) problems.push('decision figure: expected three panels (measured, BLIS alone, stage)')
   await page.click('.dec-fbtn:text-is("XT")')

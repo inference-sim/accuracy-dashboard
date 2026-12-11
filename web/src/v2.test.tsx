@@ -97,7 +97,7 @@ describe('a v2 snapshot renders', () => {
 describe('the grade filter replaces the tier toggle', () => {
   it('reads the cumulative grades on a v2 snapshot and on v1, never exact / estimated / measured·resolved', () => {
     for (const summary of [v2a(), v1()]) {
-      const { html } = render(<App summary={summary} loadError={null} initialHash="#/" />)
+      const { html } = render(<App summary={summary} loadError={null} initialHash="#/?view=details" />)
       for (const label of ['>G1<', '>up to G2<', '>up to G3<', '>all graded<']) expect(html).toContain(label)
       expect(html).not.toContain('>estimated<')
       expect(html).not.toContain('measured·resolved')
@@ -106,7 +106,7 @@ describe('the grade filter replaces the tier toggle', () => {
 
   it('G1 lists only deployments with a G1 point, and the headline is unchanged', () => {
     const s = v2a()
-    const all = render(<App summary={s} loadError={null} initialHash="#/" />).html
+    const all = render(<App summary={s} loadError={null} initialHash="#/?view=details" />).html
     const g1 = render(<App summary={s} loadError={null} initialHash="#/?grade=G1" />).html
     const headline = (h: string) => h.match(/<section class="headline"[\s\S]*?<\/section>/)![0]
     expect(headline(g1)).toBe(headline(all))
@@ -276,7 +276,7 @@ describe('estimated kernel settings read plainly', () => {
 
 describe('the results download', () => {
   it('sits above "How this was measured", with a plain label', () => {
-    const html = renderToStaticMarkup(<App summary={v2a()} loadError={null} />)
+    const html = renderToStaticMarkup(<App initialHash="#/?view=details" summary={v2a()} loadError={null} />)
     const dl = html.indexOf('Download all results (JSON)')
     expect(dl).toBeGreaterThan(-1)
     expect(dl).toBeLessThan(html.indexOf('How this was measured'))
@@ -287,7 +287,7 @@ describe('the results download', () => {
 
 describe('run details show the source and the API pull date', () => {
   it('links the InferenceX site, never the API root', () => {
-    const html = renderToStaticMarkup(<App summary={v2a()} loadError={null} />)
+    const html = renderToStaticMarkup(<App initialHash="#/?view=details" summary={v2a()} loadError={null} />)
     const about = html.slice(html.indexOf('class="about-prov"'))
     expect(about).toContain('href="https://inferencex.semianalysis.com/"')
     expect(html).not.toContain('inferencex.semianalysis.com/api')
@@ -298,7 +298,7 @@ describe('run details show the source and the API pull date', () => {
 describe('the default view is every point, and the tier text names the build window', () => {
   it('opens on all: the headline and the table cover every scored point', () => {
     const a = v2a()
-    const html = renderToStaticMarkup(<App summary={a} loadError={null} />)
+    const html = renderToStaticMarkup(<App initialHash="#/?view=details" summary={a} loadError={null} />)
     expect(html).toContain('<span class="clk on">all graded</span>')
     const n = flattenPoints(a).length
     expect(html).toContain(`${n} measurements`)
@@ -423,12 +423,12 @@ describe('Compare across v2 runs', () => {
 
 describe('the headline says how many of its points are estimated', () => {
   it('splits the count beside the all-tier headline', () => {
-    const { html } = render(<App summary={v2a()} loadError={null} initialHash="#/" />)
+    const { html } = render(<App summary={v2a()} loadError={null} initialHash="#/?view=details" />)
     expect(html).toContain('9 measurements (7 exact, 2 estimated)')
   })
 
   it('a v1 snapshot shows the plain count', () => {
-    const { html } = render(<App summary={v1()} loadError={null} initialHash="#/" />)
+    const { html } = render(<App summary={v1()} loadError={null} initialHash="#/?view=details" />)
     expect(html).not.toMatch(/measurements \(\d+ exact/)
   })
 })

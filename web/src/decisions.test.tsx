@@ -24,7 +24,7 @@ function render(summary: Summary): { text: string; html: string; errors: string[
   const spy = vi.spyOn(console, 'error').mockImplementation((...a) => {
     errors.push(a.map(String).join(' '))
   })
-  const html = renderToStaticMarkup(<App summary={summary} loadError={null} initialHash="#/" />)
+  const html = renderToStaticMarkup(<App summary={summary} loadError={null} initialHash="#/?view=details" />)
   spy.mockRestore()
   return { html, errors, text: html.replace(/<br\s*\/?>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/\s+/g, ' ') }
 }

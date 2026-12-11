@@ -17,7 +17,7 @@ const raw = (): Record<string, any> =>
 
 function html(summary: Summary): string {
   const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
-  const out = renderToStaticMarkup(<App summary={summary} loadError={null} initialHash="#/" />)
+  const out = renderToStaticMarkup(<App summary={summary} loadError={null} initialHash="#/?view=details" />)
   spy.mockRestore()
   return out
 }

@@ -7,7 +7,7 @@ const OUT = process.env.OUT || '/tmp/overview.png'
 
 const browser = await chromium.launch()
 const page = await browser.newPage({ viewport: { width: 1440, height: 1100 }, deviceScaleFactor: 2 })
-await page.goto(`${URL}/#/`, { waitUntil: 'networkidle', timeout: 30000 })
+await page.goto(`${URL}/#/?view=details`, { waitUntil: 'networkidle', timeout: 30000 })
 await page.waitForSelector('table.readout', { timeout: 15000 })
 // Drill into a topology so the points table (with sign-coloured errors) is visible in the shot.
 for (const sel of ['tr.r0.selrow', 'tr.r1.selrow', 'tr.r2.selrow', 'tr.r3']) {

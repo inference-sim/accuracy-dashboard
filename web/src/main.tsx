@@ -23,6 +23,7 @@ let currentKey: string | null = null // the (A|B) pair currently loaded, to avoi
 // latest-only mode): until then, hold at the loading state and let the index's own .then() drive
 // the first render.
 let indexReady = false
+const SUMMARY_VIEWS = new Set(['details', 'dev'])
 
 function render(summary: Summary | null, summaryB: Summary | null, loadError: string | null) {
   reactRoot.render(
@@ -35,6 +36,9 @@ function render(summary: Summary | null, summaryB: Summary | null, loadError: st
 async function loadForHash() {
   if (!indexReady) return // a hashchange before the index settled: the index's .then() renders first
   const route = parseRoute(window.location.hash)
+  // The Overview, Classes and Sources read their own small files (overview.json, classes.json, funnel.json); only Details and
+  // the developer view need summary.json (about 60 MB), so it is loaded when one of them is first opened, not on every visit.
+  if (!SUMMARY_VIEWS.has(route.view)) return
   // The pair key covers both A and B so the dedup guard reloads when EITHER slot changes (incl.
   // entering/leaving compare mode). The newest snapshot id and "latest" share a key, so toggling
   // Compare on the newest run doesn't reload the Overview. Non-run params (tier/sel/filter) don't
