@@ -140,3 +140,12 @@ export function routeToHash(state: RouteState): string {
   const qs = p.toString()
   return qs ? `#/?${qs}` : '#/'
 }
+
+/**
+ * Where a visit goes when overview.json is not published (#252): a visit that opened on the Overview and is still there moves to
+ * Details, keeping its other parameters; any other case (a click on the Overview tab from another tab, or a reader who has
+ * already moved on) stays put, and null says so.
+ */
+export function overviewFallback(startView: View, current: RouteState): RouteState | null {
+  return startView === 'overview' && current.view === 'overview' ? { ...current, view: 'details' } : null
+}

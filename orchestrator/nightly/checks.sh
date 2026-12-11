@@ -30,7 +30,7 @@ python3 .github/ci/shards.py run contract
   mkdir -p public/data/latest
   cp ../data/latest/summary.json public/data/latest/summary.json
   cp ../data/latest/classes.json public/data/latest/classes.json
-  # The Overview's data, when this night (or the committed data) has it; without it the Overview shows its notice.
+  # The Overview's data, when this night (or the committed data) has it; without it the site opens Details with a notice (#252).
   if [ -f ../data/latest/overview.json ]; then cp ../data/latest/overview.json public/data/latest/overview.json; fi
   npm run build --silent
   npx playwright install --with-deps chromium

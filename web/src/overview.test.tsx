@@ -16,7 +16,7 @@ import {
 } from './overview'
 import { Scatter } from './components/OvCharts'
 import { OverviewPage, earlyResultsReason } from './components/OverviewPage'
-import { parseRoute, routeToHash } from './route'
+import { overviewFallback, parseRoute, routeToHash } from './route'
 import type { Summary } from './types'
 
 const read = (name: string) => JSON.parse(readFileSync(fileURLToPath(new URL(`../testdata/${name}`, import.meta.url)), 'utf8'))
@@ -189,6 +189,17 @@ describe('the page', () => {
     expect(h).toMatch(/class="tab on"[^>]*>Details</)
     expect(h).toContain('table class="readout')
     expect(h).not.toContain('class="ov-missing"')
+  })
+
+  it('moves only a visit that opened on the Overview and is still there to Details, keeping its parameters', () => {
+    const ov = parseRoute('#/?view=overview&mode=estimate')
+    expect(overviewFallback('overview', ov)).toEqual({ ...ov, view: 'details' })
+    expect(overviewFallback('overview', parseRoute('#/'))?.view).toBe('details')
+    // A click on the Overview tab from another tab stays on the Overview, which explains itself.
+    expect(overviewFallback('classes', parseRoute('#/'))).toBeNull()
+    expect(overviewFallback('details', parseRoute('#/'))).toBeNull()
+    // A reader who left the Overview before the fetch failed is not moved.
+    expect(overviewFallback('overview', parseRoute('#/?view=classes'))).toBeNull()
   })
 
   it('shows no fallback notice on Details when overview.json is published', () => {

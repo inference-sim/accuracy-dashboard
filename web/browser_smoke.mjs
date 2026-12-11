@@ -55,8 +55,8 @@ const problems = []
 // the optional index (or overview.json, below). Any other 4xx (or any non-404 console error) is fatal.
 const bad4xx = [] // non-index URLs that returned >=400
 const consoleErrors = [] // collected, judged at the end (avoids a console/response ordering race)
-// data/latest/overview.json is optional the same way: a night that did not publish it (or a check that stages only the summary)
-// shows the Overview's not-published notice, which the Overview check below accepts.
+// data/latest/overview.json is optional the same way: a site without it opens Details with a notice (#252), which the Overview
+// check below accepts; the fallback is also forced further down, so it stays covered when the staged data has the file.
 const isOptionalIndex = (u) => /(index|overview)\.json(\?|$)/.test(u)
 page.on('response', (r) => {
   if (r.status() >= 400 && !isOptionalIndex(r.url())) bad4xx.push(`${r.status()} ${r.url()}`)
@@ -85,6 +85,28 @@ try {
     for (const bad of ['NaN', 'undefined', 'Infinity']) if (ovText && ovText.includes(bad)) problems.push(`the Overview contains "${bad}"`)
     if (!(await page.$('.ov svg.ov-chart circle'))) problems.push('the Overview drew no point in its charts')
   }
+  // The #252 fallback, whatever the staged data holds: with overview.json answering 404, `#/` must open Details with its notice
+  // and tables, and a click on the Overview tab from another tab must stay on the Overview and explain itself. Forced here, so
+  // the fallback stays covered once the committed data (or the night) carries the file.
+  const fb = await browser.newPage()
+  fb.on('pageerror', (e) => problems.push(`pageerror (no overview.json): ${e.message}`))
+  await fb.route('**/data/latest/overview.json', (r) => r.fulfill({ status: 404, body: 'not found' }))
+  await fb.goto(`${BASE}/#/`, { waitUntil: 'networkidle', timeout: 30000 })
+  if (!(await fb.waitForSelector('.ov-fallback', { timeout: 15000 }).catch(() => null))) problems.push('without overview.json, #/ did not open Details with its notice')
+  else {
+    if (!fb.url().includes('view=details')) problems.push(`without overview.json, the address stayed at ${fb.url()}, not Details`)
+    if (!(await fb.waitForSelector('table.readout', { timeout: 15000 }).catch(() => null))) problems.push('without overview.json, Details drew no table')
+  }
+  await fb.close()
+  const tab = await browser.newPage()
+  tab.on('pageerror', (e) => problems.push(`pageerror (no overview.json, Overview tab): ${e.message}`))
+  await tab.route('**/data/latest/overview.json', (r) => r.fulfill({ status: 404, body: 'not found' }))
+  await tab.goto(`${BASE}/#/?view=classes`, { waitUntil: 'networkidle', timeout: 30000 })
+  await tab.click('nav.tabs button.tab:has-text("Overview")')
+  if (!(await tab.waitForSelector('.ov-missing', { timeout: 15000 }).catch(() => null))) problems.push('without overview.json, the Overview tab did not show its explanation')
+  else if (tab.url().includes('view=details') || (await tab.$('.ov-fallback'))) problems.push('without overview.json, a click on the Overview tab moved the reader to Details')
+  await tab.close()
+
   // The full tables moved to the Details tab.
   await page.goto(`${BASE}/#/?view=details`, { waitUntil: 'networkidle', timeout: 30000 })
   // The data load is async; wait for a real number cell to appear.

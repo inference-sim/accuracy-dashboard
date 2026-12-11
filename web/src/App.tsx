@@ -4,7 +4,7 @@
  * a filter never shows a stale aggregate (B3). State (selected row, tier, filters) lives in
  * the URL hash for deep-linking (route.ts).
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { flattenPoints, aggregatePair, hasAnyEstimate, latestPerConfig, type FlatPoint } from './aggregate'
 import { fetchOverview, OverviewNotPublished, shouldFetchOverview, type OverviewDoc } from './overview'
 import { OverviewPage } from './components/OverviewPage'
@@ -27,7 +27,7 @@ import { Term } from './components/Term'
 import { GRADE_LABELS, inGrade } from './gradeFilter'
 import { formatCount } from './format'
 import type { RunIndex, RunRef } from './load'
-import { DEFAULT_ROUTE, FIGURE_MODES, GRADE_FILTERS, parseRoute, routeToHash, type FigureMode, type RouteState, type View, VIEWS } from './route'
+import { DEFAULT_ROUTE, FIGURE_MODES, GRADE_FILTERS, overviewFallback, parseRoute, routeToHash, type FigureMode, type RouteState, type View, VIEWS } from './route'
 import { buildRows } from './tree'
 import { nextSort, sortModelKeys, type SortKey, type SortSpec } from './sort'
 import { hasV3Shape, isEstimated, type GroundTruthSource, type Summary, type TierKey } from './types'
@@ -81,10 +81,13 @@ export function App({
   /** Test seam: overview.json was not published, as the browser learns when its fetch answers 404 (#252). */
   overviewNotPublished?: boolean
 }) {
-  const [route, setRoute] = useState<RouteState>(() => {
-    const r = parseRoute(hasWindow ? window.location.hash : (initialHash ?? ''))
-    return overviewNotPublished && r.view === 'overview' ? { ...r, view: 'details' } : r
-  })
+  const [startRoute] = useState<RouteState>(() => parseRoute(hasWindow ? window.location.hash : (initialHash ?? '')))
+  const [route, setRoute] = useState<RouteState>(() =>
+    overviewNotPublished ? (overviewFallback(startRoute.view, startRoute) ?? startRoute) : startRoute,
+  )
+  // The live route, for the Overview fetch's failure handler, which runs after the reader may have moved on.
+  const routeRef = useRef(route)
+  routeRef.current = route
   const [sort, setSort] = useState<SortSpec | null>(null)
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   const [classesDoc, setClassesDoc] = useState<ClassesDoc | null>(classes)
@@ -141,28 +144,24 @@ export function App({
       .then((doc) => live && setOverviewDoc(doc))
       .catch((e: Error) => {
         if (!live) return
-        setOverviewMissing(e instanceof OverviewNotPublished)
+        const missing = e instanceof OverviewNotPublished
+        setOverviewMissing(missing)
         setOverviewFail(e.message)
+        // No overview.json on this site (a new site, or code deployed before the nightly that writes the file): a visit that
+        // opened on the Overview goes to Details with a notice instead of an Overview with nothing on it (#252). A reader who
+        // clicked the Overview tab from another tab stays there and reads the tab's own explanation.
+        const next = missing ? overviewFallback(startRoute.view, routeRef.current) : null
+        if (next) {
+          setOverviewFellBack(true)
+          setRoute(next)
+          // replace, not a new history entry, so Back does not return to the empty Overview; the hashchange loads summary.json.
+          if (hasWindow) window.location.replace(routeToHash(next))
+        }
       })
     return () => {
       live = false
     }
   }, [route.view, overviewDoc, overviewFail])
-
-  // No overview.json on this site (a new site, or code deployed before the nightly that writes the file): rather than an
-  // Overview with nothing on it, open Details and say why (#252). This runs once, when the fetch fails; a later click on the
-  // Overview tab shows the explanation itself.
-  useEffect(() => {
-    if (!overviewMissing) return
-    setOverviewFellBack(true)
-    setRoute((r) => {
-      if (r.view !== 'overview') return r
-      const next = { ...r, view: 'details' as const }
-      // replace, not a new history entry, so Back does not return to the empty Overview; the hashchange loads summary.json.
-      if (hasWindow) window.location.replace(routeToHash(next))
-      return next
-    })
-  }, [overviewMissing])
 
   const update = (next: Partial<RouteState>) => {
     const merged = { ...route, ...next }
