@@ -1,0 +1,128 @@
+{
+ "accuracy_by_grade": {
+  "G1": {
+   "tpot": {
+    "mape": "too few points",
+    "n": 0,
+    "signed_median": "too few points"
+   },
+   "tput": {
+    "mape": "too few points",
+    "n": 0,
+    "signed_median": "too few points"
+   },
+   "ttft": {
+    "mape": "too few points",
+    "n": 0,
+    "signed_median": "too few points"
+   }
+  },
+  "G2": {
+   "tpot": {
+    "mape": "too few points",
+    "n": 0,
+    "signed_median": "too few points"
+   },
+   "tput": {
+    "mape": "too few points",
+    "n": 0,
+    "signed_median": "too few points"
+   },
+   "ttft": {
+    "mape": "too few points",
+    "n": 0,
+    "signed_median": "too few points"
+   }
+  },
+  "G3": {
+   "tpot": {
+    "mape": "too few points",
+    "n": 0,
+    "signed_median": "too few points"
+   },
+   "tput": {
+    "mape": "too few points",
+    "n": 0,
+    "signed_median": "too few points"
+   },
+   "ttft": {
+    "mape": "too few points",
+    "n": 0,
+    "signed_median": "too few points"
+   }
+  },
+  "G4": {
+   "tpot": {
+    "mape": "too few points",
+    "n": 0,
+    "signed_median": "too few points"
+   },
+   "tput": {
+    "mape": "too few points",
+    "n": 0,
+    "signed_median": "too few points"
+   },
+   "ttft": {
+    "mape": "too few points",
+    "n": 0,
+    "signed_median": "too few points"
+   }
+  }
+ },
+ "counts": {
+  "failed": 0,
+  "points": 561,
+  "refused": 561,
+  "scored": 0,
+  "withheld": 0
+ },
+ "disclaimer": "development split, not the ledger's official held-out",
+ "freeze": {
+  "basis": "rows of workflow runs after run 44540138654, the newest of the 52 sources.yaml pins, created 2026-11-19",
+  "date": "2026-11-19"
+ },
+ "grades": {
+  "G1": 0,
+  "G2": 0,
+  "G3": 0,
+  "G4": 0,
+  "G5": 561
+ },
+ "id": "sglang-nightly",
+ "interim": false,
+ "kind": "prospective",
+ "label": "SGLang nightly, prospective rows",
+ "measured_dates": {
+  "first": "2026-11-21",
+  "last": "2026-12-09"
+ },
+ "note": "Rows of the SGLang nightly's consolidated metrics from workflow runs after the ledger's pinned ones. Each is one bench_one_batch_server measurement; a row is scored only when its artifact records the server arguments, which recent runs do not.",
+ "provenance": {
+  "command": "orchestrator/nightly/prospective_night.py: sglang_nightly pull, prospective_score.py, build_classes.py derive-sglangnightly",
+  "freeze_basis": "rows of workflow runs after run 44540138654, the newest of the 52 sources.yaml pins, created 2026-11-19",
+  "heads": {
+   "harness": "dde5a213e6385921740389bda244f8784217f844",
+   "workflow": "sgl-project/sglang actions workflow 206785642"
+  },
+  "pulled_at": "2026-12-11"
+ },
+ "refusals": [
+  {
+   "code": "value_not_recorded",
+   "points": 561,
+   "subject": "launch: the consolidated metrics record no server_args"
+  }
+ ],
+ "regret": {
+  "configs": 0,
+  "groups": 0,
+  "kendall": "too few groups",
+  "left_out": 0,
+  "regret": "too few groups",
+  "spearman": "too few groups",
+  "top1": "too few groups",
+  "top3": "too few groups",
+  "value": "output_tput_per_gpu"
+ },
+ "substitutions": []
+}

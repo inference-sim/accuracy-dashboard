@@ -1,0 +1,416 @@
+{
+ "accuracy_by_grade": {
+  "G1": {
+   "tpot": {
+    "mape": "too few points",
+    "n": 0,
+    "signed_median": "too few points"
+   },
+   "tput": {
+    "mape": "too few points",
+    "n": 0,
+    "signed_median": "too few points"
+   },
+   "ttft": {
+    "mape": "too few points",
+    "n": 0,
+    "signed_median": "too few points"
+   }
+  },
+  "G2": {
+   "tpot": {
+    "mape": "too few points",
+    "n": 0,
+    "signed_median": "too few points"
+   },
+   "tput": {
+    "mape": "too few points",
+    "n": 0,
+    "signed_median": "too few points"
+   },
+   "ttft": {
+    "mape": "too few points",
+    "n": 0,
+    "signed_median": "too few points"
+   }
+  },
+  "G3": {
+   "tpot": {
+    "mape": "too few points",
+    "n": 0,
+    "signed_median": "too few points"
+   },
+   "tput": {
+    "mape": "too few points",
+    "n": 0,
+    "signed_median": "too few points"
+   },
+   "ttft": {
+    "mape": "too few points",
+    "n": 0,
+    "signed_median": "too few points"
+   }
+  },
+  "G4": {
+   "tpot": {
+    "mape": 44.109461892690234,
+    "n": 183,
+    "signed_median": 44.92441296304013
+   },
+   "tput": {
+    "mape": 27.9345227758645,
+    "n": 183,
+    "signed_median": -21.295734871319674
+   },
+   "ttft": {
+    "mape": 156.54787635683945,
+    "n": 183,
+    "signed_median": -25.089475030596937
+   }
+  }
+ },
+ "counts": {
+  "failed": 0,
+  "points": 2424,
+  "refused": 2241,
+  "scored": 183,
+  "withheld": 0
+ },
+ "disclaimer": "development split, not the ledger's official held-out",
+ "freeze": {
+  "basis": "rows dated after the ledger's last-fit cutoff, revision.cutoff 2026-11-19 in sources.yaml",
+  "date": "2026-11-19"
+ },
+ "grades": {
+  "G1": 0,
+  "G2": 0,
+  "G3": 0,
+  "G4": 183,
+  "G5": 2241
+ },
+ "id": "vllm-ci-perf",
+ "interim": false,
+ "kind": "prospective",
+ "label": "vLLM CI perf, prospective rows",
+ "measured_dates": {
+  "first": "2026-11-20",
+  "last": "2026-12-11"
+ },
+ "note": "Rows ci.vllm.ai/api/perf published after the ledger's last-fit cutoff, each joined to the perf-eval recipe in force on its date and simulated as vllm bench serve ran it: num_prompts requests at the fixed input and output lengths, max_concurrency in flight. A CI image is a main-branch build, so a scored row is G4.",
+ "provenance": {
+  "command": "orchestrator/nightly/prospective_night.py: vllm_ci_perf pull, prospective_score.py, build_classes.py derive-vllmci",
+  "freeze_basis": "rows dated after the ledger's last-fit cutoff, revision.cutoff 2026-11-19 in sources.yaml",
+  "heads": {
+   "blis": "v0.24.2",
+   "harness": "dde5a213e6385921740389bda244f8784217f844",
+   "perf_eval": "3e2301eb908706f7a03239ca4d582f7ff07230f5"
+  },
+  "pulled_at": "2026-12-11"
+ },
+ "refusals": [
+  {
+   "code": "field_not_modelled",
+   "points": 1226,
+   "subject": "env.VLLM_ROCM_USE_AITER"
+  },
+  {
+   "code": "build_unparseable",
+   "points": 302,
+   "subject": "image tag names no full commit"
+  },
+  {
+   "code": "value_not_recorded",
+   "points": 173,
+   "subject": "launch: no perf-eval recipe at 2c47d1a161be matches the row"
+  },
+  {
+   "code": "value_not_recorded",
+   "points": 129,
+   "subject": "replay.acceptance_length: the row records no speculative acceptance"
+  },
+  {
+   "code": "field_not_modelled",
+   "points": 92,
+   "subject": "env.VLLM_ROCM_MUSE_MOE_REDUCE_DTYPE"
+  },
+  {
+   "code": "value_not_recorded",
+   "points": 66,
+   "subject": "launch: no perf-eval recipe at 713ed1abba8c matches the row"
+  },
+  {
+   "code": "value_not_recorded",
+   "points": 53,
+   "subject": "launch: no perf-eval recipe at 3e2301eb9087 matches the row"
+  },
+  {
+   "code": "field_not_in_release",
+   "points": 35,
+   "subject": "compilation_config"
+  },
+  {
+   "code": "value_not_recorded",
+   "points": 35,
+   "subject": "launch: no perf-eval recipe at 18a37971cfd6 matches the row"
+  },
+  {
+   "code": "value_not_recorded",
+   "points": 26,
+   "subject": "engine block_size: the row does not record it and the simulator cannot choose it for this model and chip (https://github.com/inference-sim/inference-sim/issues/2425)"
+  },
+  {
+   "code": "blis_refused",
+   "points": 23,
+   "subject": "engine_vllm_0.35.0_3b3ffc977c2a:_vllm:_max_model_len_must_be_stated_an_unstated"
+  },
+  {
+   "code": "field_not_modelled",
+   "points": 23,
+   "subject": "chat_template_content_format"
+  },
+  {
+   "code": "field_not_modelled",
+   "points": 23,
+   "subject": "mm_encoder_tp_mode"
+  },
+  {
+   "code": "value_not_recorded",
+   "points": 18,
+   "subject": "launch: no perf-eval recipe at 52459af67b69 matches the row"
+  },
+  {
+   "code": "field_not_modelled",
+   "points": 17,
+   "subject": "env.VLLM_DEEP_GEMM_WARMUP"
+  }
+ ],
+ "regret": {
+  "configs": 5,
+  "groups": 0,
+  "kendall": "too few groups",
+  "left_out": 5,
+  "regret": "too few groups",
+  "spearman": "too few groups",
+  "top1": "too few groups",
+  "top3": "too few groups",
+  "value": "output_tput_per_gpu"
+ },
+ "substitutions": [
+  {
+   "detail": "",
+   "kind": "client_difference",
+   "points": 183,
+   "subject": "vllm bench serve"
+  },
+  {
+   "detail": "",
+   "kind": "coefficient_method",
+   "points": 183,
+   "subject": "cost-model-attention/attention_decode_floor_mla"
+  },
+  {
+   "detail": "",
+   "kind": "coefficient_method",
+   "points": 183,
+   "subject": "cost-model-host-overheads/host_admission_per_request"
+  },
+  {
+   "detail": "",
+   "kind": "coefficient_method",
+   "points": 183,
+   "subject": "cost-model-host-overheads/host_admission_per_token"
+  },
+  {
+   "detail": "",
+   "kind": "coefficient_method",
+   "points": 183,
+   "subject": "cost-model-host-overheads/host_completion"
+  },
+  {
+   "detail": "",
+   "kind": "coefficient_method",
+   "points": 183,
+   "subject": "cost-model-host-overheads/host_launch_eager_per_layer"
+  },
+  {
+   "detail": "",
+   "kind": "coefficient_method",
+   "points": 183,
+   "subject": "cost-model-host-overheads/host_launch_per_kernel"
+  },
+  {
+   "detail": "",
+   "kind": "coefficient_method",
+   "points": 183,
+   "subject": "cost-model-host-overheads/host_output_token"
+  },
+  {
+   "detail": "",
+   "kind": "coefficient_method",
+   "points": 183,
+   "subject": "cost-model-host-overheads/host_replay_graph_per_step"
+  },
+  {
+   "detail": "",
+   "kind": "coefficient_method",
+   "points": 183,
+   "subject": "cost-model-memory/activation_scratch_floor_bytes"
+  },
+  {
+   "detail": "",
+   "kind": "coefficient_method",
+   "points": 183,
+   "subject": "cost-model-memory/cudagraph_capture_bytes_full_and_piecewise"
+  },
+  {
+   "detail": "",
+   "kind": "coefficient_method",
+   "points": 183,
+   "subject": "cost-model-primitives/engine_workspace_bytes"
+  },
+  {
+   "detail": "",
+   "kind": "coefficient_method",
+   "points": 183,
+   "subject": "cost-model-primitives/hbm_derate"
+  },
+  {
+   "detail": "",
+   "kind": "estimated",
+   "points": 183,
+   "subject": "cluster.gpus_per_node"
+  },
+  {
+   "detail": "",
+   "kind": "estimated",
+   "points": 183,
+   "subject": "engine.parallel"
+  },
+  {
+   "detail": "",
+   "kind": "nightly_or_custom",
+   "points": 183,
+   "subject": "engine build"
+  },
+  {
+   "detail": "",
+   "kind": "unevaluated",
+   "points": 183,
+   "subject": "coefficient_range"
+  },
+  {
+   "detail": "",
+   "kind": "unevaluated",
+   "points": 183,
+   "subject": "kernel_hash"
+  },
+  {
+   "detail": "",
+   "kind": "unevaluated",
+   "points": 183,
+   "subject": "resolved_differs"
+  },
+  {
+   "detail": "",
+   "kind": "unevaluated",
+   "points": 183,
+   "subject": "value_class"
+  },
+  {
+   "detail": "",
+   "kind": "interim_status",
+   "points": 83,
+   "subject": "trust_remote_code"
+  },
+  {
+   "detail": "",
+   "kind": "client_difference",
+   "points": 77,
+   "subject": "repetitions"
+  },
+  {
+   "detail": "",
+   "kind": "client_difference",
+   "points": 77,
+   "subject": "warm-up requests"
+  },
+  {
+   "detail": "",
+   "kind": "coefficient_method",
+   "points": 77,
+   "subject": "cost-model-primitives/host_gather_rate_uva"
+  },
+  {
+   "detail": "",
+   "kind": "coefficient_method",
+   "points": 54,
+   "subject": "cost-model-memory/activation_buffer_count_moe_1rank"
+  },
+  {
+   "detail": "",
+   "kind": "coefficient_method",
+   "points": 54,
+   "subject": "cost-model-memory/activation_buffer_count_moe_4rank"
+  },
+  {
+   "detail": "",
+   "kind": "coefficient_method",
+   "points": 54,
+   "subject": "cost-model-primitives/nccl_communicator_bytes_4rank"
+  },
+  {
+   "detail": "",
+   "kind": "estimated",
+   "points": 54,
+   "subject": "env.VLLM_USE_FLASHINFER_MOE_MXFP4_MXFP8"
+  },
+  {
+   "detail": "",
+   "kind": "coefficient_method",
+   "points": 52,
+   "subject": "cost-model-memory/activation_buffer_count_moe_2rank"
+  },
+  {
+   "detail": "",
+   "kind": "coefficient_method",
+   "points": 52,
+   "subject": "cost-model-primitives/nccl_communicator_bytes_2rank"
+  },
+  {
+   "detail": "",
+   "kind": "interim_status",
+   "points": 52,
+   "subject": "env.VLLM_FLOAT32_MATMUL_PRECISION"
+  },
+  {
+   "detail": "",
+   "kind": "coefficient_method",
+   "points": 31,
+   "subject": "cost-model-primitives/gemm_eps_max_fp8_grouped_flashinfer_cutlass"
+  },
+  {
+   "detail": "",
+   "kind": "coefficient_method",
+   "points": 31,
+   "subject": "cost-model-primitives/gemm_floor_fp8_grouped_flashinfer_cutlass"
+  },
+  {
+   "detail": "",
+   "kind": "coefficient_method",
+   "points": 31,
+   "subject": "cost-model-primitives/gemm_m_half_fp8_grouped_flashinfer_cutlass"
+  },
+  {
+   "detail": "",
+   "kind": "coefficient_method",
+   "points": 23,
+   "subject": "cost-model-memory/activation_buffer_count_moe_8rank"
+  },
+  {
+   "detail": "",
+   "kind": "coefficient_method",
+   "points": 23,
+   "subject": "cost-model-primitives/nccl_communicator_bytes_8rank"
+  }
+ ]
+}

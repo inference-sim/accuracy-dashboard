@@ -1,6 +1,6 @@
 {
  "anchor_units": 20364,
- "checked_on": "2026-12-10",
+ "checked_on": "2026-12-11",
  "excluded": {
   "amd_or_tpu": 6524,
   "engine_unsupported:atom": 184,
