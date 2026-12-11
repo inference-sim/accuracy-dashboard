@@ -6,7 +6,8 @@
 
 summary.json is the score store and stays the source of every figure; it is about 60 MB, too large for a page to load to draw a
 headline. overview.json carries, for the points of the page's default view, exactly the per-point values the page aggregates (the
-measured and predicted mean TTFT and TPOT, the signed errors, the shapes, and the same for blis estimate where it was computed),
+measured and predicted mean TTFT and TPOT and throughput per GPU (summary v7, #251), the signed errors, the shapes, and the same
+for blis estimate where it was computed),
 the dimensions it groups them by, and the summary's decisions block unchanged. It holds no aggregate of its own: the page computes
 every figure from the visible points, so a filter can never show a stale number (RFC section 4.4).
 
@@ -18,7 +19,7 @@ those. Values are copied, never recomputed, so a page that aggregates them gets 
 
 Repeats. The summary's tree shows identical InferenceX runs of one measurement as one point (build_summary_v2.merge_repeats), whose
 measured value is the runs' mean, while its headline and coverage count every run. A row is one tree point, as the tree and the
-page's tables are; `repeat_runs` lists every run of each folded row (its measured TTFT and TPOT, its error against the row's
+page's tables are; `repeat_runs` lists every run of each folded row (its measured TTFT, TPOT and throughput per GPU, its error against the row's
 prediction, which the runs share by construction, and its role key), so the headline is the mean over rows with each folded row
 replaced by its runs. A run's error is the one value computed here: the summary publishes no error per folded run, and this is how
 its headline computes it.
@@ -26,7 +27,7 @@ its headline computes it.
 Role keys. The page withholds a figure that rests on fewer than `min_points` role keys (COV-13), a role key being one deployment
 under one benchmark type (aggregate.ts roleKeyOf). Each row carries its role key, an index into `role_keys`.
 
-`check` validates the document against schemas/overview.v1.json and its own consistency (every reference in range, the counts),
+`check` validates the document against schemas/overview.v2.json (format overview-2; overview-1, before throughput, is v1) and its own consistency (every reference in range, the counts),
 and, given the summary, that the document is that summary's: the same snapshot, the same sha256 and the same points.
 """
 from __future__ import annotations
@@ -41,15 +42,20 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "ingest"))
 import interned  # noqa: E402
 
-FORMAT = "overview-1"
-SCHEMA = HERE.parent / "schemas" / "overview.v1.json"
+# overview-2: overview-1 plus throughput per GPU (#251), seven point columns and two run columns appended after v1's.
+FORMAT = "overview-2"
+SCHEMA = HERE.parent / "schemas" / "overview.v2.json"
 GRADED = ("G1", "G2", "G3", "G4")
 COLUMNS = ("model", "workload", "gpu", "topology", "sweep", "role_key", "concurrency", "measured_date", "latest", "grade", "tier",
            "measured_ttft_ms", "measured_tpot_ms",
            "predicted_ttft_ms", "predicted_tpot_ms", "error_ttft_pct", "error_tpot_pct", "shape_ttft", "shape_tpot", "shape_reason",
            "estimate_ttft_ms", "estimate_tpot_ms", "estimate_error_ttft_pct", "estimate_error_tpot_pct",
-           "estimate_shape_ttft", "estimate_shape_tpot", "estimate_shape_reason")
-RUN_COLUMNS = ("row", "point_id", "role_key", "measured_ttft_ms", "measured_tpot_ms", "error_ttft_pct", "error_tpot_pct")
+           "estimate_shape_ttft", "estimate_shape_tpot", "estimate_shape_reason",
+           # throughput per GPU (summary v7), in tokens per second per GPU; null where the summary has none
+           "measured_tput_per_gpu", "predicted_tput_per_gpu", "error_tput_pct", "shape_tput",
+           "estimate_tput_per_gpu", "estimate_error_tput_pct", "estimate_shape_tput")
+RUN_COLUMNS = ("row", "point_id", "role_key", "measured_ttft_ms", "measured_tpot_ms", "error_ttft_pct", "error_tpot_pct",
+               "measured_tput_per_gpu", "error_tput_pct")
 # aggregate.ts roleKeyOf: source (inferencex when unstated), model, hardware, precision, framework, benchmark_type, and the
 # configuration_hash (a snapshot from before unit ids names it `recipe`)
 ROLE_KEY_FIELDS = ("source", "model", "hardware", "precision", "framework", "benchmark_type", "configuration_hash")
@@ -152,7 +158,8 @@ def build(summary: dict, summary_sha256: str, run_url: str | None = None) -> dic
         for r in p.get("repeats") or []:
             meas = r.get("measured") or {}
             runs.append([n, r["point_id"], rk(r.get("identity")), meas.get("ttft_ms"), meas.get("tpot_ms"),
-                         _err(pred.get("ttft_ms"), meas.get("ttft_ms")), _err(pred.get("tpot_ms"), meas.get("tpot_ms"))])
+                         _err(pred.get("ttft_ms"), meas.get("ttft_ms")), _err(pred.get("tpot_ms"), meas.get("tpot_ms")),
+                         meas.get("tput_per_gpu"), _err(pred.get("tput_per_gpu"), meas.get("tput_per_gpu"))])
         rows.append([mi, wi, gi, ti, si, rk(p.get("identity")), p["concurrency"], p.get("measured_date"), n in latest, p["fidelity"]["grade"], p.get("tier"),
                      _pair(p.get("measured"), "ttft_ms"), _pair(p.get("measured"), "tpot_ms"),
                      _pair(p.get("predicted"), "ttft_ms"), _pair(p.get("predicted"), "tpot_ms"),
@@ -160,7 +167,11 @@ def build(summary: dict, summary_sha256: str, run_url: str | None = None) -> dic
                      _pair(p.get("shape"), "ttft"), _pair(p.get("shape"), "tpot"), p.get("shape_reason"),
                      _pair(p.get("estimate"), "ttft_ms"), _pair(p.get("estimate"), "tpot_ms"),
                      _pair(p.get("estimate_error_pct"), "ttft"), _pair(p.get("estimate_error_pct"), "tpot"),
-                     _pair(p.get("estimate_shape"), "ttft"), _pair(p.get("estimate_shape"), "tpot"), p.get("estimate_shape_reason")])
+                     _pair(p.get("estimate_shape"), "ttft"), _pair(p.get("estimate_shape"), "tpot"), p.get("estimate_shape_reason"),
+                     _pair(p.get("measured"), "tput_per_gpu"), _pair(p.get("predicted"), "tput_per_gpu"),
+                     _pair(p.get("error_pct"), "tput"), _pair(p.get("shape"), "tput"),
+                     _pair(p.get("estimate"), "tput_per_gpu"), _pair(p.get("estimate_error_pct"), "tput"),
+                     _pair(p.get("estimate_shape"), "tput")])
     cov = summary.get("coverage", {})
     doc = {
         "format": FORMAT,

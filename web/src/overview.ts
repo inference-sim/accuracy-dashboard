@@ -1,5 +1,5 @@
 /**
- * The Overview's data (data/latest/overview.json, schemas/overview.v1.json, orchestrator/build_overview.py) and the figures the
+ * The Overview's data (data/latest/overview.json, schemas/overview.v2.json, orchestrator/build_overview.py) and the figures the
  * Overview computes from it. The file holds per-point values and no aggregate: every figure here is the mean over the points in
  * view, withheld under `min_points` role keys as the Details tables withhold theirs (COV-13), so a filter never shows a stale
  * number. The headline counts runs: a folded repeat's row is replaced by its runs (`repeat_runs`), as the summary's headline is.
@@ -7,18 +7,34 @@
 import type { FigureMode } from './route'
 
 export const OVERVIEW_URL = 'data/latest/overview.json'
-export const OVERVIEW_FORMAT = 'overview-1'
+export const OVERVIEW_FORMAT = 'overview-2'
 
-export const COLUMNS = [
+const COLUMNS_V1 = [
   'model', 'workload', 'gpu', 'topology', 'sweep', 'role_key', 'concurrency', 'measured_date', 'latest', 'grade', 'tier',
   'measured_ttft_ms', 'measured_tpot_ms',
   'predicted_ttft_ms', 'predicted_tpot_ms', 'error_ttft_pct', 'error_tpot_pct', 'shape_ttft', 'shape_tpot', 'shape_reason',
   'estimate_ttft_ms', 'estimate_tpot_ms', 'estimate_error_ttft_pct', 'estimate_error_tpot_pct',
   'estimate_shape_ttft', 'estimate_shape_tpot', 'estimate_shape_reason',
 ] as const
-export const RUN_COLUMNS = ['row', 'point_id', 'role_key', 'measured_ttft_ms', 'measured_tpot_ms', 'error_ttft_pct', 'error_tpot_pct'] as const
+const RUN_COLUMNS_V1 = ['row', 'point_id', 'role_key', 'measured_ttft_ms', 'measured_tpot_ms', 'error_ttft_pct', 'error_tpot_pct'] as const
+/** overview-2 is overview-1 plus throughput per GPU (#251): seven point columns and two run columns appended after v1's. */
+export const COLUMNS = [
+  ...COLUMNS_V1,
+  'measured_tput_per_gpu', 'predicted_tput_per_gpu', 'error_tput_pct', 'shape_tput',
+  'estimate_tput_per_gpu', 'estimate_error_tput_pct', 'estimate_shape_tput',
+] as const
+export const RUN_COLUMNS = [...RUN_COLUMNS_V1, 'measured_tput_per_gpu', 'error_tput_pct'] as const
+/** The formats this build reads, with their columns. An overview-1 file (published before #251) has no throughput: it reads as
+ *  absent, never as zero, so its throughput figures are blank while its TTFT and TPOT are unchanged. */
+const FORMATS: Record<string, { columns: readonly string[]; runColumns: readonly string[] }> = {
+  'overview-1': { columns: COLUMNS_V1, runColumns: RUN_COLUMNS_V1 },
+  'overview-2': { columns: COLUMNS, runColumns: RUN_COLUMNS },
+}
 
-export type Metric = 'ttft' | 'tpot'
+/** TTFT and TPOT are latencies in milliseconds; tput is throughput per GPU, prompt plus output tokens per second over every GPU
+ *  of the deployment (InferenceX's tput_per_gpu). Its error and shape are percent like the latencies'. */
+export type Metric = 'ttft' | 'tpot' | 'tput'
+export const METRICS: readonly Metric[] = ['ttft', 'tpot', 'tput']
 type Cell = number | string | boolean | null
 
 export interface Topology {
@@ -80,14 +96,15 @@ export class OverviewNotPublished extends OverviewLoadError {}
 export function validateOverview(raw: unknown): OverviewDoc {
   if (raw == null || typeof raw !== 'object') throw new OverviewLoadError('overview.json is not a JSON object')
   const d = raw as Record<string, unknown>
-  if (d.format !== OVERVIEW_FORMAT) throw new OverviewLoadError(`overview.json format is ${JSON.stringify(d.format)}, this build renders ${OVERVIEW_FORMAT}`)
+  const fmt = typeof d.format === 'string' ? FORMATS[d.format] : undefined
+  if (!fmt) throw new OverviewLoadError(`overview.json format is ${JSON.stringify(d.format)}, this build renders ${Object.keys(FORMATS).join(' and ')}`)
   for (const k of ['summary', 'coverage', 'point_set', 'models', 'workloads', 'gpus', 'topologies', 'sweeps', 'role_keys', 'columns', 'points', 'run_columns', 'repeat_runs']) {
     if (!(k in d)) throw new OverviewLoadError(`overview.json lacks "${k}"`)
   }
-  if (JSON.stringify(d.columns) !== JSON.stringify(COLUMNS)) throw new OverviewLoadError('overview.json has columns this build does not read')
-  if (JSON.stringify(d.run_columns) !== JSON.stringify(RUN_COLUMNS)) throw new OverviewLoadError('overview.json has run columns this build does not read')
+  if (JSON.stringify(d.columns) !== JSON.stringify(fmt.columns)) throw new OverviewLoadError('overview.json has columns this build does not read')
+  if (JSON.stringify(d.run_columns) !== JSON.stringify(fmt.runColumns)) throw new OverviewLoadError('overview.json has run columns this build does not read')
   const pts = d.points as unknown[]
-  if (!Array.isArray(pts) || pts.some((r) => !Array.isArray(r) || r.length !== COLUMNS.length)) {
+  if (!Array.isArray(pts) || pts.some((r) => !Array.isArray(r) || r.length !== fmt.columns.length)) {
     throw new OverviewLoadError('overview.json has a point row of the wrong length')
   }
   return raw as OverviewDoc
@@ -111,8 +128,8 @@ export function shouldFetchOverview(view: string, doc: OverviewDoc | null, error
 
 // ------------------------------------------------------------------ points
 
-const C = Object.fromEntries(COLUMNS.map((c, i) => [c, i])) as Record<(typeof COLUMNS)[number], number>
-const R = Object.fromEntries(RUN_COLUMNS.map((c, i) => [c, i])) as Record<(typeof RUN_COLUMNS)[number], number>
+type Col = (typeof COLUMNS)[number]
+type RunCol = (typeof RUN_COLUMNS)[number]
 
 /** One point of the Overview, read from a row. `runs` holds a folded repeat's runs, else is empty. */
 export interface OvPoint {
@@ -137,15 +154,19 @@ const num = (v: Cell): number | null => (typeof v === 'number' && Number.isFinit
 const str = (v: Cell): string | null => (typeof v === 'string' ? v : null)
 
 export function pointsOf(doc: OverviewDoc): OvPoint[] {
+  // Columns by name, from the file's own list (validateOverview checked it is a format's), so a column the format lacks is null.
+  const ci = new Map(doc.columns.map((c, i) => [c, i]))
+  const ri = new Map(doc.run_columns.map((c, i) => [c, i]))
   const runs = new Map<number, OvPoint['runs']>()
-  for (const r of doc.repeat_runs) {
-    const row = (r[R.row] ?? -1) as number
+  for (const cells of doc.repeat_runs) {
+    const r = (k: RunCol): Cell => { const i = ri.get(k); return i == null ? null : (cells[i] ?? null) }
+    const row = (r('row') ?? -1) as number
     const list = runs.get(row) ?? []
-    list.push({ roleKey: num(r[R.role_key] ?? null), err: { ttft: num(r[R.error_ttft_pct] ?? null), tpot: num(r[R.error_tpot_pct] ?? null) } })
+    list.push({ roleKey: num(r('role_key')), err: { ttft: num(r('error_ttft_pct')), tpot: num(r('error_tpot_pct')), tput: num(r('error_tput_pct')) } })
     runs.set(row, list)
   }
   return doc.points.map((cells, row) => {
-    const r = (k: keyof typeof C): Cell => cells[C[k]] ?? null
+    const r = (k: Col): Cell => { const i = ci.get(k); return i == null ? null : (cells[i] ?? null) }
     return {
     row,
     model: r('model') as number,
@@ -158,17 +179,17 @@ export function pointsOf(doc: OverviewDoc): OvPoint[] {
     measuredDate: str(r('measured_date')),
     latest: r('latest') === true,
     grade: String(r('grade')),
-    measured: { ttft: num(r('measured_ttft_ms')), tpot: num(r('measured_tpot_ms')) },
+    measured: { ttft: num(r('measured_ttft_ms')), tpot: num(r('measured_tpot_ms')), tput: num(r('measured_tput_per_gpu')) },
     run: {
-      pred: { ttft: num(r('predicted_ttft_ms')), tpot: num(r('predicted_tpot_ms')) },
-      err: { ttft: num(r('error_ttft_pct')), tpot: num(r('error_tpot_pct')) },
-      shape: { ttft: num(r('shape_ttft')), tpot: num(r('shape_tpot')) },
+      pred: { ttft: num(r('predicted_ttft_ms')), tpot: num(r('predicted_tpot_ms')), tput: num(r('predicted_tput_per_gpu')) },
+      err: { ttft: num(r('error_ttft_pct')), tpot: num(r('error_tpot_pct')), tput: num(r('error_tput_pct')) },
+      shape: { ttft: num(r('shape_ttft')), tpot: num(r('shape_tpot')), tput: num(r('shape_tput')) },
       shapeReason: str(r('shape_reason')),
     },
     estimate: {
-      pred: { ttft: num(r('estimate_ttft_ms')), tpot: num(r('estimate_tpot_ms')) },
-      err: { ttft: num(r('estimate_error_ttft_pct')), tpot: num(r('estimate_error_tpot_pct')) },
-      shape: { ttft: num(r('estimate_shape_ttft')), tpot: num(r('estimate_shape_tpot')) },
+      pred: { ttft: num(r('estimate_ttft_ms')), tpot: num(r('estimate_tpot_ms')), tput: num(r('estimate_tput_per_gpu')) },
+      err: { ttft: num(r('estimate_error_ttft_pct')), tpot: num(r('estimate_error_tpot_pct')), tput: num(r('estimate_error_tput_pct')) },
+      shape: { ttft: num(r('estimate_shape_ttft')), tpot: num(r('estimate_shape_tpot')), tput: num(r('estimate_shape_tput')) },
       shapeReason: str(r('estimate_shape_reason')),
     },
     runs: runs.get(row) ?? [],

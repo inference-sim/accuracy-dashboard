@@ -28,12 +28,12 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
   mape: {
     label: 'error',
     definition:
-      'Average error (mean absolute percentage error, MAPE): on average, how far BLIS’s predicted latency is from the measured one. Measured 100 ms, predicted 120 ms → 20%. Lower is better.',
+      'Average error (mean absolute percentage error, MAPE): on average, how far BLIS’s prediction is from the measured value, for a latency or a throughput. Measured 100 ms, predicted 120 ms → 20%. Lower is better.',
   },
   shape: {
     label: 'trend',
     definition:
-      'Trend error (shape): does BLIS get the trend right as load grows? Compares how latency rises with concurrency, ignoring a constant offset. If BLIS is always 20% high, trend error is 0. Lower is better.',
+      'Trend error (shape): does BLIS get the trend right as load grows? Compares how latency (or throughput) changes with concurrency, ignoring a constant offset. If BLIS is always 20% high, trend error is 0. Lower is better.',
   },
   ttft: {
     label: 'TTFT',
@@ -42,6 +42,11 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
   tpot: {
     label: 'TPOT',
     definition: 'Time per output token — the average time between output tokens.',
+  },
+  tput: {
+    label: 'throughput per GPU',
+    definition:
+      'Prompt plus output tokens per second, divided by every GPU of the deployment, prefill GPUs included (InferenceX’s tput_per_gpu). BLIS’s figure counts the same requests over the same window as the benchmark client. Higher is more throughput; the error is BLIS’s against the measured one, like the latencies’.',
   },
   gradeFilter: {
     label: 'grade',

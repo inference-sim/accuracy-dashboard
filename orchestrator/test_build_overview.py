@@ -54,8 +54,12 @@ def test_the_overview_of_the_committed_summary_is_valid_and_is_that_summarys(lat
 def test_the_headline_recomputed_from_the_points_is_the_summarys_headline_and_totals(latest):
     s, doc = latest
     rows = doc["points"]
-    for metric in ("ttft", "tpot"):
+    # The summary's own metrics: TTFT and TPOT, and throughput per GPU from summary v7 (#251).
+    for metric in s.get("metrics") or ("ttft", "tpot"):
         mape, n = _mean_abs(rows, f"error_{metric}_pct")
+        if not isinstance(s["headline"]["headline"][metric]["mape"], (int, float)):
+            assert n < s["min_points"]                       # published as "too few points"
+            continue
         assert mape == pytest.approx(s["headline"]["headline"][metric]["mape"], abs=TOL)
         assert n == s["headline"]["headline"][metric]["n"]
         assert mape == pytest.approx(s["totals"]["all"]["mape"][metric], abs=TOL)
@@ -84,7 +88,7 @@ def test_every_node_of_the_summarys_tree_is_recomputed_from_the_points(latest):
             sub = [r for r in rows if keep(r)]
             block = node["metrics"]["all"]
             for grade in ("mape", "shape"):
-                for metric in ("ttft", "tpot"):
+                for metric in s.get("metrics") or ("ttft", "tpot"):
                     want = block[grade][metric]
                     if not isinstance(want, (int, float)):
                         continue
@@ -212,11 +216,15 @@ def test_the_cli_builds_and_checks_a_file(tmp_path):
 
 # ------------------------------------------------------------------ folded repeats (merge_repeats)
 
-def _folded():
+def _folded(throughput: bool = False):
     import test_build_summary_v2 as tb
     import build_summary_v2 as b2
-    d, _, _ = tb._twin_contract(same_inputs=True)
+    d, _, _ = tb._twin_contract(same_inputs=True, throughput=throughput)
     return b2.build(d, generated_at=tb.STAMP, evaluator_commit="test")
+
+
+# The measured value's key in a summary point's `measured` and in the overview's columns, by metric.
+MEAS_KEY = {"ttft": "ttft_ms", "tpot": "tpot_ms", "tput": "tput_per_gpu"}
 
 
 def _headline_runs(doc, metric):
@@ -230,9 +238,10 @@ def _headline_runs(doc, metric):
 
 
 def test_each_folded_run_carries_its_own_measured_values_error_and_role_key():
-    """Every run of a folded row: its own measured TTFT and TPOT, its error against the row's shared prediction (computed here from
-    the summary's own repeat record, to well under the headline's tolerance), and its own identity's role key."""
-    s = _folded()
+    """Every run of a folded row: its own measured TTFT, TPOT and throughput per GPU, its error against the row's shared prediction
+    (computed here from the summary's own repeat record, to well under the headline's tolerance), and its own identity's role
+    key."""
+    s = _folded(throughput=True)
     doc = bo.build(s, "0" * 64)
     R = {c: i for i, c in enumerate(bo.RUN_COLUMNS)}
     rk = ["|".join(str(k[f]) for f in bo.ROLE_KEY_FIELDS) for k in doc["role_keys"]]
@@ -243,22 +252,25 @@ def test_each_folded_run_carries_its_own_measured_values_error_and_role_key():
     assert len(want) == len(doc["repeat_runs"]) == 2
     for run in doc["repeat_runs"]:
         r, pred = want[run[R["point_id"]]]
-        for m in ("ttft", "tpot"):
-            meas = r["measured"][f"{m}_ms"]
-            assert run[R[f"measured_{m}_ms"]] == meas
-            assert run[R[f"error_{m}_pct"]] == pytest.approx((pred[f"{m}_ms"] - meas) / meas * 100.0, abs=1e-9)
+        for m in ("ttft", "tpot", "tput"):
+            k = MEAS_KEY[m]
+            meas = r["measured"][k]
+            assert meas is not None
+            assert run[R[f"measured_{k}"]] == meas
+            assert run[R[f"error_{m}_pct"]] == pytest.approx((pred[k] - meas) / meas * 100.0, abs=1e-9)
         assert rk[run[R["role_key"]]] == _role_key_string(r["identity"])
-    errs = [run[R["error_ttft_pct"]] for run in doc["repeat_runs"]]
-    assert errs[0] != errs[1]          # the two runs' measured TTFT differ, so their errors do: not the row's error twice
+    for m in ("ttft", "tput"):
+        errs = [run[R[f"error_{m}_pct"]] for run in doc["repeat_runs"]]
+        assert errs[0] != errs[1]      # the two runs measured differently, so their errors differ: not the row's error twice
 
 
 def test_a_summary_with_a_folded_repeat_builds_checks_and_gives_the_headline_over_runs():
-    s = _folded()
+    s = _folded(throughput=True)
     assert s["coverage"]["repeat_runs_folded"] == 1 and s["coverage"]["graded"] == 10
     doc = bo.build(s, "0" * 64)
     assert bo.problems(doc) == []
     assert len(doc["points"]) == 9 and len(doc["repeat_runs"]) == 2 and doc["coverage"]["repeat_runs_folded"] == 1
-    for metric in ("ttft", "tpot"):
+    for metric in ("ttft", "tpot", "tput"):
         mape, n = _headline_runs(doc, metric)
         assert n == s["headline"]["headline"][metric]["n"] == 10
         assert mape == pytest.approx(s["headline"]["headline"][metric]["mape"], abs=TOL)
@@ -323,7 +335,7 @@ def test_the_shape_reasons_are_carried(latest):
 
 # ------------------------------------------------------------------ the web's fixtures
 
-@pytest.mark.parametrize("name", ["v6", "v5.fronts"])
+@pytest.mark.parametrize("name", ["v7", "v6", "v5.fronts"])
 def test_the_web_overview_fixtures_rebuild_byte_for_byte_from_their_summary_fixtures(name):
     """web/src/overview.test.tsx reads these; they must be the builder's output for the summary fixtures beside them."""
     src = REPO / "web" / "testdata" / f"render-fixture.{name}.summary.json"
@@ -362,3 +374,33 @@ def test_nightly_turns_red_when_overview_json_is_not_written():
     assert {"run-night", "promote", "pages"} <= set(check["needs"])
     assert check["if"].startswith("${{ always() &&") and "needs.run-night.outputs.overview_written == 'false'" in check["if"]
     assert check["steps"][-1]["run"].rstrip().endswith("exit 1")
+
+
+def test_throughput_is_carried_point_for_point_from_a_v7_summary():
+    """Each overview row's throughput columns are its summary point's (summary v7, #251), and a v6 summary's rows carry none."""
+    for name, has in (("v7", True), ("v6", False)):
+        src = REPO / "web" / "testdata" / f"render-fixture.{name}.summary.json"
+        s = interned.load(src)
+        doc = bo.build(s, _sha(src))
+        want = [p for *_, t, p in bo.leaves(s) if not t.get("is_multinode")]
+        assert len(want) == len(doc["points"])
+        for r, p in zip(doc["points"], want):
+            assert r[C["measured_tput_per_gpu"]] == (p.get("measured") or {}).get("tput_per_gpu")
+            assert r[C["predicted_tput_per_gpu"]] == (p.get("predicted") or {}).get("tput_per_gpu")
+            assert r[C["error_tput_pct"]] == (p.get("error_pct") or {}).get("tput")
+            assert r[C["shape_tput"]] == (p.get("shape") or {}).get("tput")
+        assert any(r[C["error_tput_pct"]] is not None for r in doc["points"]) == has
+
+
+def test_the_estimates_throughput_is_carried_point_for_point():
+    """blis estimate's throughput per GPU, its error and its shape are each row's summary point's (#251)."""
+    s = _folded(throughput=True)
+    doc = bo.build(s, "0" * 64)
+    want = [p for *_, t, p in bo.leaves(s) if not t.get("is_multinode")]
+    assert len(want) == len(doc["points"])
+    for r, p in zip(doc["points"], want):
+        assert r[C["estimate_tput_per_gpu"]] == (p.get("estimate") or {}).get("tput_per_gpu")
+        assert r[C["estimate_error_tput_pct"]] == (p.get("estimate_error_pct") or {}).get("tput")
+        assert r[C["estimate_shape_tput"]] == (p.get("estimate_shape") or {}).get("tput")
+    assert sum(r[C["estimate_error_tput_pct"]] is not None for r in doc["points"]) == len(doc["points"])
+    assert any(r[C["estimate_shape_tput"]] is not None for r in doc["points"])

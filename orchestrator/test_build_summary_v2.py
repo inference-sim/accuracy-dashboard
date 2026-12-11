@@ -480,10 +480,12 @@ def test_one_deployment_on_two_vllm_builds_is_two_rows_named_by_build():
     assert vs2.problems(doc) == []
 
 
-def _twin_contract(same_inputs: bool):
+def _twin_contract(same_inputs: bool, throughput: bool = False):
     """run-a with the DSv4-Pro b200 c=4 point run twice by InferenceX: another recipe row, its own
     sweep, the same day, a slightly different measured TTFT, and (if same_inputs) the same BLIS
-    inputs and prediction. PR #31's minimax-m2.5 b300 c=1024 pair, in miniature."""
+    inputs and prediction. PR #31's minimax-m2.5 b300 c=1024 pair, in miniature. With `throughput`
+    (#251), every row also carries a blis estimate and throughput per GPU (measured, predicted and
+    estimate), and the twin measures another throughput than its original."""
     import csv
     sys.path.insert(0, str(HERE / "ingest"))
     import contract
@@ -493,6 +495,13 @@ def _twin_contract(same_inputs: bool):
     fid = {r["point_id"]: r for r in map(json.loads, (d / "fidelity.jsonl").read_text().splitlines())}
     with open(d / "points.csv", newline="") as fh:
         rows = list(csv.DictReader(fh))
+    if throughput:
+        for i, r in enumerate(rows):
+            meas = 1000.0 + 137.0 * i
+            r.update({"meas_tput_per_gpu": str(meas), "pred_tput_per_gpu": str(round(meas * 1.08, 3)),
+                      "estimate_tput_per_gpu": str(round(meas * 0.95, 3)),
+                      "estimate_ttft_us": str(round(float(r["pred_ttft_us"]) * 1.05, 3)),
+                      "estimate_tpot_us": str(round(float(r["pred_tpot_us"]) * 1.05, 3))})
     src = next(r for r in rows if facets[r["point_id"]]["model"] == "deepseek-v4-pro" and r["concurrency"] == "4")
     f = json.loads(json.dumps(facets[src["point_id"]]))
     f["identity"]["recipe_fingerprint"] = "99" * 32
@@ -500,6 +509,8 @@ def _twin_contract(same_inputs: bool):
     pid = contract.point_id(f["identity"])
     facets[pid] = f
     twin = {**src, "point_id": pid, "meas_ttft_us": str(float(src["meas_ttft_us"]) + 2000.0)}
+    if throughput:
+        twin["meas_tput_per_gpu"] = str(float(src["meas_tput_per_gpu"]) + 150.0)
     if not same_inputs:
         twin["pred_ttft_us"] = str(float(src["pred_ttft_us"]) * 1.2)
     rows.append(twin)

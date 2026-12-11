@@ -1,16 +1,26 @@
 /**
  * The Overview's charts (#242), in plain SVG so they render on the server and in tests: predicted vs. measured, a concurrency
  * sweep, a decision case's Pareto front, and the primer's A/B/C illustration. Every value drawn comes from overview.json.
- * Measured is always ink and solid, BLIS always dashed or ringed; TPOT is teal and TTFT orange.
+ * Measured is always ink and solid, BLIS always dashed or ringed; TPOT is teal, TTFT orange and throughput per GPU violet (the
+ * three validated together for colour-vision deficiency).
  */
 import type { DecisionCaseView, Metric, OvPoint } from '../overview'
 import { configLabel, figuresOf } from '../overview'
 import type { FigureMode } from '../route'
 
-export const SERIES: Record<Metric, string> = { ttft: 'var(--ov-ttft)', tpot: 'var(--ov-tpot)' }
+export const SERIES: Record<Metric, string> = { ttft: 'var(--ov-ttft)', tpot: 'var(--ov-tpot)', tput: 'var(--ov-tput)' }
 
 export const ms = (v: number) =>
   v === 0 ? '0' : v >= 1000 ? `${(v / 1000).toLocaleString('en-US', { maximumFractionDigits: v >= 10000 ? 0 : 1 })} s` : v >= 10 ? `${Math.round(v)} ms` : `${v.toFixed(v < 1 ? 2 : 1)} ms`
+/** Throughput per GPU as a tick (no unit: the axis title states it) and as a value. */
+const tokTick = (v: number) =>
+  v === 0 ? '0' : v >= 1000 ? `${(v / 1000).toLocaleString('en-US', { maximumFractionDigits: v >= 10000 ? 0 : 1 })}k` : `${Math.round(v)}`
+export const tok = (v: number) => `${Math.round(v).toLocaleString('en-US')} tok/s/GPU`
+/** A metric's value as a chart prints it: latencies in ms or s, throughput per GPU in tok/s/GPU. */
+export const valueOf = (metric: Metric) => (metric === 'tput' ? tok : ms)
+const tickOf = (metric: Metric) => (metric === 'tput' ? tokTick : ms)
+export const METRIC_LABEL: Record<Metric, string> = { ttft: 'TTFT', tpot: 'TPOT', tput: 'throughput per GPU' }
+const axisTitle = (metric: Metric) => (metric === 'tput' ? 'throughput per GPU, tok/s/GPU' : METRIC_LABEL[metric])
 const signed = (v: number) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(0)}%`
 const decades = (lo: number, hi: number) => {
   const out: number[] = []
@@ -87,7 +97,7 @@ export function Scatter({ points, metric, mode, names, minRoleKeys }: { points: 
   const worst = stats.length ? stats.reduce((a, b) => (Math.abs(b.bias) > Math.abs(a.bias) ? b : a)) : null
   const rest = stats.filter((s) => s !== worst)
   const best = rest.length ? rest.reduce((a, b) => (b.mape < a.mape ? b : a)) : null
-  const M = metric.toUpperCase()
+  const M = METRIC_LABEL[metric], V = valueOf(metric), T = tickOf(metric)
   const at = (s: NonNullable<typeof worst>) => ({ x: X(med(s.g.map((p) => p.measured[metric]!))), y: Y(med(s.g.map((p) => figuresOf(p, mode).pred[metric]!))) })
   const box = { l: m.l + 8, t: m.t + 8, r: W - m.r - 8, b: H - m.b - 8 }
   const ul = { dx: -110, dy: -150, box }
@@ -104,12 +114,12 @@ export function Scatter({ points, metric, mode, names, minRoleKeys }: { points: 
           <g key={t}>
             <line x1={X(t)} x2={X(t)} y1={m.t} y2={m.t + ph} stroke="var(--ov-grid)" />
             <line y1={Y(t)} y2={Y(t)} x1={m.l} x2={m.l + pw} stroke="var(--ov-grid)" />
-            <text x={X(t)} y={m.t + ph + 16} textAnchor="middle">{ms(t)}</text>
-            <text x={m.l - 7} y={Y(t) + 4} textAnchor="end">{ms(t)}</text>
+            <text x={X(t)} y={m.t + ph + 16} textAnchor="middle">{T(t)}</text>
+            <text x={m.l - 7} y={Y(t) + 4} textAnchor="end">{T(t)}</text>
           </g>
         ))}
-        <text x={m.l + pw / 2} y={H - 4} textAnchor="middle" className="t">Measured {M} →</text>
-        <text x={-(m.t + ph / 2)} y={12} transform="rotate(-90)" textAnchor="middle" className="t">BLIS {M} →</text>
+        <text x={m.l + pw / 2} y={H - 4} textAnchor="middle" className="t">Measured {axisTitle(metric)} →</text>
+        <text x={-(m.t + ph / 2)} y={12} transform="rotate(-90)" textAnchor="middle" className="t">BLIS {axisTitle(metric)} →</text>
       </g>
       <line x1={X(lo)} y1={Y(lo)} x2={X(hi)} y2={Y(hi)} stroke="var(--ink)" strokeWidth={1} opacity={0.55} />
       <g fill={SERIES[metric]} opacity={op}>
@@ -117,7 +127,7 @@ export function Scatter({ points, metric, mode, names, minRoleKeys }: { points: 
           const f = figuresOf(p, mode)
           return (
             <circle key={p.row} cx={X(p.measured[metric]!)} cy={Y(f.pred[metric]!)} r={r}>
-              <title>{`${names(p)} · c = ${p.concurrency}\n${M} measured ${ms(p.measured[metric]!)} · BLIS ${ms(f.pred[metric]!)} (${signed(f.err[metric] ?? 0)})`}</title>
+              <title>{`${names(p)} · c = ${p.concurrency}\n${M} measured ${V(p.measured[metric]!)} · BLIS ${V(f.pred[metric]!)} (${signed(f.err[metric] ?? 0)})`}</title>
             </circle>
           )
         })}
@@ -154,12 +164,12 @@ export function Sweep({ points, metric, mode }: { points: OvPoint[]; metric: Met
   const w = errs.reduce((a, v, i) => (Math.abs(v) > Math.abs(errs[a]!) ? i : a), 0)
   const line = (f: (p: OvPoint) => number) => P.map((p) => `${X(p.concurrency)},${Y(f(p))}`).join(' ')
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="ov-chart" role="img" aria-label={`Mean ${metric.toUpperCase()} by concurrency, measured and BLIS`}>
+    <svg viewBox={`0 0 ${W} ${H}`} className="ov-chart" role="img" aria-label={`${metric === 'tput' ? 'Throughput per GPU' : `Mean ${METRIC_LABEL[metric]}`} by concurrency, measured and BLIS`}>
       <g className="ov-axis">
         {gy.map((v) => (
           <g key={v}>
             <line x1={m.l} x2={m.l + pw} y1={Y(v)} y2={Y(v)} stroke="var(--ov-grid)" />
-            <text x={m.l - 7} y={Y(v) + 4} textAnchor="end">{ms(v)}</text>
+            <text x={m.l - 7} y={Y(v) + 4} textAnchor="end">{tickOf(metric)(v)}</text>
           </g>
         ))}
         {cs.map((c) => (
@@ -173,7 +183,7 @@ export function Sweep({ points, metric, mode }: { points: OvPoint[]; metric: Met
         <g key={p.row}>
           <circle cx={X(p.concurrency)} cy={Y(meas(p))} r={3.5} fill="var(--ink)" stroke="var(--panel)" strokeWidth={1.5} />
           <circle cx={X(p.concurrency)} cy={Y(pred(p))} r={3.5} fill={SERIES[metric]} stroke="var(--panel)" strokeWidth={1.5}>
-            <title>{`c = ${p.concurrency}: measured ${ms(meas(p))} · BLIS ${ms(pred(p))} (${signed(errs[P.indexOf(p)]!)})`}</title>
+            <title>{`c = ${p.concurrency}: measured ${valueOf(metric)(meas(p))} · BLIS ${valueOf(metric)(pred(p))} (${signed(errs[P.indexOf(p)]!)})`}</title>
           </circle>
         </g>
       ))}

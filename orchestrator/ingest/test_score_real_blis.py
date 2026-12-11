@@ -81,7 +81,7 @@ def test_a_single_turn_point_is_scored_through_the_real_simulator(monkeypatch):
     # its rows and not through the scorer's summarize: TTFT is the mean of ttft_us, and TPOT the mean
     # of tpot_us over the requests of two or more output tokens (the client's definitions, DEV-8).
     # A swap to another figure (a percentile, a pooled mean) or a unit slip fails these equalities.
-    (doc,) = seen
+    doc = seen[0]      # the replay's Result; a build with `blis estimate` runs it second, through the same result.run
     done = [r for r in doc["request_rows"] if r["fate"] == "completed" and r["id"].startswith("request_")]
     assert len(done) == 40, len(done)     # the client sends 10 prompts per unit of concurrency (4)
     want_ttft = sum(r["ttft_us"] for r in done) / len(done)
