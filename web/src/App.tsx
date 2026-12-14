@@ -5,7 +5,7 @@
  * the URL hash for deep-linking (route.ts).
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { flattenPoints, aggregatePair, hasAnyEstimate, latestPerConfig, type FlatPoint } from './aggregate'
+import { flattenPoints, aggregatePair, hasAnyEstimate, hasTput, latestPerConfig, type FlatPoint } from './aggregate'
 import { fetchOverview, OverviewNotPublished, shouldFetchOverview, type OverviewDoc } from './overview'
 import { OverviewPage } from './components/OverviewPage'
 import { applyFilters } from './filter'
@@ -491,6 +491,7 @@ function Overview({
         onToggle={onToggle}
         onSelect={(sweepKey) => update({ sel: sweepKey })}
         expanded={expanded}
+        throughput={hasTput(modePoints)}
       />
 
       <PointsTable

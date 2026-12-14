@@ -57,6 +57,8 @@ const numClass = (v: unknown) => (typeof v === 'number' ? 'num' : 'num toofew')
 
 /** v3: each graded grade's share of the graded points, its count and its own accuracy. */
 function GradeSplit({ h }: { h: HeadlineBlock }) {
+  // Throughput per GPU (summary v7, #251): a column only when the summary publishes it.
+  const tput = Object.values(h.grades).some((r) => r.tput != null)
   return (
     <div className="tscroll gradebox">
     <table className="readout gradetbl" aria-label="accuracy by grade">
@@ -67,6 +69,7 @@ function GradeSplit({ h }: { h: HeadlineBlock }) {
           <th scope="col" className="num">Share</th>
           <th scope="col" className="num">TTFT error</th>
           <th scope="col" className="num">TPOT error</th>
+          {tput && <th scope="col" className="num">Throughput error</th>}
           <th scope="col" className="num">Role keys</th>
         </tr>
       </thead>
@@ -82,6 +85,7 @@ function GradeSplit({ h }: { h: HeadlineBlock }) {
               <td className={numClass(r.share)}>{r.share === 'too few points' ? r.share : formatPct(r.share * 100)}</td>
               <td className={numClass(r.ttft.mape)}>{figureText(r.ttft)}</td>
               <td className={numClass(r.tpot.mape)}>{figureText(r.tpot)}</td>
+              {tput && <td className={numClass(r.tput?.mape)}>{r.tput ? figureText(r.tput) : '—'}</td>}
               <td className="num">{r.ttft.roleKeys != null ? formatCount(r.ttft.roleKeys) : ''}</td>
             </tr>
           )
@@ -116,6 +120,7 @@ export function Headline({ totals, tier, points, models, blisRelease, dataDate, 
         <div className="stats">
           <FigureStat figure={graded.headline.ttft} label="Mean time to first token, G1 to G4" />
           <FigureStat figure={graded.headline.tpot} label="Mean time per output token, G1 to G4" />
+          {graded.headline.tput && <FigureStat figure={graded.headline.tput} label="Throughput per GPU, G1 to G4" />}
         </div>
       ) : (
         <div className="stats">

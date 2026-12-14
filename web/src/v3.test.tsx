@@ -250,9 +250,62 @@ describe('a v7 snapshot (throughput per GPU beside TTFT and TPOT, #251) loads an
     expect(html).not.toMatch(/NaN|undefined/)
     expect(html).toContain('table class="readout')
   })
-  it('recomputes the same TTFT and TPOT aggregates as the v6 snapshot of the same contract points', () => {
+  it('recomputes the same TTFT and TPOT aggregates as the v6 snapshot of the same contract points, and adds throughput', () => {
     const a = aggregatePair(flattenPoints(v7()))
     const b = aggregatePair(flattenPoints(load('render-fixture.v6.summary.json')))
-    expect(a).toEqual(b)
+    const latency = (x: typeof a) => JSON.parse(JSON.stringify(x, (k, v) => (k === 'tput' ? undefined : v)))
+    // n and roleKeys are the larger over the block's metrics: throughput is on fewer points, so they are unchanged
+    expect(latency(a)).toEqual(latency(b))
+    expect(b.all.mape.tput).toBeUndefined()
+    // the TP4 curve's three throughput errors, +10%, +5%, +10%, and its two shapes after the anchor, -4.5455% and 0
+    expect(a.all.mape.tput).toBeCloseTo(25 / 3, 9)
+    expect(a.all.shape.tput).toBeCloseTo(4.5455 / 2, 4)
+  })
+})
+
+describe('throughput per GPU on the Details tab (summary v7, #251)', () => {
+  const v7 = () => load('render-fixture.v7.summary.json')
+  const v6 = () => load('render-fixture.v6.summary.json')
+  const TP4 = 'deepseek-v4.1-flash|agentx|h200|dp1 · ep1 · pp1 · tp4 · fp4 · mtp'
+  const details = (s: Summary, sel?: string) =>
+    render(<App summary={s} loadError={null} initialHash={`#/?view=details${sel ? `&sel=${encodeURIComponent(sel)}` : ''}`} />)
+
+  it('shows throughput in the headline, the grade table and the summary tree when the summary has it, with no error', () => {
+    const { html, errors } = details(v7())
+    expect(errors).toEqual([])
+    expect(html).not.toMatch(/NaN|undefined/)
+    expect(headline(html)).toContain('Throughput per GPU, G1 to G4')
+    expect(html).toContain('Throughput error')                   // the grade table's column
+    expect(html).toMatch(/<th class="sep" colSpan="2">Throughput per GPU<\/th>|<th class="sep" colspan="2">Throughput per GPU<\/th>/)
+  })
+
+  it('lists each point\'s measured and predicted throughput and its error in the points table', () => {
+    const { html } = details(v7(), TP4)
+    expect(html).toContain('(tok/s/GPU)')
+    const row = (c: number) => html.match(new RegExp(`<tr[^>]*><td class="mono">${c}</td>[\\s\\S]*?</tr>`))![0]
+    const cells = (r: string) => [...r.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => m[1]!.replace(/<[^>]+>/g, '').trim())
+    expect(cells(row(1)).slice(-3)).toEqual(['1,000', '1,100', '▲+10.0%'])
+    expect(cells(row(2)).slice(-3)).toEqual(['1,800', '1,890', '▲+5.0%'])
+    expect(html).toContain('tput_per_gpu')                       // the note says what the figure is
+  })
+
+  it('renders a summary without throughput exactly as before: no throughput anywhere', () => {
+    const { html } = details(v6(), TP4)
+    for (const t of ['Throughput per GPU', 'Throughput error', 'tok/s/GPU']) expect(html).not.toContain(t)
+  })
+
+  it('recomputes throughput over the visible points and gates it on the role keys that carry it', () => {
+    const pts = flattenPoints(v7())
+    const tp4 = pts.filter((p) => p.sweepKey === TP4)
+    expect(aggregatePair(tp4).all.mape.tput).toBeCloseTo(25 / 3, 9)
+    expect(aggregatePair(tp4, 10).all.mape.tput).toBe('too few points')       // one role key, under the minimum
+    expect(aggregatePair(pts.filter((p) => p.sweepKey !== TP4)).all.mape.tput).toBeUndefined()
+  })
+
+  it('sorts the model rows by throughput error, missing figures last', () => {
+    const rows = buildRows(flattenPoints(v7()), new Set())
+    const models = rows.filter((r) => r.level === 'model')
+    const order = sortModelKeys(models, { key: 'tput_mape', dir: 1 }, 'all')
+    expect(order[0]).toBe('deepseek-v4.1-flash')
   })
 })

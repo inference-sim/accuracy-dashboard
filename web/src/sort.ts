@@ -7,7 +7,7 @@ import type { RenderRow } from './tree'
 import { figureValue } from './aggregate'
 import type { TierKey } from './types'
 
-export type SortKey = 'ttft_mape' | 'ttft_shape' | 'tpot_mape' | 'tpot_shape'
+export type SortKey = 'ttft_mape' | 'ttft_shape' | 'tpot_mape' | 'tpot_shape' | 'tput_mape' | 'tput_shape'
 export interface SortSpec {
   key: SortKey
   dir: 1 | -1
@@ -32,6 +32,10 @@ function valueOf(row: RenderRow, key: SortKey, tier: TierKey): number | null {
       return figureValue(b.mape.tpot)
     case 'tpot_shape':
       return figureValue(b.shape.tpot)
+    case 'tput_mape':
+      return figureValue(b.mape.tput ?? null)
+    case 'tput_shape':
+      return figureValue(b.shape.tput ?? null)
   }
 }
 

@@ -41,6 +41,11 @@ export interface FlatPoint {
   errTpot: number | null
   shapeTtft: number | null
   shapeTpot: number | null
+  /** v7 (#251): throughput per GPU, tokens per second per GPU, and its error and shape; null before v7 or where absent. */
+  measTput?: number | null
+  predTput?: number | null
+  errTput?: number | null
+  shapeTput?: number | null
   shapeReason: string | null
   /** Stable identity across snapshots for row-select + same-points work. */
   sweepKey: string
@@ -117,6 +122,10 @@ export function flattenPoints(summary: Summary, mode: FigureMode = 'run'): FlatP
               errTpot: errorPct?.tpot ?? null,
               shapeTtft: (mode === 'estimate' ? p.estimate_shape?.ttft : p.shape?.ttft) ?? null,
               shapeTpot: (mode === 'estimate' ? p.estimate_shape?.tpot : p.shape?.tpot) ?? null,
+              measTput: p.measured?.tput_per_gpu ?? null,
+              predTput: figure?.tput_per_gpu ?? null,
+              errTput: errorPct?.tput ?? null,
+              shapeTput: (mode === 'estimate' ? p.estimate_shape?.tput : p.shape?.tput) ?? null,
               shapeReason: (mode === 'estimate' ? p.estimate_shape_reason : p.shape_reason) ?? null,
               sweepKey: `${m.model}|${w.label}|${g.label}|${t.label}`,
               ...(p.measured_date ? { measuredDate: p.measured_date } : {}),
@@ -203,16 +212,37 @@ export function aggregate(points: FlatPoint[], tier: TierKey, minPoints = 0): Me
   // number; many points of one deployment are one role key. minPoints is 0 for v1 and v2, whose
   // figures render as they always have.
   const fig = (r: { mean: number | null; keys: number }) => (r.keys > 0 && r.keys < minPoints ? TOO_FEW : r.mean)
+  // Throughput per GPU (#251) joins the block only where some point carries it, so a block over points from before summary v7
+  // is exactly what it was; `n` and `roleKeys` are then the larger over the three, as the summary's own blocks state them.
+  if (!hasTput(scoped)) {
+    return {
+      mape: {
+        ttft: fig(mapeTtft), tpot: fig(mapeTpot), n: Math.max(mapeTtft.n, mapeTpot.n),
+        roleKeys: Math.max(mapeTtft.keys, mapeTpot.keys),
+      },
+      shape: {
+        ttft: fig(shapeTtft), tpot: fig(shapeTpot), n: Math.max(shapeTtft.n, shapeTpot.n),
+        roleKeys: Math.max(shapeTtft.keys, shapeTpot.keys),
+      },
+    }
+  }
+  const mapeTput = meanAbs(scoped, (p) => p.errTput ?? null)
+  const shapeTput = meanAbs(scoped, (p) => p.shapeTput ?? null)
   return {
     mape: {
-      ttft: fig(mapeTtft), tpot: fig(mapeTpot), n: Math.max(mapeTtft.n, mapeTpot.n),
-      roleKeys: Math.max(mapeTtft.keys, mapeTpot.keys),
+      ttft: fig(mapeTtft), tpot: fig(mapeTpot), tput: fig(mapeTput), n: Math.max(mapeTtft.n, mapeTpot.n, mapeTput.n),
+      roleKeys: Math.max(mapeTtft.keys, mapeTpot.keys, mapeTput.keys),
     },
     shape: {
-      ttft: fig(shapeTtft), tpot: fig(shapeTpot), n: Math.max(shapeTtft.n, shapeTpot.n),
-      roleKeys: Math.max(shapeTtft.keys, shapeTpot.keys),
+      ttft: fig(shapeTtft), tpot: fig(shapeTpot), tput: fig(shapeTput), n: Math.max(shapeTtft.n, shapeTpot.n, shapeTput.n),
+      roleKeys: Math.max(shapeTtft.keys, shapeTpot.keys, shapeTput.keys),
     },
   }
+}
+
+/** Whether any of `points` carries a throughput per GPU figure (summary v7, #251): the Details tab shows its columns only then. */
+export function hasTput(points: FlatPoint[]): boolean {
+  return points.some((p) => p.errTput != null || p.shapeTput != null)
 }
 
 /** A figure for arithmetic: a number, or null when it is missing or "too few points" (COV-11). */
