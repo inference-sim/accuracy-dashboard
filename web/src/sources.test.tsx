@@ -109,10 +109,38 @@ describe('InferenceX coverage on the Sources page (v0.4.2)', () => {
     renderToStaticMarkup(<Sources doc={DOC} error={null} classes={classes} />)
   const text = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/\s+/g, ' ')
 
-  it('states InferenceX\'s scored share from the funnel, and never approximates the rest', () => {
+  /** The fixture with InferenceX out-of-scope units added: 4 more units, excluded before scoring. */
+  const withExcluded = (): FunnelDoc => {
+    const d = clone()
+    const ix = d.funnels.inferencex
+    ix.stages.units += 4
+    ix.excluded = { amd_or_tpu: 2, 'engine_unsupported:trt': 1, 'engine_unsupported:atom': 1 }
+    return validateFunnel(d)
+  }
+  /** The units the "why not scored" card lists, read from its rows. */
+  const listed = (h: string) => [...h.matchAll(/<li><span>[\s\S]*?<\/span><span class="num">([\d,]+)<\/span><\/li>/g)]
+    .reduce((a, m) => a + Number(m[1]!.replace(/,/g, '')), 0)
+
+  it('states InferenceX\'s scored share from the funnel, and how many of the rest are out of scope', () => {
     const ix = DOC.funnels.inferencex!.stages
-    expect(text(html(null))).toContain(`of ${ix.units.toLocaleString('en-US')} InferenceX points scored`)
-    expect(text(html(null))).toContain('Unscored points are refused, never approximated.')
+    const pct = Math.round((100 * ix.scored) / ix.units)
+    expect(text(html(null))).toContain(`${ix.scored.toLocaleString('en-US')} of ${ix.units.toLocaleString('en-US')} InferenceX points scored (${pct}%).`)
+    const h = text(renderToStaticMarkup(<Sources doc={withExcluded()} error={null} classes={null} />))
+    expect(h).toContain(`Of the ${ix.units + 4 - ix.scored} not scored, 4 are out of scope and ${ix.units - ix.scored} in scope are refused`)
+    expect(h).toContain('none is approximated')
+  })
+
+  it('lists every point not scored: its rows add up to units minus scored, out of scope and in scope', () => {
+    for (const doc of [DOC, withExcluded()]) {
+      const ix = doc.funnels.inferencex!.stages
+      const h = renderToStaticMarkup(<Sources doc={doc} error={null} classes={null} />)
+      expect(listed(h)).toBe(ix.units - ix.scored)
+      expect(text(h)).toContain(`Why the rest are not scored ${(ix.units - ix.scored).toLocaleString('en-US')} points`)
+    }
+    const h = text(renderToStaticMarkup(<Sources doc={withExcluded()} error={null} classes={null} />))
+    expect(h).toContain('Out of scope · 4')
+    expect(h).toContain('an AMD or TPU chip 2')
+    expect(h).toContain("no BLIS engine for the run's engine ( trt , atom ) 2")
   })
 
   it('draws scored over total by GPU, largest first, and by engine grouped as vLLM, SGLang, TensorRT-LLM, Dynamo and the rest', () => {
@@ -133,12 +161,11 @@ describe('InferenceX coverage on the Sources page (v0.4.2)', () => {
     expect(html(null)).not.toContain('By engine')
   })
 
-  it('groups the G5 refusals by reason with each code\'s meaning, and their units are the funnel\'s', () => {
+  it('groups the in-scope G5 refusals by reason with each code\'s meaning, adding up to the funnel\'s G5 units', () => {
     const h = text(html(null))
     const g5 = DOC.funnels.inferencex!.g5
-    const total = Object.values(g5).reduce((a, b) => a + b, 0)
-    const shown = [...html(null).matchAll(/<li>[\s\S]*?<span class="num">([\d,]+)<\/span><\/li>/g)].reduce((a, m) => a + Number(m[1]!.replace(/,/g, '')), 0)
-    expect(shown).toBe(total)
-    if (g5.value_not_recorded) expect(h).toContain('value_not_recorded : no source records a value the simulation needs')
+    expect(listed(html(null))).toBe(Object.values(g5).reduce((a, b) => a + b, 0))
+    expect(h).toContain("engine_unsupported : no BLIS engine for the run's engine, a router BLIS does not host")
+    expect(h).toContain('row_differs 1')                // a code in no group is shown on its own
   })
 })

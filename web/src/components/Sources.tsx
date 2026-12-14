@@ -2,8 +2,9 @@
  * The sources page (v0.4.2 mockup, #242). First one table, a row per anchor source (InferenceX's vLLM and SGLang lanes follow it as
  * their own rows), with how many units it holds, how many are scored and why the rest are not: funnel.json (sourceRows), the
  * columns the COLUMNS list below. Then InferenceX's coverage: scored over all points by GPU and by engine (the regular class of
- * classes.json, which copies the summary's coverage), and the G5 refusals by reason (funnel.json). A source with no units is
- * still a row; a coverage split classes.json does not carry is left out, never drawn empty.
+ * classes.json, which copies the summary's coverage), and why every other point is not scored (funnel.json): out of scope, by
+ * what the funnel excludes, or in scope and refused, by G5 reason. That list adds up to the points not scored. A source with no
+ * units is still a row; a coverage split classes.json does not carry is left out, never drawn empty.
  */
 import type { ReactNode } from 'react'
 import { formatCount } from '../format'
@@ -93,13 +94,36 @@ function Coverage({ doc, classes }: { doc: FunnelDoc; classes: ClassesDoc | null
   }).filter((g) => g.units > 0)
   for (const [c, n] of Object.entries(g5)) if (!seen.has(c) && n > 0) refusals.push({ codes: [c], meaning: '', units: n })
   refusals.sort((a, b) => b.units - a.units)
+  // Out of scope: what the funnel excludes before scoring. An AMD or TPU chip, and a run whose engine BLIS has no engine for
+  // (engine_unsupported:<engine>, one row with the engines named); any other exclusion is its own row.
+  const excluded = Object.entries(ix.excluded ?? {}).filter(([, n]) => n > 0)
+  const noEngine = excluded.filter(([k]) => k.startsWith('engine_unsupported:'))
+  const outOfScope: { label: ReactNode; units: number }[] = []
+  for (const [k, n] of excluded) {
+    if (k === 'amd_or_tpu') outOfScope.push({ label: 'an AMD or TPU chip', units: n })
+    else if (!k.startsWith('engine_unsupported:')) outOfScope.push({ label: <code>{k}</code>, units: n })
+  }
+  if (noEngine.length) {
+    outOfScope.push({
+      label: <>no BLIS engine for the run's engine ({noEngine.map(([k], i) => <span key={k}>{i ? ', ' : ''}<code>{k.slice('engine_unsupported:'.length)}</code></span>)})</>,
+      units: noEngine.reduce((a, [, n]) => a + n, 0),
+    })
+  }
+  outOfScope.sort((a, b) => b.units - a.units)
+  const sum = (o: Record<string, number> | undefined) => Object.values(o ?? {}).reduce((a, b) => a + b, 0)
+  const noResult = sum(ix.failed) + sum(ix.no_outcome) + sum(ix.withheld)
   const { scored, units } = ix.stages
+  const notScored = units - scored
+  const out = outOfScope.reduce((a, r) => a + r.units, 0)
+  const refused = refusals.reduce((a, r) => a + r.units, 0)
+  // Whatever the funnel counts in no bucket above, so the list always adds up to the points not scored.
+  const rest = notScored - out - refused - noResult
   return (
     <section className="src-sec" aria-label="InferenceX coverage">
       <h2 className="viewhead">InferenceX coverage</h2>
       <p className="src-lede">
         {`${formatCount(scored)} of ${formatCount(units)} InferenceX points scored (${units ? Math.round((100 * scored) / units) : 0}%). `}
-        Unscored points are refused, never approximated.
+        {`Of the ${formatCount(notScored)} not scored, ${formatCount(out)} are out of scope and ${formatCount(notScored - out)} in scope are refused or have no result; none is approximated.`}
       </p>
       <div className="src-grid">
         {chips.length || engines.length ? (
@@ -118,20 +142,37 @@ function Coverage({ doc, classes }: { doc: FunnelDoc; classes: ClassesDoc | null
             ) : null}
           </div>
         ) : null}
-        {refusals.length ? (
+        {notScored > 0 ? (
           <div className="src-card">
-            <h3>G5 refusals by reason</h3>
-            <ul className="src-reasons">
-              {refusals.map((r) => (
-                <li key={r.codes.join('/')}>
-                  <span>
-                    {r.codes.map((c, i) => <span key={c}>{i ? ' / ' : ''}<code>{c}</code></span>)}
-                    {r.meaning ? `: ${r.meaning}` : ''}
-                  </span>
-                  <span className="num">{formatCount(r.units)}</span>
-                </li>
-              ))}
-            </ul>
+            <h3>Why the rest are not scored <span className="src-small">{`${formatCount(notScored)} points`}</span></h3>
+            {outOfScope.length ? (
+              <>
+                <h4>{`Out of scope · ${formatCount(out)}`}</h4>
+                <ul className="src-reasons">
+                  {outOfScope.map((r, k) => (
+                    <li key={k}><span>{r.label}</span><span className="num">{formatCount(r.units)}</span></li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+            {refusals.length || noResult || rest ? (
+              <>
+                <h4>{`In scope, refused (G5) · ${formatCount(notScored - out)}`}</h4>
+                <ul className="src-reasons">
+                  {refusals.map((r) => (
+                    <li key={r.codes.join('/')}>
+                      <span>
+                        {r.codes.map((c, i) => <span key={c}>{i ? ' / ' : ''}<code>{c}</code></span>)}
+                        {r.meaning ? `: ${r.meaning}` : ''}
+                      </span>
+                      <span className="num">{formatCount(r.units)}</span>
+                    </li>
+                  ))}
+                  {noResult ? <li><span>failed, withheld or with no result</span><span className="num">{formatCount(noResult)}</span></li> : null}
+                  {rest ? <li><span>not scored for a reason the funnel does not break down</span><span className="num">{formatCount(rest)}</span></li> : null}
+                </ul>
+              </>
+            ) : null}
           </div>
         ) : null}
       </div>

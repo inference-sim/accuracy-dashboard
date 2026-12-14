@@ -69,7 +69,7 @@ export function App({
   index?: RunIndex | null
   /** Test/SSR seam: the starting hash when there is no window. In the browser the live hash wins. */
   initialHash?: string
-  /** Test seam: the classes page's data. In the browser it is fetched when the Classes tab opens. */
+  /** Test seam: the classes page's data. In the browser it is fetched when the Classes or the Sources tab opens. */
   classes?: ClassesDoc | null
   classesError?: string | null
   /** Test seam: the sources page's data (funnel.json). In the browser it is fetched when the Sources tab opens. */
@@ -108,7 +108,8 @@ export function App({
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
-  // The classes page's data loads when its tab opens (the Overview never needs it), once, from the same site as the summary.
+  // The classes page's data loads when its tab or the Sources tab opens (the Overview never needs it), once, from the same site
+  // as the summary.
   useEffect(() => {
     if (!shouldFetchClasses(route.view, classesDoc, classesFail, hasWindow)) return
     let live = true
@@ -211,7 +212,8 @@ export function App({
     )
   }
 
-  // The sources page reads funnel.json only, so it shows even while the summary is still loading.
+  // The sources page reads funnel.json and classes.json (its coverage by GPU and engine), so it shows even while the summary is
+  // still loading.
   if (route.view === 'sources') {
     return (
       <Shell view="sources" onView={(view) => update({ view, runB: null, run: null, sel: null })}>

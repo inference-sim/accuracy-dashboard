@@ -353,5 +353,7 @@ def test_the_regular_class_carries_the_summarys_coverage_by_chip_and_none_withou
     c = bc.regular_class(s)
     assert c["chips"] == [{"chip": "h100", "points": 70, "graded": 40, "grades": {"G4": 40, "G5": 30}},
                           {"chip": "mi355x", "points": 30, "graded": 0, "grades": {"G5": 30}}]
-    assert sum(x["points"] for x in c["chips"]) == c["counts"]["points"]
+    # The summary's coverage.by_chip leaves failed points out, as by_engine does, while coverage.points counts them: the two agree
+    # here because this summary has none; on a night with faults the chips add up to fewer (the schema says so).
+    assert sum(x["points"] for x in c["chips"]) == c["counts"]["points"] - c["counts"]["failed"]
     assert "chips" not in bc.regular_class(_summary())          # a summary without the split gives none, not an empty list
