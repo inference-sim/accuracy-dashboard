@@ -343,3 +343,17 @@ def test_itl_error_counts_only_points_that_stream_one_token_per_chunk(tmp_path):
     assert f["n"] == 11 and f["mape"] == pytest.approx(10.0) and f["signed_median"] == pytest.approx(10.0)
     assert c["itl_streamed_in_chunks_left_out"] == 2
     assert "itl" not in derive(d)["accuracy_by_grade"]["G4"]  # without the inputs a class has no ITL figure, not an invented one
+
+
+def test_the_regular_class_carries_the_summarys_coverage_by_chip_and_none_without_it():
+    """The Sources tab's coverage by GPU reads the regular class's chips: the summary's coverage.by_chip, unchanged."""
+    s = _summary()
+    s["coverage"]["by_chip"] = {"h100": {"points": 70, "graded": 40, "grades": {"G4": 40, "G5": 30}},
+                                "mi355x": {"points": 30, "graded": 0, "grades": {"G5": 30}}}
+    c = bc.regular_class(s)
+    assert c["chips"] == [{"chip": "h100", "points": 70, "graded": 40, "grades": {"G4": 40, "G5": 30}},
+                          {"chip": "mi355x", "points": 30, "graded": 0, "grades": {"G5": 30}}]
+    # The summary's coverage.by_chip leaves failed points out, as by_engine does, while coverage.points counts them: the two agree
+    # here because this summary has none; on a night with faults the chips add up to fewer (the schema says so).
+    assert sum(x["points"] for x in c["chips"]) == c["counts"]["points"] - c["counts"]["failed"]
+    assert "chips" not in bc.regular_class(_summary())          # a summary without the split gives none, not an empty list

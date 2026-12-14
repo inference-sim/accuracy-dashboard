@@ -258,6 +258,11 @@ describe('fetching the classes', () => {
     expect(shouldFetchClasses('overview', null, null, true)).toBe(false)
     expect(shouldFetchClasses('dev', null, null, true)).toBe(false)
     expect(shouldFetchClasses('classes', DOC, null, true)).toBe(false)
+    // The Sources tab reads classes.json too, for InferenceX's coverage by GPU and engine.
+    expect(shouldFetchClasses('sources', null, null, true)).toBe(true)
+    expect(shouldFetchClasses('sources', DOC, null, true)).toBe(false)
+    expect(shouldFetchClasses('sources', null, 'failed', true)).toBe(false)
+    expect(shouldFetchClasses('sources', null, null, false)).toBe(false)
     expect(shouldFetchClasses('classes', null, 'failed', true)).toBe(false) // a failure is shown, not retried in a loop
     expect(shouldFetchClasses('classes', null, null, false)).toBe(false)
   })

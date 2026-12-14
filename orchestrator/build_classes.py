@@ -291,6 +291,9 @@ def regular_class(summary: dict) -> dict:
         acc[g] = {s: {"n": grade[s]["n"], "mape": grade[s]["mape"], "signed_median": None} for s in ("ttft", "tpot")}
     engines = [{"engine": k, "points": v["points"], "graded": v["graded"], "grades": v["grades"]}
                for k, v in sorted(cov["by_engine"].items())]
+    # The same split by chip (the summary's coverage.by_chip), for the Sources tab's coverage by GPU.
+    chips = [{"chip": k, "points": v["points"], "graded": v["graded"], "grades": v["grades"]}
+             for k, v in sorted(cov.get("by_chip", {}).items())]
     return {"id": "inferencex", "label": "InferenceX, regular recipes", "kind": "regular", "interim": False,
             "note": "The nightly's summary: every point whose launch the run recorded, graded G1 to G4 by the harness. A framework with no "
                     "graded point is shown with its points and refusals.",
@@ -298,7 +301,7 @@ def regular_class(summary: dict) -> dict:
             "grades": {g: cov["by_grade"][g] for g in GRADES},
             "accuracy_by_grade": acc,
             "refusals": [{"code": k, "subject": "", "points": n} for k, n in sorted(cov["g5_reasons"].items(), key=lambda kv: (-kv[1], kv[0]))],
-            "engines": engines, "substitutions": [],
+            "engines": engines, **({"chips": chips} if chips else {}), "substitutions": [],
             "provenance": {"command": "orchestrator/build_summary_v2.py (the nightly)", "heads": {"snapshot_id": summary.get("snapshot_id")},
                            "pulled_at": summary["provenance"]["pulled_at"]}}
 

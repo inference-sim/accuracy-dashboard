@@ -68,6 +68,10 @@
         "substitutions": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["kind", "subject", "detail", "points"],
           "properties": {"kind": {"type": "string"}, "subject": {"type": "string"}, "detail": {"type": "string"}, "points": {"type": "integer"}}}},
         "engines": {"type": "array", "items": {"type": "object"}},
+        "chips": {"description": "The regular class only: its points by chip, the summary's coverage.by_chip copied unchanged (the Sources tab's coverage by GPU). Like engines, it leaves out failed points, which counts.points includes, so on a night with faults the chips add up to fewer points.",
+                  "type": "array", "items": {"type": "object", "required": ["chip", "points", "graded", "grades"],
+                                             "properties": {"chip": {"type": "string"}, "points": {"type": "integer", "minimum": 0},
+                                                            "graded": {"type": "integer", "minimum": 0}, "grades": {"type": "object"}}}},
         "provenance": {"type": "object", "required": ["command", "heads", "pulled_at"]}
       }
     }
