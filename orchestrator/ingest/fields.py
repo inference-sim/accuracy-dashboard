@@ -28,7 +28,10 @@ LEAVE_UNSET, SUBSTITUTE, NONE = "leave_unset", "substitute", "none"
 
 _LIST_KEYS = {"kind", "engine", "fields"}
 _ENGINE_KEYS = {"kind", "version"}
-_FIELD_KEYS = {"name", "source", "status", "evidence", "estimation", "value_classes"}
+_FIELD_KEYS = {"name", "source", "write_as", "status", "evidence", "estimation", "value_classes"}
+# write_as (inference-sim#3012): where a scenario states the field. Optional, so a list written before it still parses.
+_WRITE_AS_KEYS = {"in", "path", "from"}
+WRITE_AS_PLACEMENTS = ("engine", "engine.env", "pool.parallel", "flag", "derived", "none")
 _CLASS_KEYS = {"type", "covered", "values", "thresholds", "covered_classes"}
 _THRESHOLD_KEYS = {"value", "closed"}
 CLASS_TYPES = ("boolean", "enumerated", "numeric")
@@ -335,6 +338,10 @@ def parse(data: bytes | str) -> FieldList:
             raise FieldsError(f"{where}.source: must be 'config' or 'env', got {source!r}")
         if status not in STATUSES:
             raise FieldsError(f"{where}.status: must be one of {STATUSES}, got {status!r}")
+        if "write_as" in f:
+            wa = _keys(f["write_as"], _WRITE_AS_KEYS, f"{where}.write_as")
+            if wa.get("in") not in WRITE_AS_PLACEMENTS:
+                raise FieldsError(f"{where}.write_as.in: must be one of {WRITE_AS_PLACEMENTS}, got {wa.get('in')!r}")
         ev = _keys(f.get("evidence"), _EVIDENCE_KEYS, f"{where}.evidence")
         if set(ev) != {EVIDENCE_FOR[status]}:
             raise FieldsError(f"{where}.evidence: status {status!r} takes exactly evidence.{EVIDENCE_FOR[status]}, "
