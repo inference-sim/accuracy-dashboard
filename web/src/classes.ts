@@ -139,4 +139,3 @@ export function headlineOf(c: ClassEntry, stat: ClassStat): Headline {
   if (parts.some((f) => typeof f.mape !== 'number')) return { mape: null, median: null, n, byGrade: true }
   return { mape: parts.reduce((a, f) => a + (f.mape as number) * f.n, 0) / n, median: null, n, byGrade: false }
 }
-

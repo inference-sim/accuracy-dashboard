@@ -311,4 +311,3 @@ describe('a card\'s headline figure (v0.4.2 cards)', () => {
     expect(text(card(html, 'inferencex'))).toMatch(/regular/)
   })
 })
-
