@@ -87,9 +87,10 @@ function Prospective({ c }: { c: ClassEntry }) {
 /** The statistics a card leads with, in this order (the mockup's): TPOT, TTFT, ITL, throughput; each only where the class has it. */
 const LEAD_ORDER: ClassStat[] = ['tpot', 'ttft', 'itl', 'tput']
 
-/** Why a provisional class is provisional (docs/m3/configiq/README.md): what its rows record, and what that leaves the simulation. */
-const PROVISIONAL_WHY =
-  'A configiq row records its launch and summary lengths, not a request trace. Its parallelism and blank flags come from the launcher, the node size is assumed and the request lengths are constant means, each named as a substitution. That makes its points G3 at best, and they stay outside the headline.'
+/** Why a provisional class is provisional and outside the headline (design COV-7; docs/m3/configiq/README.md): the source does not record
+ *  the launch, so it is inferred. It is the missing record, not the grade, that keeps the class out of the headline. */
+export const PROVISIONAL_WHY =
+  "configiq's rows do not record how the server was launched or the experiment's frame, so BLIS infers the launch from the launcher's presets: the parallelism is the presets', a blank engine setting means the preset did not set it, and the frame is unknown, each named as a substitution. Points whose launch is inferred like this are provisional: their grade is capped at G3, and they stay outside the headline (the top-line accuracy over InferenceX's graded points) until the source publishes the missing settings, whatever their grade. It is the inferred launch, not the grade, that keeps them out: InferenceX points, G4 included, have their launch recorded."
 
 /** One headline figure of a card: its MAPE, and its signed median where the class publishes one. */
 function Lead({ c, s }: { c: ClassEntry; s: ClassStat }) {

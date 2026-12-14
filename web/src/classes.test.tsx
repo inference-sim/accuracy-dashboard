@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { App } from './App'
-import { Classes } from './components/Classes'
+import { Classes, PROVISIONAL_WHY } from './components/Classes'
 import { ClassesLoadError, fetchClasses, headlineOf, shouldFetchClasses, validateClasses, type ClassEntry, type ClassesDoc } from './classes'
 import { parseRoute, routeToHash } from './route'
 
@@ -360,9 +360,14 @@ describe('a card\'s face: what it shows before "About this class"', () => {
     expect(f).toContain('m/a 9 too few points too few points')
   })
 
-  it('gives "provisional" its reason in a tooltip on the face', () => {
+  it('gives "provisional" its reason in a tooltip on the face: the inferred launch, not the grade', () => {
     const f = face(html(), 'configiq')
     expect(f).toContain('aria-label="Why provisional"')
+    // the tooltip's text (rendered when it opens): the reason is the inferred launch, not the grade
+    expect(PROVISIONAL_WHY).toContain('do not record how the server was launched')
+    expect(PROVISIONAL_WHY).toContain('It is the inferred launch, not the grade, that keeps them out')
+    expect(PROVISIONAL_WHY).toContain('InferenceX points, G4 included, have their launch recorded')
+    expect(PROVISIONAL_WHY).not.toContain('records its launch')
     expect(text(f)).toContain('provisional, G3 at best, outside the headline')
   })
 
