@@ -364,7 +364,7 @@ describe('a card\'s face: what it shows before "About this class"', () => {
     const f = face(html(), 'configiq')
     expect(f).toContain('aria-label="Why provisional"')
     // the tooltip's text (rendered when it opens): the reason is the inferred launch, not the grade
-    expect(PROVISIONAL_WHY).toContain('do not record how the server was launched')
+    expect(PROVISIONAL_WHY).toContain('record the tensor parallelism and some engine settings, but not the launcher')
     expect(PROVISIONAL_WHY).toContain('It is the inferred launch, not the grade, that keeps them out')
     expect(PROVISIONAL_WHY).toContain('InferenceX points, G4 included, have their launch recorded')
     expect(PROVISIONAL_WHY).not.toContain('records its launch')
