@@ -22,11 +22,16 @@ interface Props {
 // precision, and a uniform precision keeps every cell (and both columns) directly comparable.
 const MS_DIGITS = 2
 
+/** Throughput per GPU as the points table prints it: whole tokens per second per GPU. */
+const formatTok = (v: number | null | undefined) => (v == null ? '—' : Math.round(v).toLocaleString('en-US'))
+
 /** One run in a ×N fold, as this tooltip renders it (identity is a storage concern, not shown). */
-type RunRow = { point_id: string; measured: { ttft_ms: number | null; tpot_ms: number | null } }
+type RunRow = { point_id: string; measured: { ttft_ms: number | null; tpot_ms: number | null; tput_per_gpu?: number | null } }
 
 /** "×N" beside a measured value that averages N InferenceX runs; its tooltip lists each run. */
 export function RunsBody({ runs }: { runs: RunRow[] }) {
+  // Throughput per GPU (summary v7, #251): each run's own, when the runs carry it; the shown value is their mean too.
+  const tput = runs.some((r) => r.measured.tput_per_gpu != null)
   return (
     <span className="prov-body">
       <span className="prov-row">
@@ -38,12 +43,14 @@ export function RunsBody({ runs }: { runs: RunRow[] }) {
           <span role="columnheader">Run</span>
           <span role="columnheader">TTFT (ms)</span>
           <span role="columnheader">TPOT (ms)</span>
+          {tput && <span role="columnheader">Throughput (tok/s/GPU)</span>}
         </span>
         {runs.map((r, i) => (
           <span className="prov-tr" role="row" key={r.point_id}>
             <span role="cell">{i + 1}</span>
             <span role="cell" className="mono">{formatMs(r.measured.ttft_ms, MS_DIGITS)}</span>
             <span role="cell" className="mono">{formatMs(r.measured.tpot_ms, MS_DIGITS)}</span>
+            {tput && <span role="cell" className="mono">{formatTok(r.measured.tput_per_gpu)}</span>}
           </span>
         ))}
       </span>
@@ -61,9 +68,6 @@ function Runs({ runs }: { runs: NonNullable<FlatPoint['repeats']> }) {
     </>
   )
 }
-
-/** Throughput per GPU as the points table prints it: whole tokens per second per GPU. */
-const formatTok = (v: number | null | undefined) => (v == null ? '—' : Math.round(v).toLocaleString('en-US'))
 
 function Cell({ v, kind }: { v: number | null | undefined; kind: 'ms' | 'err' | 'tok' }) {
   const text = kind === 'ms' ? formatMs(v ?? null, MS_DIGITS) : kind === 'tok' ? formatTok(v) : formatSignedPct(v ?? null)

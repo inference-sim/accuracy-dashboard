@@ -511,9 +511,18 @@ function Overview({
         <p>
           Each InferenceX measurement is one benchmark run on a real vLLM server at one concurrency. BLIS
           simulates the same deployment and the same requests, and the error is how far BLIS's mean latency
-          is from the measured one. <b>Error</b> is the average absolute difference; <b>trend error</b> is
-          how well BLIS follows the way latency changes with load, ignoring a constant offset. End-to-end,
-          tail-latency and throughput accuracy are planned for a future release.
+          {hasTput(allPoints) ? ' (and its throughput per GPU)' : ''} is from the measured one. <b>Error</b> is the
+          average absolute difference; <b>trend error</b> is how well BLIS follows the way the figure changes with load,
+          ignoring a constant offset.{' '}
+          {hasTput(allPoints) ? (
+            <>
+              Throughput per GPU (prompt plus output tokens per second over every GPU of the deployment, InferenceX's
+              tput_per_gpu) is shown beside TTFT and TPOT and is never part of a grade. End-to-end and tail-latency accuracy
+              are planned for a future release.
+            </>
+          ) : (
+            <>End-to-end, tail-latency and throughput accuracy are planned for a future release.</>
+          )}
         </p>
         <div className="coverage">
         <span>
