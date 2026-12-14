@@ -28,7 +28,10 @@ LEAVE_UNSET, SUBSTITUTE, NONE = "leave_unset", "substitute", "none"
 
 _LIST_KEYS = {"kind", "engine", "fields"}
 _ENGINE_KEYS = {"kind", "version"}
-_FIELD_KEYS = {"name", "source", "status", "evidence", "estimation", "value_classes"}
+_FIELD_KEYS = {"name", "source", "write_as", "status", "evidence", "estimation", "value_classes"}
+# write_as (inference-sim#3012): where a scenario states the field. Optional, so a list written before it still parses.
+_WRITE_AS_KEYS = {"in", "path", "from"}
+WRITE_AS_PLACEMENTS = ("engine", "engine.env", "pool.parallel", "flag", "derived", "none")
 _CLASS_KEYS = {"type", "covered", "values", "thresholds", "covered_classes"}
 _THRESHOLD_KEYS = {"value", "closed"}
 CLASS_TYPES = ("boolean", "enumerated", "numeric")
@@ -239,6 +242,36 @@ class FieldList:
         return None
 
 
+def _check_write_as(raw, w: str) -> None:
+    """Mirror contracts/spec/fields WriteAs.validate: a path for a key the scenario states, a setting
+    (from) for a derived value, and neither for none."""
+    wa = _keys(raw, _WRITE_AS_KEYS, w)
+    place, path, frm = wa.get("in"), wa.get("path", ""), wa.get("from", "")
+    if place not in WRITE_AS_PLACEMENTS:
+        raise FieldsError(f"{w}.in: must be one of {WRITE_AS_PLACEMENTS}, got {place!r}")
+    # Go decodes path and from into strings, so any other JSON type is refused at load.
+    if not isinstance(path, str) or not isinstance(frm, str):
+        raise FieldsError(f"{w}: path and from must be strings")
+    if place == "derived":
+        if path:
+            raise FieldsError(f"{w}.path: not allowed with in 'derived'")
+        if not frm or "" in frm.split("."):
+            raise FieldsError(f"{w}.from: required with in 'derived', as dot-separated keys, got {frm!r}")
+    elif frm:
+        raise FieldsError(f"{w}.from: only with in 'derived', got in {place!r}")
+    elif place == "none":
+        if path:
+            raise FieldsError(f"{w}.path: not allowed with in 'none'")
+    elif not path:
+        raise FieldsError(f"{w}.path: required with in {place!r}")
+    elif place == "flag" and not path.startswith("--"):
+        raise FieldsError(f"{w}.path: with in 'flag' must start with --, got {path!r}")
+    elif place == "engine.env" and "." in path:
+        raise FieldsError(f"{w}.path: with in 'engine.env' is one variable, got {path!r}")
+    elif place != "flag" and "" in path.split("."):
+        raise FieldsError(f"{w}.path: must be dot-separated keys with none empty, got {path!r}")
+
+
 def _keys(obj, allowed: set, where: str) -> dict:
     if not isinstance(obj, dict):
         raise FieldsError(f"{where}: must be an object, got {type(obj).__name__}")
@@ -335,6 +368,8 @@ def parse(data: bytes | str) -> FieldList:
             raise FieldsError(f"{where}.source: must be 'config' or 'env', got {source!r}")
         if status not in STATUSES:
             raise FieldsError(f"{where}.status: must be one of {STATUSES}, got {status!r}")
+        if "write_as" in f:
+            _check_write_as(f["write_as"], f"{where}.write_as")
         ev = _keys(f.get("evidence"), _EVIDENCE_KEYS, f"{where}.evidence")
         if set(ev) != {EVIDENCE_FOR[status]}:
             raise FieldsError(f"{where}.evidence: status {status!r} takes exactly evidence.{EVIDENCE_FOR[status]}, "
