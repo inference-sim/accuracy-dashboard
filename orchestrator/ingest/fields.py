@@ -242,6 +242,36 @@ class FieldList:
         return None
 
 
+def _check_write_as(raw, w: str) -> None:
+    """Mirror contracts/spec/fields WriteAs.validate: a path for a key the scenario states, a setting
+    (from) for a derived value, and neither for none."""
+    wa = _keys(raw, _WRITE_AS_KEYS, w)
+    place, path, frm = wa.get("in"), wa.get("path", ""), wa.get("from", "")
+    if place not in WRITE_AS_PLACEMENTS:
+        raise FieldsError(f"{w}.in: must be one of {WRITE_AS_PLACEMENTS}, got {place!r}")
+    # Go decodes path and from into strings, so any other JSON type is refused at load.
+    if not isinstance(path, str) or not isinstance(frm, str):
+        raise FieldsError(f"{w}: path and from must be strings")
+    if place == "derived":
+        if path:
+            raise FieldsError(f"{w}.path: not allowed with in 'derived'")
+        if not frm or "" in frm.split("."):
+            raise FieldsError(f"{w}.from: required with in 'derived', as dot-separated keys, got {frm!r}")
+    elif frm:
+        raise FieldsError(f"{w}.from: only with in 'derived', got in {place!r}")
+    elif place == "none":
+        if path:
+            raise FieldsError(f"{w}.path: not allowed with in 'none'")
+    elif not path:
+        raise FieldsError(f"{w}.path: required with in {place!r}")
+    elif place == "flag" and not path.startswith("--"):
+        raise FieldsError(f"{w}.path: with in 'flag' must start with --, got {path!r}")
+    elif place == "engine.env" and "." in path:
+        raise FieldsError(f"{w}.path: with in 'engine.env' is one variable, got {path!r}")
+    elif place != "flag" and "" in path.split("."):
+        raise FieldsError(f"{w}.path: must be dot-separated keys with none empty, got {path!r}")
+
+
 def _keys(obj, allowed: set, where: str) -> dict:
     if not isinstance(obj, dict):
         raise FieldsError(f"{where}: must be an object, got {type(obj).__name__}")
@@ -339,9 +369,7 @@ def parse(data: bytes | str) -> FieldList:
         if status not in STATUSES:
             raise FieldsError(f"{where}.status: must be one of {STATUSES}, got {status!r}")
         if "write_as" in f:
-            wa = _keys(f["write_as"], _WRITE_AS_KEYS, f"{where}.write_as")
-            if wa.get("in") not in WRITE_AS_PLACEMENTS:
-                raise FieldsError(f"{where}.write_as.in: must be one of {WRITE_AS_PLACEMENTS}, got {wa.get('in')!r}")
+            _check_write_as(f["write_as"], f"{where}.write_as")
         ev = _keys(f.get("evidence"), _EVIDENCE_KEYS, f"{where}.evidence")
         if set(ev) != {EVIDENCE_FOR[status]}:
             raise FieldsError(f"{where}.evidence: status {status!r} takes exactly evidence.{EVIDENCE_FOR[status]}, "

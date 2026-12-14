@@ -90,6 +90,15 @@ def test_a_missing_value_takes_its_estimation_rule_or_is_value_not_recorded():
     (lambda d: d["fields"][0].update(write_as={"in": "engine", "where": "x"}), "unknown key"),
     (lambda d: d["fields"][0].update(write_as={"in": "cli"}), "write_as.in"),
     (lambda d: d["fields"][0].update(write_as="engine"), "must be an object"),
+    (lambda d: d["fields"][0].update(write_as={"in": "engine"}), "path: required"),
+    (lambda d: d["fields"][0].update(write_as={"in": "none", "path": "x"}), "not allowed with in 'none'"),
+    (lambda d: d["fields"][0].update(write_as={"in": "engine", "from": "pool.role"}), "only with in 'derived'"),
+    (lambda d: d["fields"][0].update(write_as={"in": "flag", "path": "c"}), "must start with --"),
+    (lambda d: d["fields"][0].update(write_as={"in": "derived"}), "from: required"),
+    (lambda d: d["fields"][0].update(write_as={"in": "engine", "path": 5}), "must be strings"),
+    (lambda d: d["fields"][0].update(write_as={"in": "engine.env", "path": "A.B"}), "one variable"),
+    (lambda d: d["fields"][0].update(write_as={"in": "engine", "path": "a..b"}), "none empty"),
+    (lambda d: d["fields"][0].update(write_as={"in": "derived", "from": "pool."}), "from: required"),
 ])
 def test_the_loader_refuses_what_contracts_spec_fields_refuses(mutate, match):
     d = _doc(_field("a", "modelled"), _field("b", "modelled"))
