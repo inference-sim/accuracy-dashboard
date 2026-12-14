@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { App } from './App'
 import { Classes } from './components/Classes'
-import { ClassesLoadError, fetchClasses, shouldFetchClasses, validateClasses, type ClassEntry, type ClassesDoc } from './classes'
+import { ClassesLoadError, fetchClasses, headlineOf, shouldFetchClasses, validateClasses, type ClassEntry, type ClassesDoc } from './classes'
 import { parseRoute, routeToHash } from './route'
 
 const fig = (n: number, mape: number | 'too few points', med: number | 'too few points' | null = null) => ({ n, mape, signed_median: med })
@@ -275,3 +275,40 @@ describe('fetching the classes', () => {
     await expect(fetchClasses(answer(200, { format: 'x' }))).rejects.toThrow(ClassesLoadError)
   })
 })
+
+describe('a card\'s headline figure (v0.4.2 cards)', () => {
+  const fig = (n: number, mape: number | 'too few points', signed_median: number | null = null) => ({ n, mape, signed_median })
+  const cls = (acc: ClassEntry['accuracy_by_grade']): ClassEntry => ({ ...DOC.classes[0]!, accuracy_by_grade: acc })
+
+  it('is the one grade\'s figure, median included, when one grade holds every graded point', () => {
+    expect(headlineOf(cls({ G4: { tpot: fig(213, 15.1, 5.5) } }), 'tpot')).toEqual({ mape: 15.1, median: 5.5, n: 213, byGrade: false })
+  })
+
+  it('is the point-weighted MAPE, with no median, over several grades that each have a number', () => {
+    const h = headlineOf(cls({ G2: { tpot: fig(10, 10, 1) }, G4: { tpot: fig(30, 20, 2) } }), 'tpot')
+    expect(h.mape).toBeCloseTo((10 * 10 + 30 * 20) / 40, 9)
+    expect(h).toMatchObject({ median: null, n: 40, byGrade: false })
+  })
+
+  it('is "by grade", never a guess, when a grade holding points withholds its figure', () => {
+    expect(headlineOf(cls({ G2: { tpot: fig(3, 'too few points') }, G4: { tpot: fig(30, 20) } }), 'tpot')).toEqual(
+      { mape: null, median: null, n: 33, byGrade: true })
+  })
+
+  it('is empty for a statistic no graded point has', () => {
+    expect(headlineOf(cls({ G4: { tpot: fig(0, 'too few points') } }), 'tpot')).toEqual({ mape: null, median: null, n: 0, byGrade: false })
+  })
+
+  it('shows each class as a card in a grid, its figures on the face and the rest under "About this class"', () => {
+    const { html } = render(<Classes doc={DOC} error={null} />)
+    expect(html).toContain('class="cls-grid"')
+    for (const c of DOC.classes) {
+      const k = card(html, c.id)
+      expect(k).toContain('<details class="cls-about"><summary>About this class</summary>')
+      // the class's note is under About, not on the face
+      expect(k.indexOf(c.note.slice(0, 40).replace(/'/g, '&#x27;'))).toBeGreaterThan(k.indexOf('About this class'))
+    }
+    expect(text(card(html, 'inferencex'))).toMatch(/regular/)
+  })
+})
+

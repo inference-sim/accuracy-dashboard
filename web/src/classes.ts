@@ -120,3 +120,23 @@ export async function fetchClasses(fetcher: typeof fetch = fetch, url: string = 
   if (!r.ok) throw new ClassesLoadError(`${url} answered ${r.status}: the classes are not published for this site yet`)
   return validateClasses(await r.json())
 }
+
+/** A class's headline figure for one statistic, over all its graded points, read from its grades without recomputing a point:
+ *  - one grade holds every graded point: that grade's figure, its median included;
+ *  - several grades, each with a number: the point-weighted mean of their MAPEs (exact, since a MAPE is a mean over points) and no
+ *    median, which cannot be combined;
+ *  - several grades, one withheld as "too few points": no single figure (`byGrade`), the grade table has them;
+ *  - no graded point with the statistic: null. */
+export interface Headline { mape: number | typeof TOO_FEW | null; median: number | null; n: number; byGrade: boolean }
+export function headlineOf(c: ClassEntry, stat: ClassStat): Headline {
+  const parts = GRADED.map((g) => c.accuracy_by_grade[g]?.[stat]).filter((f): f is ClassFigure => f != null && f.n > 0)
+  const n = parts.reduce((a, f) => a + f.n, 0)
+  if (!parts.length) return { mape: null, median: null, n: 0, byGrade: false }
+  if (parts.length === 1) {
+    const f = parts[0]!
+    return { mape: f.mape, median: typeof f.signed_median === 'number' ? f.signed_median : null, n, byGrade: false }
+  }
+  if (parts.some((f) => typeof f.mape !== 'number')) return { mape: null, median: null, n, byGrade: true }
+  return { mape: parts.reduce((a, f) => a + (f.mape as number) * f.n, 0) / n, median: null, n, byGrade: false }
+}
+
