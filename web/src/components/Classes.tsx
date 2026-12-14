@@ -1,14 +1,18 @@
 /**
- * The classes page: one card per class of points (regular InferenceX, SGLang, reconstructed recipe, configiq), each with its own
- * counts, grade mix and accuracy by grade. Classes sit side by side and are never summed; a reconstructed or provisional class
- * carries its tag in its heading. The numbers are the published classes.json's, not recomputed here.
+ * The classes page (v0.4.2 mockup, #242): one card per class of points, side by side and never summed. A card's face holds its
+ * tags (provisional with its reason in a tooltip), what it scored, its accuracy over its graded points (classes.headlineOf: a
+ * published grade's figure, or the exact point-weighted MAPE of several), its figure notes and, for configiq, its MAPE by model.
+ * Everything else, its note, grade table, frameworks, refusals, substitutions and provenance, is under "About this class". No
+ * version or snapshot is in the page header (#242); the snapshot is in the closing line. The numbers are classes.json's.
  */
 import { formatCount, formatFigure, formatPct, formatScore, formatSignedPct } from '../format'
 import { Banner } from './Banner'
+import { Term } from './Term'
 import {
   CLASS_GRADES,
   GRADED,
   anchorTag,
+  headlineOf,
   kindTag,
   statsOf,
   type ClassEntry,
@@ -60,7 +64,6 @@ function Prospective({ c }: { c: ClassEntry }) {
   const d = c.measured_dates
   return (
     <>
-      {c.disclaimer ? <Banner>{c.disclaimer}</Banner> : null}
       {c.freeze ? (
         <p className="context">
           {`Frozen ${c.freeze.date ?? 'on a day not yet read'}: points are ${c.freeze.basis}; none is ever fit or selected on.`}
@@ -81,26 +84,97 @@ function Prospective({ c }: { c: ClassEntry }) {
   )
 }
 
+/** The statistics a card leads with, in this order (the mockup's): TPOT, TTFT, ITL, throughput; each only where the class has it. */
+const LEAD_ORDER: ClassStat[] = ['tpot', 'ttft', 'itl', 'tput']
+
+/** Why a provisional class is provisional (docs/m3/configiq/README.md): what its rows record, and what that leaves the simulation. */
+const PROVISIONAL_WHY =
+  'A configiq row records its launch and summary lengths, not a request trace. Its parallelism and blank flags come from the launcher, the node size is assumed and the request lengths are constant means, each named as a substitution. That makes its points G3 at best, and they stay outside the headline.'
+
+/** One headline figure of a card: its MAPE, and its signed median where the class publishes one. */
+function Lead({ c, s }: { c: ClassEntry; s: ClassStat }) {
+  const h = headlineOf(c, s)
+  return (
+    <div className="cls-fig">
+      <div className="cls-big">
+        {h.byGrade ? (
+          <Term ariaLabel="Why by grade" content="These points span several grades, and one of them holds too few points to publish its figure, so no single figure covers them all: the grade table under About this class has each grade's.">
+            by grade
+          </Term>
+        ) : formatFigure(h.mape)}
+      </div>
+      <div className="cls-small">
+        {STAT_LABEL[s]} <Term name="mape">MAPE</Term>
+        {h.median != null ? ` · median ${formatSignedPct(h.median)}` : ''}
+      </div>
+    </div>
+  )
+}
+
 function ClassCard({ c }: { c: ClassEntry }) {
   const tag = kindTag(c.kind)
   const stats = statsOf(c)
+  const lead = LEAD_ORDER.filter((s) => stats.includes(s))
   const n = c.counts
   return (
     <section className={`classcard kind-${c.kind}`} id={`class-${c.id}`} aria-labelledby={`class-${c.id}-h`}>
-      <h2 className="sectitle" id={`class-${c.id}-h`}>
-        {c.label}
-        {anchorTag(c) ? <span className="pill classtag anchor"> {anchorTag(c)}</span> : null}
-        {tag ? <span className="pill classtag"> {tag}</span> : null}
-        {c.interim ? <span className="pill classtag interim"> interim</span> : null}
-      </h2>
+      <div className="cls-head">
+        <h3 id={`class-${c.id}-h`}>{c.label}</h3>
+        <span className="cls-tags">
+          {anchorTag(c) ? <span className="pill classtag anchor"> {anchorTag(c)}</span> : null}
+          {tag ? (
+            c.kind === 'provisional' ? (
+              <Term ariaLabel="Why provisional" content={PROVISIONAL_WHY}>
+                <span className={`pill classtag kind-${c.kind}`}> {tag}</span>
+              </Term>
+            ) : <span className={`pill classtag kind-${c.kind}`}> {tag}</span>
+          ) : <span className="pill classtag kind-regular">regular</span>}
+          {c.interim ? <span className="pill classtag interim"> interim</span> : null}
+        </span>
+      </div>
+      {c.disclaimer ? <Banner>{c.disclaimer}</Banner> : null}
+      <div className="cls-figs">
+        <div className="cls-fig">
+          <div className="cls-big">{formatCount(n.scored)}</div>
+          <div className="cls-small">{`scored of ${formatCount(n.points)} ${c.plain_line ? 'rows in the dataset' : 'points'}`}</div>
+        </div>
+        {lead.map((s) => <Lead key={s} c={c} s={s} />)}
+      </div>
+      {Object.entries(c.figure_notes ?? {}).map(([stat, why]) => (
+        <p className="cls-note" key={stat}>
+          {`${STAT_LABEL[stat as ClassStat]}: ${why}.`}
+        </p>
+      ))}
+      {c.by_model && c.by_model.length > 0 ? (
+        <div className="tscroll">
+          <table className="readout cls-models" aria-label={`${c.label}: MAPE by model`}>
+            <thead>
+              <tr>
+                <th>Model</th>
+                <th className="num">Points</th>
+                {stats.map((s) => <th key={s} className="num">{STAT_LABEL[s]} MAPE</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {c.by_model.map((m) => (
+                <tr key={m.model}>
+                  <td>
+                    {m.model}
+                    {m.gap ? <span className="stat-hint">{` · ${m.gap}`}</span> : null}
+                  </td>
+                  <td className="num">{formatCount(m.scored)}</td>
+                  {stats.map((s) => <td key={s} className="num">{m.accuracy[s] ? formatFigure(m.accuracy[s]!.mape) : '—'}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      <details className="cls-about">
+        <summary>About this class</summary>
       {c.kind === 'prospective' ? <Prospective c={c} /> : null}
       <p className="context">{c.note}</p>
       <div className="stats">
-        <div className="stat">
-          <div className="stat-value">{formatCount(n.scored)}</div>
-          <div className="stat-label">scored</div>
-          <div className="stat-hint">{`of ${formatCount(n.points)} ${c.plain_line ? 'rows in the dataset' : 'points'}`}</div>
-        </div>
         {c.plain_line ? null : (
           <div className="stat">
             <div className="stat-value">{formatCount(n.refused)}</div>
@@ -148,12 +222,8 @@ function ClassCard({ c }: { c: ClassEntry }) {
         </tbody>
       </table>
       </div>
-      {Object.entries(c.figure_notes ?? {}).map(([stat, why]) => (
-        <p className="context" key={stat}>
-          {`${STAT_LABEL[stat as ClassStat]}: ${why}.`}
-        </p>
-      ))}
       {c.by_model && c.by_model.length > 0 ? (
+        <div className="tscroll">
         <table className="readout classmodels" aria-label={`${c.label}: accuracy by model`}>
           <thead>
             <tr>
@@ -179,6 +249,7 @@ function ClassCard({ c }: { c: ClassEntry }) {
             ))}
           </tbody>
         </table>
+        </div>
       ) : null}
       {c.itl_streamed_in_chunks_left_out ? (
         <p className="context">
@@ -270,20 +341,36 @@ function ClassCard({ c }: { c: ClassEntry }) {
           ))}
         </div>
       </details>
+      </details>
     </section>
   )
 }
 
 export function Classes({ doc, error }: { doc: ClassesDoc | null; error: string | null }) {
   return (
-    <div className="classes">
-      <h2 className="viewhead">Classes of points</h2>
-      <p className="context">
-        Each class is counted on its own: the regular InferenceX run, its SGLang points shown on their own (the same points as the
-        regular card's SGLang row, from the same nightly), InferenceX points scored from a reconstructed recipe (kept apart, graded G4
-        at best), Red Hat's configiq dataset scored by simulation (provisional), and the vllm-ci-perf and sglang-nightly rows
-        published after each source's freeze (prospective, a development split). Counts are never added across classes.
-      </p>
+    <div className="classes cls">
+      <div className="cls-pagehead">
+        <div>
+          <h2 className="viewhead">Classes of points</h2>
+          <p className="cls-lede">
+            Each data source is scored and reported on its own; counts are never summed across classes.{' '}
+            <Term
+              ariaLabel="About the classes"
+              content={
+                <>
+                  Each class is counted on its own: the regular InferenceX run, its SGLang points shown on their own (the same points as
+                  the regular card's SGLang row, from the same nightly), InferenceX points scored from a reconstructed recipe (kept
+                  apart, graded G4 at best), Red Hat's configiq dataset scored by simulation (provisional), and the vllm-ci-perf and
+                  sglang-nightly rows published after each source's freeze (prospective, a development split). A card's figure is over
+                  its graded points; the grade table under "About this class" splits it by grade.
+                </>
+              }
+            >
+              <span className="ov-info">i</span>
+            </Term>
+          </p>
+        </div>
+      </div>
       {error ? (
         <div className="viewerror" role="alert">
           <h3>Could not load the classes.</h3>
@@ -295,12 +382,12 @@ export function Classes({ doc, error }: { doc: ClassesDoc | null; error: string 
         <div className="loading">Loading the classes…</div>
       ) : (
         <>
-          <p className="stat-hint">
-            Latest run{doc.snapshot_id ? ` ${doc.snapshot_id}` : ''}, built {doc.generated_at}.
-          </p>
-          {doc.classes.map((c) => (
-            <ClassCard key={c.id} c={c} />
-          ))}
+          <div className="cls-grid">
+            {doc.classes.map((c) => (
+              <ClassCard key={c.id} c={c} />
+            ))}
+          </div>
+          <p className="stat-hint">{`${doc.snapshot_id ? `Snapshot ${doc.snapshot_id}, built` : 'Built'} ${doc.generated_at}.`}</p>
         </>
       )}
     </div>
