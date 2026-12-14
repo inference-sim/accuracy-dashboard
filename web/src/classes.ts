@@ -99,7 +99,7 @@ export function anchorTag(c: Pick<ClassEntry, 'anchor'>): string | null {
 /** The plain-words tag shown beside a class's name, so a reconstructed or provisional class can never read as a regular one. */
 export function kindTag(kind: ClassKind): string | null {
   if (kind === 'reconstructed') return 'reconstructed recipe, G4'
-  if (kind === 'provisional') return 'provisional, capped at G3, outside the headline'
+  if (kind === 'provisional') return 'provisional, G3 at best, outside the headline'
   if (kind === 'prospective') return 'prospective, development split'
   return null
 }

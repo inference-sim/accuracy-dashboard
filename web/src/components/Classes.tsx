@@ -1,8 +1,9 @@
 /**
- * The classes page (v0.4.2 mockup, #242): one card per class of points, side by side and never summed. Each card leads with what it
- * scored and its accuracy over its graded points (classes.headlineOf: a published grade's figure, or the exact point-weighted MAPE of
- * several), then keeps everything else, its note, grade table, frameworks, refusals, substitutions and provenance, under "About
- * this class". A reconstructed, provisional or prospective class carries its tag beside its name. The numbers are classes.json's.
+ * The classes page (v0.4.2 mockup, #242): one card per class of points, side by side and never summed. A card's face holds its
+ * tags (provisional with its reason in a tooltip), what it scored, its accuracy over its graded points (classes.headlineOf: a
+ * published grade's figure, or the exact point-weighted MAPE of several), its figure notes and, for configiq, its MAPE by model.
+ * Everything else, its note, grade table, frameworks, refusals, substitutions and provenance, is under "About this class". No
+ * version or snapshot is in the page header (#242); the snapshot is in the closing line. The numbers are classes.json's.
  */
 import { formatCount, formatFigure, formatPct, formatScore, formatSignedPct } from '../format'
 import { Banner } from './Banner'
@@ -83,15 +84,25 @@ function Prospective({ c }: { c: ClassEntry }) {
   )
 }
 
-/** The statistics a card leads with, TPOT first as on the mockup, then TTFT or ITL, then throughput. */
+/** The statistics a card leads with, in this order (the mockup's): TPOT, TTFT, ITL, throughput; each only where the class has it. */
 const LEAD_ORDER: ClassStat[] = ['tpot', 'ttft', 'itl', 'tput']
+
+/** Why a provisional class is provisional (docs/m3/configiq/README.md): what its rows record, and what that leaves the simulation. */
+const PROVISIONAL_WHY =
+  'A configiq row records its launch and summary lengths, not a request trace. Its parallelism and blank flags come from the launcher, the node size is assumed and the request lengths are constant means, each named as a substitution. That makes its points G3 at best, and they stay outside the headline.'
 
 /** One headline figure of a card: its MAPE, and its signed median where the class publishes one. */
 function Lead({ c, s }: { c: ClassEntry; s: ClassStat }) {
   const h = headlineOf(c, s)
   return (
     <div className="cls-fig">
-      <div className="cls-big">{h.byGrade ? 'by grade' : formatFigure(h.mape)}</div>
+      <div className="cls-big">
+        {h.byGrade ? (
+          <Term ariaLabel="Why by grade" content="These points span several grades, and one of them holds too few points to publish its figure, so no single figure covers them all: the grade table under About this class has each grade's.">
+            by grade
+          </Term>
+        ) : formatFigure(h.mape)}
+      </div>
       <div className="cls-small">
         {STAT_LABEL[s]} <Term name="mape">MAPE</Term>
         {h.median != null ? ` · median ${formatSignedPct(h.median)}` : ''}
@@ -111,7 +122,13 @@ function ClassCard({ c }: { c: ClassEntry }) {
         <h3 id={`class-${c.id}-h`}>{c.label}</h3>
         <span className="cls-tags">
           {anchorTag(c) ? <span className="pill classtag anchor"> {anchorTag(c)}</span> : null}
-          {tag ? <span className={`pill classtag kind-${c.kind}`}> {tag}</span> : <span className="pill classtag kind-regular">regular</span>}
+          {tag ? (
+            c.kind === 'provisional' ? (
+              <Term ariaLabel="Why provisional" content={PROVISIONAL_WHY}>
+                <span className={`pill classtag kind-${c.kind}`}> {tag}</span>
+              </Term>
+            ) : <span className={`pill classtag kind-${c.kind}`}> {tag}</span>
+          ) : <span className="pill classtag kind-regular">regular</span>}
           {c.interim ? <span className="pill classtag interim"> interim</span> : null}
         </span>
       </div>
@@ -141,7 +158,10 @@ function ClassCard({ c }: { c: ClassEntry }) {
             <tbody>
               {c.by_model.map((m) => (
                 <tr key={m.model}>
-                  <td>{m.model}</td>
+                  <td>
+                    {m.model}
+                    {m.gap ? <span className="stat-hint">{` · ${m.gap}`}</span> : null}
+                  </td>
                   <td className="num">{formatCount(m.scored)}</td>
                   {stats.map((s) => <td key={s} className="num">{m.accuracy[s] ? formatFigure(m.accuracy[s]!.mape) : '—'}</td>)}
                 </tr>
@@ -350,7 +370,6 @@ export function Classes({ doc, error }: { doc: ClassesDoc | null; error: string 
             </Term>
           </p>
         </div>
-        {doc?.snapshot_id ? <code className="cls-snap">{doc.snapshot_id}</code> : null}
       </div>
       {error ? (
         <div className="viewerror" role="alert">
@@ -368,7 +387,7 @@ export function Classes({ doc, error }: { doc: ClassesDoc | null; error: string 
               <ClassCard key={c.id} c={c} />
             ))}
           </div>
-          <p className="stat-hint">{`Built ${doc.generated_at}.`}</p>
+          <p className="stat-hint">{`${doc.snapshot_id ? `Snapshot ${doc.snapshot_id}, built` : 'Built'} ${doc.generated_at}.`}</p>
         </>
       )}
     </div>

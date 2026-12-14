@@ -119,7 +119,7 @@ describe('the classes page', () => {
     const rec = text(card(html, 'inferencex-reconstructed'))
     expect(rec).toContain('Llama-3.3-70B points reconstructed recipe, G4') // the tag comes from the kind, not from the label
     expect(rec).toContain('interim')
-    expect(text(card(html, 'configiq'))).toContain('provisional, capped at G3, outside the headline')
+    expect(text(card(html, 'configiq'))).toContain('provisional, G3 at best, outside the headline')
     expect(text(card(html, 'inferencex'))).not.toMatch(/reconstructed|provisional|interim/)
   })
 
@@ -146,7 +146,7 @@ describe('the classes page', () => {
     const html = render(<Classes doc={DOC} error={null} />).html
     const cq = text(card(html, 'configiq'))
     expect(cq).toContain('anchor source: every unit is an anchor unit')
-    expect(cq).toContain('provisional, capped at G3, outside the headline')
+    expect(cq).toContain('provisional, G3 at best, outside the headline')
     expect(cq).not.toContain('test split)')
     expect(text(card(html, 'inferencex'))).not.toContain('anchor source')
     expect(text(card(html, 'inferencex-reconstructed'))).not.toContain('anchor source')
@@ -308,6 +308,63 @@ describe('a card\'s headline figure (v0.4.2 cards)', () => {
       // the class's note is under About, not on the face
       expect(k.indexOf(c.note.slice(0, 40).replace(/'/g, '&#x27;'))).toBeGreaterThan(k.indexOf('About this class'))
     }
-    expect(text(card(html, 'inferencex'))).toMatch(/regular/)
+    expect(card(html, 'inferencex')).toContain('class="pill classtag kind-regular">regular</span>')   // the tag, not the label
+  })
+})
+
+describe('a card\'s face: what it shows before "About this class"', () => {
+  /** The card's markup before its About panel, as a reader sees it with About collapsed. */
+  const face = (html: string, id: string) => { const k = card(html, id); return k.slice(0, k.indexOf('<details class="cls-about">')) }
+  /** Each lead figure as [big figure, its label line], in order. */
+  const leads = (f: string) =>
+    [...f.matchAll(/<div class="cls-fig"><div class="cls-big">([\s\S]*?)<\/div><div class="cls-small">([\s\S]*?)<\/div><\/div>/g)]
+      .map((m) => [text(m[1]!).trim(), text(m[2]!).trim()])
+  const html = () => render(<Classes doc={DOC} error={null} />).html
+
+  it('shows what each class scored, then each statistic\'s own figure with its own label, TPOT first, medians where published', () => {
+    expect(leads(face(html(), 'inferencex-reconstructed'))).toEqual([
+      ['213', 'scored of 213 points'],
+      ['15.1%', 'TPOT MAPE · median +1.5%'],
+      ['22.3%', 'TTFT MAPE · median −3.2%'],
+    ])
+    expect(leads(face(html(), 'inferencex'))).toEqual([
+      ['199', 'scored of 20,000 points'],
+      ['24.0%', 'TPOT MAPE'],                       // the regular class publishes no median
+      ['25.7%', 'TTFT MAPE'],
+    ])
+    expect(leads(face(html(), 'configiq'))).toEqual([
+      ['12', 'scored of 30 rows in the dataset'],
+      ['21.8%', 'TPOT MAPE · median +1.0%'],
+      ['20.7%', 'ITL MAPE · median −14.1%'],
+    ])
+  })
+
+  it('reads "by grade", explained, where a grade holding points withholds its figure', () => {
+    const doc = JSON.parse(JSON.stringify(DOC)) as ClassesDoc
+    const rec = doc.classes.find((c) => c.id === 'inferencex-reconstructed')!
+    rec.accuracy_by_grade.G3 = { tpot: { n: 4, mape: 'too few points', signed_median: 'too few points' }, ttft: { n: 4, mape: 'too few points', signed_median: 'too few points' } }
+    const f = face(render(<Classes doc={doc} error={null} />).html, 'inferencex-reconstructed')
+    expect(leads(f).slice(1).map((x) => x[0])).toEqual(['by grade', 'by grade'])
+    expect(f).toContain('aria-label="Why by grade"')
+  })
+
+  it('keeps configiq\'s figure note and its MAPE by model, with a model\'s gap, on the face', () => {
+    const f = text(face(html(), 'configiq'))
+    expect(f).toContain("TTFT: first-token time awaits the team's definition.")
+    expect(f).toContain('m/gemma · model-side gap in our simulator 12 54.8% 56.8%')
+    expect(f).toContain('m/a 9 too few points too few points')
+  })
+
+  it('gives "provisional" its reason in a tooltip on the face', () => {
+    const f = face(html(), 'configiq')
+    expect(f).toContain('aria-label="Why provisional"')
+    expect(text(f)).toContain('provisional, G3 at best, outside the headline')
+  })
+
+  it('keeps the snapshot out of the page header, in the closing line', () => {
+    const h = html()
+    const head = h.slice(0, h.indexOf('class="cls-grid"'))
+    expect(head).not.toContain('snap')
+    expect(text(h.slice(h.indexOf('class="cls-grid"')))).toContain('Snapshot snap, built')
   })
 })
