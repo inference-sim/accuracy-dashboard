@@ -235,9 +235,9 @@ describe('ground-truth sources show their own dates', () => {
   })
 })
 
-describe('a v7 snapshot (throughput per GPU beside TTFT and TPOT, #251) loads and renders as v6 does', () => {
+describe('a v7 snapshot (throughput per GPU beside TTFT and TPOT, #251) loads and renders', () => {
   const v7 = () => load('render-fixture.v7.summary.json')
-  it('validates, and carries throughput on its points, which this build reads past', () => {
+  it('validates, and carries throughput on its points', () => {
     const s = v7()
     expect(s.schema_version).toBe(7)
     const raw = JSON.parse(readFileSync(fileURLToPath(new URL('../testdata/render-fixture.v7.summary.json', import.meta.url)), 'utf8'))
@@ -250,9 +250,130 @@ describe('a v7 snapshot (throughput per GPU beside TTFT and TPOT, #251) loads an
     expect(html).not.toMatch(/NaN|undefined/)
     expect(html).toContain('table class="readout')
   })
-  it('recomputes the same TTFT and TPOT aggregates as the v6 snapshot of the same contract points', () => {
+  it('recomputes the same TTFT and TPOT aggregates as the v6 snapshot of the same contract points, and adds throughput', () => {
     const a = aggregatePair(flattenPoints(v7()))
     const b = aggregatePair(flattenPoints(load('render-fixture.v6.summary.json')))
-    expect(a).toEqual(b)
+    const latency = (x: typeof a) => JSON.parse(JSON.stringify(x, (k, v) => (k === 'tput' ? undefined : v)))
+    // n and roleKeys are the larger over the block's metrics: throughput is on fewer points, so they are unchanged
+    expect(latency(a)).toEqual(latency(b))
+    expect(b.all.mape.tput).toBeUndefined()
+    // the TP4 curve's three throughput errors, +10%, +5%, +10%, and its two shapes after the anchor, -4.5455% and 0
+    expect(a.all.mape.tput).toBeCloseTo(25 / 3, 9)
+    expect(a.all.shape.tput).toBeCloseTo(4.5455 / 2, 4)
+  })
+})
+
+describe('throughput per GPU on the Details tab (summary v7, #251)', () => {
+  const v7 = () => load('render-fixture.v7.summary.json')
+  const v6 = () => load('render-fixture.v6.summary.json')
+  const TP4 = 'deepseek-v4.1-flash|agentx|h200|dp1 · ep1 · pp1 · tp4 · fp4 · mtp'
+  const details = (s: Summary, sel?: string) =>
+    render(<App summary={s} loadError={null} initialHash={`#/?view=details${sel ? `&sel=${encodeURIComponent(sel)}` : ''}`} />)
+
+  it('shows throughput in the headline, the grade table and the summary tree when the summary has it, with no error', () => {
+    const { html, errors } = details(v7())
+    expect(errors).toEqual([])
+    expect(html).not.toMatch(/NaN|undefined/)
+    expect(headline(html)).toContain('Throughput per GPU, G1 to G4')
+    expect(html).toContain('Throughput error')                   // the grade table's column
+    expect(html).toMatch(/<th class="sep" colSpan="2">Throughput per GPU<\/th>|<th class="sep" colspan="2">Throughput per GPU<\/th>/)
+  })
+
+  it('lists each point\'s measured and predicted throughput and its error in the points table', () => {
+    const { html } = details(v7(), TP4)
+    expect(html).toContain('(tok/s/GPU)')
+    const row = (c: number) => html.match(new RegExp(`<tr[^>]*><td class="mono">${c}</td>[\\s\\S]*?</tr>`))![0]
+    const cells = (r: string) => [...r.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => m[1]!.replace(/<[^>]+>/g, '').trim())
+    expect(cells(row(1)).slice(-3)).toEqual(['1,000', '1,100', '▲+10.0%'])
+    expect(cells(row(2)).slice(-3)).toEqual(['1,800', '1,890', '▲+5.0%'])
+    expect(html).toContain('tput_per_gpu')                       // the note says what the figure is
+  })
+
+  it('renders a summary without throughput exactly as before: no throughput anywhere', () => {
+    const { html } = details(v6(), TP4)
+    for (const t of ['Throughput per GPU', 'Throughput error', 'tok/s/GPU']) expect(html).not.toContain(t)
+  })
+
+  it('recomputes throughput over the visible points and gates it on the role keys that carry it', () => {
+    const pts = flattenPoints(v7())
+    const tp4 = pts.filter((p) => p.sweepKey === TP4)
+    expect(aggregatePair(tp4).all.mape.tput).toBeCloseTo(25 / 3, 9)
+    expect(aggregatePair(tp4, 10).all.mape.tput).toBe('too few points')       // one role key, under the minimum
+    expect(aggregatePair(pts.filter((p) => p.sweepKey !== TP4)).all.mape.tput).toBeUndefined()
+  })
+
+  it('sorts the model rows by throughput error, missing figures last', () => {
+    const rows = buildRows(flattenPoints(v7()), new Set())
+    const models = rows.filter((r) => r.level === 'model')
+    const order = sortModelKeys(models, { key: 'tput_mape', dir: 1 }, 'all')
+    expect(order[0]).toBe('deepseek-v4.1-flash')
+  })
+})
+
+describe('throughput per GPU on the Details tab, by value (#251)', () => {
+  const TP4 = 'deepseek-v4.1-flash|agentx|h200|dp1 · ep1 · pp1 · tp4 · fp4 · mtp'
+  /** The v7 fixture with figures that can show: the minimum lowered, and a distinct published figure per metric. */
+  const v7 = (min: number): Summary => {
+    const s = JSON.parse(readFileSync(fileURLToPath(new URL('../testdata/render-fixture.v7.summary.json', import.meta.url)), 'utf8'))
+    s.min_points = min
+    s.headline.headline.ttft = { mape: 21.1, n: 9 }
+    s.headline.headline.tpot = { mape: 12.2, n: 9 }
+    s.headline.headline.tput = { mape: 7.7, n: 3 }
+    s.headline.grades.G2.ttft = { mape: 4.4, n: 5 }
+    s.headline.grades.G2.tpot = { mape: 5.5, n: 5 }
+    s.headline.grades.G2.tput = { mape: 3.3, n: 3 }
+    return validateSummary(s)
+  }
+  const page = (s: Summary, q = '') => render(<App summary={s} loadError={null} initialHash={`#/?view=details${q}`} />).html
+  const strip = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+  const cells = (row: string) => [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => strip(m[1]!))
+  /** The headline stat whose label starts with `label`: its value. */
+  const stat = (h: string, label: string) => strip(h.match(new RegExp(`<div class="stat-value">([^<]*)</div><div class="stat-label">${label}`))![1]!)
+
+  it('shows the published throughput figure and grade cell, each its own, and recomputes the tree and the slices', () => {
+    const s = v7(1)
+    const h = page(s)
+    expect(stat(h, 'Throughput per GPU')).toBe('7.7%')
+    expect(stat(h, 'Mean time per output token')).toBe('12.2%')
+    const g2 = h.match(/<tr><th scope="row">G2[\s\S]*?<\/tr>/)![0]
+    expect(cells(g2).slice(2, 5)).toEqual(['4.4%', '5.5%', '3.3%'])            // TTFT, TPOT, throughput
+    const model = h.match(/<tr class="r0[^"]*"[^>]*>(?:(?!<\/tr>)[\s\S])*?deepseek-v4\.1-flash[\s\S]*?<\/tr>/)![0]
+    expect(cells(model).slice(-2)).toEqual(['8.3%', '2.3%'])                   // the TP4 curve: errors 10, 5, 10; shapes 4.5455, 0
+    const slices = page(s, '&by=model')
+    const sliceRow = slices.match(/<tr[^>]*><td class="mono"><a href="#slice-deepseek-v4\.1-flash"[\s\S]*?<\/tr>/)![0]
+    expect(cells(sliceRow).at(-1)).toBe('8.3%')
+  })
+
+  it('gates throughput on the role keys of the points that carry it, apart from the latencies', () => {
+    const h = page(v7(2))                                // two role keys or more for a figure; throughput has one
+    expect(stat(h, 'Mean time per output token')).toBe('12.2%')
+    expect(stat(h, 'Throughput per GPU')).toBe('too few points')
+    // and each grade's throughput on its own grade's throughput points
+    const g2 = h.match(/<tr><th scope="row">G2[\s\S]*?<\/tr>/)![0]
+    expect(cells(g2)[4]).toBe('too few points')
+  })
+
+  it('shows the fast estimate\'s throughput under the fast estimate, not the full run\'s', () => {
+    const s = v7(1)
+    for (const m of s.matrix) for (const w of m.rows) for (const g of w.rows) for (const t of g.rows) {
+      if (`${m.model}|${w.label}|${g.label}|${t.label}` !== TP4) continue
+      for (const p of t.rows) {
+        const meas = p.measured!.tput_per_gpu!
+        p.estimate = { ttft_ms: p.predicted!.ttft_ms, tpot_ms: p.predicted!.tpot_ms, tput_per_gpu: meas * 1.2 }
+        p.estimate_error_pct = { ttft: p.error_pct!.ttft, tpot: p.error_pct!.tpot, tput: 20 }
+      }
+    }
+    const h = page(s, `&mode=estimate&sel=${encodeURIComponent(TP4)}`)
+    const row = h.match(/<tr[^>]*><td class="mono">1<\/td>[\s\S]*?<\/tr>/)![0]
+    expect(cells(row).slice(-3)).toEqual(['1,000', '1,200', '▲ +20.0%'])
+    const run = page(s, `&sel=${encodeURIComponent(TP4)}`).match(/<tr[^>]*><td class="mono">1<\/td>[\s\S]*?<\/tr>/)![0]
+    expect(cells(run).slice(-3)).toEqual(['1,000', '1,100', '▲ +10.0%'])        // the full run is unchanged
+  })
+
+  it('says throughput is shown and never graded where the summary has it, and keeps the planned-feature line otherwise', () => {
+    const with7 = strip(page(v7(1)))
+    expect(with7).toContain('is shown beside TTFT and TPOT and is never part of a grade')
+    expect(with7).not.toContain('throughput accuracy are planned')
+    expect(strip(page(load('render-fixture.v6.summary.json')))).toContain('tail-latency and throughput accuracy are planned for a future release')
   })
 })

@@ -82,6 +82,8 @@ export interface SliceRow {
   coverage: { scored: number; total: number } | null
   ttft: number | TooFew | null
   tpot: number | TooFew | null
+  /** Throughput per GPU's error (summary v7, #251), present when the slice's points carry it. */
+  tput?: number | TooFew | null
   shown: boolean
   reason: string | null
   /** The slice's units: its points' ids, listed whether or not an accuracy is shown. */
@@ -120,6 +122,7 @@ export function sliceBy(
       coverage: missed == null ? null : { scored: pts.length, total: pts.length + missed },
       ttft: m.ttft,
       tpot: m.tpot,
+      ...(m.tput !== undefined ? { tput: m.tput } : {}),
       shown,
       reason: shown ? null : suppressionReason(roleKeys, min),
       units: pts.map((p) => p.pointId ?? `${p.sweepKey}|${p.concurrency}`),
@@ -138,9 +141,14 @@ export function gateHeadline(h: HeadlineBlock, points: FlatPoint[], min: number)
     const roleKeys = countRoleKeys(pts)
     return { ...f, mape: roleKeys < min ? TOO_FEW : f.mape, roleKeys }
   }
+  // Throughput per GPU (#251) is gated on the role keys of the points that carry it, which can be fewer than the latencies'.
+  const tputPts = (pts: FlatPoint[]) => pts.filter((p) => p.errTput != null)
   const out: HeadlineBlock = {
     ...h,
-    headline: { ttft: gate(h.headline.ttft, points), tpot: gate(h.headline.tpot, points) },
+    headline: {
+      ttft: gate(h.headline.ttft, points), tpot: gate(h.headline.tpot, points),
+      ...(h.headline.tput ? { tput: gate(h.headline.tput, tputPts(points)) } : {}),
+    },
     grades: { ...h.grades },
   }
   for (const g of Object.keys(h.grades) as GradedGrade[]) {
@@ -151,6 +159,7 @@ export function gateHeadline(h: HeadlineBlock, points: FlatPoint[], min: number)
       ...r,
       ttft,
       tpot: gate(r.tpot, pts),
+      ...(r.tput ? { tput: gate(r.tput, tputPts(pts)) } : {}),
       share: countRoleKeys(pts) < min ? TOO_FEW : r.share,
     }
   }

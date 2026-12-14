@@ -1,6 +1,6 @@
 /**
- * TypeScript mirror of schemas/summary.v1.json through summary.v7.json (RFC §4.4). v7's throughput per GPU (#251) is not mirrored
- * yet: the loader accepts v7 and this build reads past it.
+ * TypeScript mirror of schemas/summary.v1.json through summary.v7.json (RFC §4.4). v7 adds throughput per GPU (#251) as optional
+ * `tput` / `tput_per_gpu` fields beside TTFT and TPOT; a summary before v7 has none and renders as before.
  * Hand-maintained alongside the local schemas: a format break is caught in CI by
  * validate_summary.py / validate_summary_v2.py, and `schema_version` gates the loader here
  * (load.ts) before the site renders anything. Everything v2 and later adds is optional, so v1
@@ -21,6 +21,8 @@ export interface MapeShape {
   /** v3: 'too few points' where the points holding the value are fewer than min_points. */
   ttft: number | null | TooFew
   tpot: number | null | TooFew
+  /** v7: throughput per GPU (#251); absent before v7, and where the client recomputes over points that carry none. */
+  tput?: number | null | TooFew
   n: number
   /** Distinct role keys among the points holding the value, set where the client recomputes it (COV-13). */
   roleKeys?: number
@@ -178,20 +180,20 @@ export interface PointNode {
   level: 'point'
   concurrency: number
   tier: TierKey
-  measured?: { ttft_ms: number | null; tpot_ms: number | null }
-  predicted?: { ttft_ms: number | null; tpot_ms: number | null }
-  error_pct?: { ttft: number | null; tpot: number | null }
+  measured?: { ttft_ms: number | null; tpot_ms: number | null; tput_per_gpu?: number | null }
+  predicted?: { ttft_ms: number | null; tpot_ms: number | null; tput_per_gpu?: number | null }
+  error_pct?: { ttft: number | null; tpot: number | null; tput?: number | null }
   /** v6: the figure blis estimate gives for this point (reduced/timed form, no event-stepping),
    *  beside predicted (blis replay's). Absent when the point has not been scored by blis estimate. */
-  estimate?: { ttft_ms: number | null; tpot_ms: number | null }
+  estimate?: { ttft_ms: number | null; tpot_ms: number | null; tput_per_gpu?: number | null }
   /** v6: error_pct computed against estimate instead of predicted. Absent together with estimate. */
-  estimate_error_pct?: { ttft: number | null; tpot: number | null }
+  estimate_error_pct?: { ttft: number | null; tpot: number | null; tput?: number | null }
   /** v6: shape (the re-anchored-sweep trend error) computed against estimate instead of
    *  predicted. Absent together with estimate. */
-  estimate_shape?: { ttft: number | null; tpot: number | null } | null
+  estimate_shape?: { ttft: number | null; tpot: number | null; tput?: number | null } | null
   /** v6: why estimate_shape is absent, mirroring shape_reason. */
   estimate_shape_reason?: string | null
-  shape?: { ttft: number | null; tpot: number | null } | null
+  shape?: { ttft: number | null; tpot: number | null; tput?: number | null } | null
   shape_reason?: string | null
   /** v2 only: the point's identity hash, its measurement date and its fidelity record. */
   point_id?: string
@@ -350,8 +352,8 @@ export interface HeadlineBlock {
   points: number
   graded: number
   not_scored: number
-  headline: { ttft: Figure; tpot: Figure }
-  grades: Record<GradedGrade, { points: number; share: number | TooFew; ttft: Figure; tpot: Figure }>
+  headline: { ttft: Figure; tpot: Figure; tput?: Figure }
+  grades: Record<GradedGrade, { points: number; share: number | TooFew; ttft: Figure; tpot: Figure; tput?: Figure }>
 }
 
 export interface Summary {

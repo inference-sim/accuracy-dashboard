@@ -22,6 +22,8 @@ interface Props {
   onToggle: (id: string) => void
   onSelect: (sweepKey: string, id: string) => void
   expanded: Set<string>
+  /** Throughput per GPU's two columns (summary v7, #251), shown when the visible points carry it. */
+  throughput?: boolean
 }
 
 function Num({ v }: { v: number | null | 'too few points' }) {
@@ -71,6 +73,11 @@ export function SummaryTable(props: Props) {
             <th className="sep" colSpan={2}>
               Mean time per output token
             </th>
+            {props.throughput && (
+              <th className="sep" colSpan={2}>
+                Throughput per GPU
+              </th>
+            )}
           </tr>
           <tr className="col">
             {/* mape/shape live inside a sortable <button>; a focusable Term CANNOT nest in a button,
@@ -92,6 +99,18 @@ export function SummaryTable(props: Props) {
               <HeaderButton label="trend" k="tpot_shape" sort={sort} onSort={onSort} />
               <Term name="shape"><sup className="term-info" aria-label="what is shape">ⓘ</sup></Term>
             </th>
+            {props.throughput && (
+              <>
+                <th className="sep">
+                  <HeaderButton label="error" k="tput_mape" sort={sort} onSort={onSort} />
+                  <Term name="mape"><sup className="term-info" aria-label="what is mape">ⓘ</sup></Term>
+                </th>
+                <th>
+                  <HeaderButton label="trend" k="tput_shape" sort={sort} onSort={onSort} />
+                  <Term name="shape"><sup className="term-info" aria-label="what is shape">ⓘ</sup></Term>
+                </th>
+              </>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -151,6 +170,16 @@ export function SummaryTable(props: Props) {
                 <td>
                   <Num v={b.shape.tpot} />
                 </td>
+                {props.throughput && (
+                  <>
+                    <td className="sep">
+                      <Num v={b.mape.tput ?? null} />
+                    </td>
+                    <td>
+                      <Num v={b.shape.tput ?? null} />
+                    </td>
+                  </>
+                )}
               </tr>
             )
           })}

@@ -27,6 +27,8 @@ export const SLICE_OPTIONS: DropdownOption[] = [
 
 export function Slices({ points, by, sv, min, notScored, onBy, onSv }: Props) {
   const rows = by ? sliceBy(points, by, min, notScored) : []
+  // Throughput per GPU (summary v7, #251): a column when some slice carries it.
+  const tput = rows.some((r) => r.tput !== undefined)
   return (
     <section className="slices" aria-label="Accuracy by slice">
       <h2 className="sectitle">Accuracy by slice</h2>
@@ -60,6 +62,7 @@ export function Slices({ points, by, sv, min, notScored, onBy, onSv }: Props) {
                 <th>coverage</th>
                 <th>TTFT error</th>
                 <th>TPOT error</th>
+                {tput && <th>Throughput error</th>}
               </tr>
             </thead>
             <tbody>
@@ -81,6 +84,7 @@ export function Slices({ points, by, sv, min, notScored, onBy, onSv }: Props) {
                   <td>{r.coverage ? `${formatCount(r.coverage.scored)} of ${formatCount(r.coverage.total)}` : '—'}</td>
                   <td>{r.shown ? formatFigure(r.ttft) : `${TOO_FEW} (${formatCount(r.roleKeys)} role keys)`}</td>
                   <td>{r.shown ? formatFigure(r.tpot) : `${TOO_FEW} (${formatCount(r.roleKeys)} role keys)`}</td>
+                  {tput && <td>{r.tput === undefined ? '—' : r.shown ? formatFigure(r.tput) : `${TOO_FEW} (${formatCount(r.roleKeys)} role keys)`}</td>}
                 </tr>
               ))}
             </tbody>

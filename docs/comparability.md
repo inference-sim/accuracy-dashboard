@@ -87,7 +87,7 @@ Inputs by commit: InferenceX 08d7a9cd and 96d6fb58; aiperf be53bf29 (the tag) an
 
 ## What this page does not show
 
-- Throughput and per-GPU figures: not compared, and their denominators differ (data-parallel replicas are in BLIS's GPU count and not in InferenceX's).
+- Per-GPU figures other than total throughput per GPU (output tokens over the decode GPUs, input tokens over the prefill GPUs): not compared. Total throughput per GPU is (#251): BLIS's GPU count is the Result's own, its cluster `output_tok_s` over `output_tok_s_per_gpu`, the count it divides `total_tokens_per_second_per_gpu` by.
 - Percentiles and distributions (COV-10, M3).
 - The real runners' client ceiling: the 50,000 chunks a second is a floor measured on a laptop with the server on the same machine.
 - Disaggregated runs: their client is a different one (srt-slurm's `sa-bench`), so the single-turn column above does not describe them; a scored prefill/decode point names `benchmark_client`. The first token the Dynamo client sees (the prefill worker's sampled token or the decode worker's) is not established; BLIS reports the decode leg's. The router is substituted by an llm-d policy only through the router table (`router_differs`, [disaggregation](disaggregation.md)).

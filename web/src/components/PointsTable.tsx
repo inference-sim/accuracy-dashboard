@@ -22,11 +22,16 @@ interface Props {
 // precision, and a uniform precision keeps every cell (and both columns) directly comparable.
 const MS_DIGITS = 2
 
+/** Throughput per GPU as the points table prints it: whole tokens per second per GPU. */
+const formatTok = (v: number | null | undefined) => (v == null ? '—' : Math.round(v).toLocaleString('en-US'))
+
 /** One run in a ×N fold, as this tooltip renders it (identity is a storage concern, not shown). */
-type RunRow = { point_id: string; measured: { ttft_ms: number | null; tpot_ms: number | null } }
+type RunRow = { point_id: string; measured: { ttft_ms: number | null; tpot_ms: number | null; tput_per_gpu?: number | null } }
 
 /** "×N" beside a measured value that averages N InferenceX runs; its tooltip lists each run. */
 export function RunsBody({ runs }: { runs: RunRow[] }) {
+  // Throughput per GPU (summary v7, #251): each run's own, when the runs carry it; the shown value is their mean too.
+  const tput = runs.some((r) => r.measured.tput_per_gpu != null)
   return (
     <span className="prov-body">
       <span className="prov-row">
@@ -38,12 +43,14 @@ export function RunsBody({ runs }: { runs: RunRow[] }) {
           <span role="columnheader">Run</span>
           <span role="columnheader">TTFT (ms)</span>
           <span role="columnheader">TPOT (ms)</span>
+          {tput && <span role="columnheader">Throughput (tok/s/GPU)</span>}
         </span>
         {runs.map((r, i) => (
           <span className="prov-tr" role="row" key={r.point_id}>
             <span role="cell">{i + 1}</span>
             <span role="cell" className="mono">{formatMs(r.measured.ttft_ms, MS_DIGITS)}</span>
             <span role="cell" className="mono">{formatMs(r.measured.tpot_ms, MS_DIGITS)}</span>
+            {tput && <span role="cell" className="mono">{formatTok(r.measured.tput_per_gpu)}</span>}
           </span>
         ))}
       </span>
@@ -62,8 +69,8 @@ function Runs({ runs }: { runs: NonNullable<FlatPoint['repeats']> }) {
   )
 }
 
-function Cell({ v, kind }: { v: number | null; kind: 'ms' | 'err' }) {
-  const text = kind === 'ms' ? formatMs(v, MS_DIGITS) : formatSignedPct(v)
+function Cell({ v, kind }: { v: number | null | undefined; kind: 'ms' | 'err' | 'tok' }) {
+  const text = kind === 'ms' ? formatMs(v ?? null, MS_DIGITS) : kind === 'tok' ? formatTok(v) : formatSignedPct(v ?? null)
   if (kind === 'err') {
     // The sign is a DIRECTION, not a judgement: predicting 15% low is as far off as 15% high, so
     // both share one neutral colour and an arrow says which way (PR #26 review). Green/red stays
@@ -96,6 +103,8 @@ export function PointsTable({ points, title, selMissing = false, minRoleKeys }: 
   // (`repeats`), shown once with the runs' mean. A concurrency still repeated here is two
   // measurements that differ (rare): a column numbers their InferenceX sweeps, each with its trend.
   const folded = sorted.some((p) => (p.repeats?.length ?? 0) > 1)
+  // Throughput per GPU (summary v7, #251): three columns when any point of the deployment carries it.
+  const tput = sorted.some((p) => p.measTput != null || p.errTput != null)
   const v2Sweeps = sorted.every((p) => p.sweepId)
   const repeated = new Set(sorted.map((p) => p.concurrency)).size < sorted.length
   const sweepCol = v2Sweeps && repeated
@@ -163,6 +172,11 @@ export function PointsTable({ points, title, selMissing = false, minRoleKeys }: 
                 <th className="sep" colSpan={3}>
                   mean <Term name="tpot" /> (ms)
                 </th>
+                {tput && (
+                  <th className="sep" colSpan={3}>
+                    <Term name="tput" /> (tok/s/GPU)
+                  </th>
+                )}
               </tr>
               <tr className="col">
                 <th className="sep">meas</th>
@@ -171,6 +185,13 @@ export function PointsTable({ points, title, selMissing = false, minRoleKeys }: 
                 <th className="sep">meas</th>
                 <th>pred</th>
                 <th>err</th>
+                {tput && (
+                  <>
+                    <th className="sep">meas</th>
+                    <th>pred</th>
+                    <th>err</th>
+                  </>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -208,6 +229,19 @@ export function PointsTable({ points, title, selMissing = false, minRoleKeys }: 
                   <td className="e">
                     <Cell v={p.errTpot} kind="err" />
                   </td>
+                  {tput && (
+                    <>
+                      <td className="sep mono">
+                        <Cell v={p.measTput} kind="tok" />
+                      </td>
+                      <td className="mono">
+                        <Cell v={p.predTput} kind="tok" />
+                      </td>
+                      <td className="e">
+                        <Cell v={p.errTput} kind="err" />
+                      </td>
+                    </>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -237,6 +271,12 @@ export function PointsTable({ points, title, selMissing = false, minRoleKeys }: 
           mean TPOT = (latency − TTFT) ÷ (output tokens − 1), averaged over requests with more than one
           output token. Not a median or a tail percentile. Measured means come from InferenceX’s
           benchmark client; predicted means from BLIS replaying the same requests, computed the same way.
+          {tput && (
+            <>
+              {' '}Throughput per GPU is prompt plus output tokens per second over every GPU of the deployment, prefill GPUs
+              included (InferenceX’s tput_per_gpu); BLIS’s counts the same requests over the same window.
+            </>
+          )}
           {folded && (
             <>
               {' '}A value marked <b>×N</b> is the mean of N InferenceX runs of the same measurement: same
