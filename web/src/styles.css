@@ -558,3 +558,27 @@ table.dectbl .dec-descriptive{font-weight:600;color:var(--warn-ink);background:v
 .ov-qright{margin-left:auto}
 /* Shown on Details when the Overview's data is not published and the page opened Details instead (#252). */
 .ov-fallback{margin:0 0 14px;padding:8px 12px;border-left:3px solid var(--ov-tpot);background:var(--ov-band);color:var(--muted);font-size:13.5px}
+/* The Sources tab (v0.4.2 mockup): the source table in a card, then InferenceX coverage as scored/total bars and the refusals. */
+.src .src-pagehead{padding-bottom:14px;border-bottom:1px solid var(--line-strong);margin-bottom:22px}
+.src .src-pagehead h2{margin:0 0 4px}
+.src .src-lede{margin:0;color:var(--muted);font-size:14px}
+.src .src-card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 20px;min-width:0}
+.src .src-sec{margin-top:40px}
+.src .src-sec>h2{margin:0 0 4px}
+.src .src-sec>.src-lede{padding-bottom:14px;border-bottom:1px solid var(--line-strong);margin-bottom:20px}
+.src .src-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+.src .src-card h3{margin:4px 0 10px;font-size:15px;font-weight:600}
+.src .src-card h3+table,.src .src-card table+h3{margin-top:0}
+.src .src-card table+h3{margin-top:20px}
+.src .src-small{font-size:12px;font-weight:400;color:var(--muted)}
+.src table.src-bars{width:100%;border-collapse:collapse;font-family:var(--font-mono);font-size:12.5px}
+.src table.src-bars th{text-align:left;font-weight:500;padding:5px 12px 5px 0;white-space:nowrap;width:110px}
+.src table.src-bars td.num{text-align:right;white-space:nowrap;color:var(--muted);padding-left:12px;width:1%}
+.src td.src-bar{padding:5px 0}
+.src .src-track{display:block;height:9px;border-radius:2px;background:var(--line-strong);opacity:.9;min-width:4px}
+.src .src-fill{display:block;height:100%;border-radius:2px 0 0 2px;background:var(--accent)}
+.src ul.src-reasons{list-style:none;margin:0;padding:0;font-size:13.5px}
+.src ul.src-reasons li{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid var(--line)}
+.src ul.src-reasons li:last-child{border-bottom:none}
+.src ul.src-reasons .num{font-family:var(--font-mono);white-space:nowrap}
+@media (max-width:860px){.src .src-grid{grid-template-columns:1fr}}

@@ -216,7 +216,7 @@ export function App({
     return (
       <Shell view="sources" onView={(view) => update({ view, runB: null, run: null, sel: null })}>
         <ErrorBoundary resetKey={null}>
-          <Sources doc={funnelDoc} error={funnelFail} notPublished={funnelMissing} />
+          <Sources doc={funnelDoc} error={funnelFail} notPublished={funnelMissing} classes={classesDoc} />
         </ErrorBoundary>
       </Shell>
     )

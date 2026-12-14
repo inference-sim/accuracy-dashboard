@@ -90,3 +90,55 @@ describe('the funnel data', () => {
     expect(await fetchFunnel(bad).catch((e: unknown) => e)).not.toBeInstanceOf(FunnelNotPublished)
   })
 })
+
+describe('InferenceX coverage on the Sources page (v0.4.2)', () => {
+  const reg = (chips?: { chip: string; points: number; graded: number }[]) => ({
+    format: 'classes-1', generated_at: 'x', snapshot_id: 's',
+    classes: [{
+      id: 'inferencex', label: 'InferenceX, regular recipes', kind: 'regular', interim: false, note: '', grades: {}, accuracy_by_grade: {},
+      counts: { points: 0, scored: 0, refused: 0, failed: 0, withheld: 0 }, refusals: [], substitutions: [], provenance: { command: '', heads: {}, pulled_at: '' },
+      engines: [
+        { engine: 'vllm', points: 100, graded: 60, grades: {} }, { engine: 'sglang', points: 50, graded: 10, grades: {} },
+        { engine: 'trt', points: 40, graded: 0, grades: {} }, { engine: 'dynamo-vllm', points: 7, graded: 0, grades: {} },
+        { engine: 'dynamo-trt', points: 5, graded: 0, grades: {} }, { engine: 'atom', points: 3, graded: 0, grades: {} },
+      ],
+      ...(chips ? { chips: chips.map((c) => ({ ...c, grades: {} })) } : {}),
+    }],
+  }) as unknown as import('./classes').ClassesDoc
+  const html = (classes: import('./classes').ClassesDoc | null) =>
+    renderToStaticMarkup(<Sources doc={DOC} error={null} classes={classes} />)
+  const text = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/\s+/g, ' ')
+
+  it('states InferenceX\'s scored share from the funnel, and never approximates the rest', () => {
+    const ix = DOC.funnels.inferencex!.stages
+    expect(text(html(null))).toContain(`of ${ix.units.toLocaleString('en-US')} InferenceX points scored`)
+    expect(text(html(null))).toContain('Unscored points are refused, never approximated.')
+  })
+
+  it('draws scored over total by GPU, largest first, and by engine grouped as vLLM, SGLang, TensorRT-LLM, Dynamo and the rest', () => {
+    const h = text(html(reg([{ chip: 'h100', points: 30, graded: 20 }, { chip: 'b200', points: 90, graded: 45 }])))
+    expect(h.indexOf('B200 45 / 90')).toBeGreaterThan(-1)
+    expect(h.indexOf('B200')).toBeLessThan(h.indexOf('H100 20 / 30'))
+    expect(h).toContain('vLLM 60 / 100')
+    expect(h).toContain('SGLang 10 / 50')
+    expect(h).toContain('TensorRT-LLM 0 / 40')
+    expect(h).toContain('Dynamo (any) 0 / 12')       // dynamo-vllm 7 + dynamo-trt 5
+    expect(h).toContain('Other 0 / 3')
+    expect(h.indexOf('Other 0 / 3')).toBeGreaterThan(h.indexOf('Dynamo (any)'))   // the rest last
+  })
+
+  it('leaves out a split classes.json does not carry, never drawing it empty', () => {
+    expect(html(reg())).not.toContain('By GPU')
+    expect(html(reg())).toContain('By engine')
+    expect(html(null)).not.toContain('By engine')
+  })
+
+  it('groups the G5 refusals by reason with each code\'s meaning, and their units are the funnel\'s', () => {
+    const h = text(html(null))
+    const g5 = DOC.funnels.inferencex!.g5
+    const total = Object.values(g5).reduce((a, b) => a + b, 0)
+    const shown = [...html(null).matchAll(/<li>[\s\S]*?<span class="num">([\d,]+)<\/span><\/li>/g)].reduce((a, m) => a + Number(m[1]!.replace(/,/g, '')), 0)
+    expect(shown).toBe(total)
+    if (g5.value_not_recorded) expect(h).toContain('value_not_recorded : no source records a value the simulation needs')
+  })
+})

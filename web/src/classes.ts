@@ -39,6 +39,8 @@ export interface ClassEntry {
   refusals: { code: string; subject: string; points: number }[]
   substitutions: { kind: string; subject: string; detail: string; points: number }[]
   engines?: { engine: string; points: number; graded: number; grades: Record<string, number>; note?: string }[]
+  /** The regular class's points by chip (the summary's coverage.by_chip), for the Sources tab's coverage by GPU. */
+  chips?: { chip: string; points: number; graded: number; grades: Record<string, number> }[]
   /** true for an anchor-only source (configiq, D9: every unit is an anchor unit). Separate from `kind`: provisional only says the class is outside the headline (COV-7). */
   anchor?: boolean
   /** The partition the class's points were scored on (configiq: anchor-only, no split is withheld). */
@@ -109,9 +111,10 @@ export function statsOf(c: ClassEntry): ClassStat[] {
   return (['ttft', 'tpot', 'itl', 'tput'] as ClassStat[]).filter((s) => Object.values(c.accuracy_by_grade).some((g) => g[s]))
 }
 
-/** The Classes tab fetches classes.json only when it is open, once, and only in a browser: not while a document or an error is already held. */
+/** The Classes tab, and the Sources tab for its coverage by GPU and engine, fetch classes.json when one opens, once, and only in a
+ *  browser: not while a document or an error is already held. */
 export function shouldFetchClasses(view: string, doc: ClassesDoc | null, error: string | null, inBrowser: boolean): boolean {
-  return view === 'classes' && doc == null && error == null && inBrowser
+  return (view === 'classes' || view === 'sources') && doc == null && error == null && inBrowser
 }
 
 /** Fetch and validate classes.json. A non-OK answer or an invalid file throws a message the tab shows as it is. */
