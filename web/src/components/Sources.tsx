@@ -157,7 +157,7 @@ function Coverage({ doc, classes }: { doc: FunnelDoc; classes: ClassesDoc | null
             ) : null}
             {refusals.length || noResult || rest ? (
               <>
-                <h4>{`In scope, refused (G5) · ${formatCount(notScored - out)}`}</h4>
+                <h4>{`In scope, refused or no result · ${formatCount(notScored - out)}`}</h4>
                 <ul className="src-reasons">
                   {refusals.map((r) => (
                     <li key={r.codes.join('/')}>
