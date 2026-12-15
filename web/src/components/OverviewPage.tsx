@@ -10,7 +10,6 @@ import {
   FRONTS, FRONT_NAMES, TOO_FEW, configLabel, figures, gapPercent, groupBy, meanDescriptive, pointsOf, pooledOrder,
   type Figure, type Metric, type OverviewDoc, type OvPoint,
 } from '../overview'
-import type { FigureMode } from '../route'
 import { Front, METRIC_LABEL, PrimerABC, Scatter, SERIES, Sweep } from './OvCharts'
 import { Dropdown } from './Dropdown'
 import { Term } from './Term'
@@ -83,12 +82,11 @@ export function OverviewPage({ doc, error, notPublished }: { doc: OverviewDoc | 
 function OverviewBody({ doc }: { doc: OverviewDoc }) {
   const points = useMemo(() => pointsOf(doc), [doc])
   const min = doc.min_points ?? 0
-  const [mode, setMode] = useState<FigureMode>('run')
   // Throughput per GPU (#251) shows only when the data has it: an overview-1 file, or a summary from before v7, has none, and the
   // page then reads exactly as it did with TTFT and TPOT alone.
   const shown = metricsOf(points)
   const SECTION_1 = section1(shown)
-  const head = Object.fromEntries(shown.map((k) => [k, figures(points, k, 'run', min, true)])) as Record<Metric, ReturnType<typeof figures>>
+  const head = Object.fromEntries(shown.map((k) => [k, figures(points, k, min, true)])) as Record<Metric, ReturnType<typeof figures>>
   const order = pooledOrder(doc)
   const f1 = meanDescriptive(doc, 'f1')
   const gap = meanDescriptive(doc, 'distance')
@@ -157,18 +155,10 @@ function OverviewBody({ doc }: { doc: OverviewDoc }) {
               Mean <Term name="ttft" /> and <Term name="tpot" />{shown.includes('tput') && <> and <Term name="tput" /></>} per point: error and <Term name="shape">shape</Term>.
             </p>
           </div>
-          <Seg label="Prediction source" value={mode} onChange={setMode} options={[['run', 'Full run'], ['estimate', 'Fast estimate']]} />
         </div>
-        <div className={`ov-modenote${mode === 'estimate' ? ' est' : ''}`} role="note">
-          {mode === 'run' ? (
-            <>Full run: every request stepped through the event loop by <code>blis replay</code>. This is the dashboard's accuracy data.</>
-          ) : (
-            <>Fast estimate: <code>blis estimate</code>, priced analytically rather than stepped through the event loop. A secondary figure, on the points that have one; the headline above stays on the full run.</>
-          )}
-        </div>
-        <ScatterPanel doc={doc} points={points} mode={mode} min={min} metrics={shown} />
-        <SweepPanel doc={doc} points={points} mode={mode} metrics={shown} />
-        <GroupTable doc={doc} points={points} mode={mode} min={min} metrics={shown} />
+        <ScatterPanel doc={doc} points={points} min={min} metrics={shown} />
+        <SweepPanel doc={doc} points={points} metrics={shown} />
+        <GroupTable doc={doc} points={points} min={min} metrics={shown} />
       </section>
 
       <section className="ov-sec" id="ov-selection" aria-label="Configuration selection evidence">
@@ -210,12 +200,12 @@ function OverviewBody({ doc }: { doc: OverviewDoc }) {
   )
 }
 
-function ScatterPanel({ doc, points, mode, min, metrics }: { doc: OverviewDoc; points: OvPoint[]; mode: FigureMode; min: number; metrics: Metric[] }) {
+function ScatterPanel({ doc, points, min, metrics }: { doc: OverviewDoc; points: OvPoint[]; min: number; metrics: Metric[] }) {
   const [metric, setMetric] = useState<Metric>('tpot')
   const [model, setModel] = useState(-1)
   const [gpu, setGpu] = useState(-1)
   const shown = points.filter((p) => (model < 0 || p.model === model) && (gpu < 0 || p.gpu === gpu))
-  const f = figures(shown, metric, mode, min)
+  const f = figures(shown, metric, min)
   const names = (p: OvPoint) => `${modelName(doc, p.model)} · ${gpuName(doc, p.gpu)} · ${workloadName(doc, p.workload)}`
   return (
     <div className="ov-card ov-pad">
@@ -239,7 +229,7 @@ function ScatterPanel({ doc, points, mode, min, metrics }: { doc: OverviewDoc; p
         </div>
       </div>
       <div className="ov-chartgrid">
-        <Scatter points={shown} metric={metric} mode={mode} names={names} minRoleKeys={min} />
+        <Scatter points={shown} metric={metric} names={names} minRoleKeys={min} />
         <div className="ov-side">
           <div className="k">{pct(f.within20, 0)}</div><div className="kl">within ±20%</div>
           <div className="k s">{pct(f.mape)}</div><div className="kl"><Term name="mape">MAPE</Term></div>
@@ -251,7 +241,7 @@ function ScatterPanel({ doc, points, mode, min, metrics }: { doc: OverviewDoc; p
   )
 }
 
-function SweepPanel({ doc, points, mode, metrics }: { doc: OverviewDoc; points: OvPoint[]; mode: FigureMode; metrics: Metric[] }) {
+function SweepPanel({ doc, points, metrics }: { doc: OverviewDoc; points: OvPoint[]; metrics: Metric[] }) {
   const sweeps = useMemo(() => {
     const out: { label: string; pts: OvPoint[]; err: number }[] = []
     for (const [, pts] of groupBy(points, (p) => p.sweep)) {
@@ -288,7 +278,7 @@ function SweepPanel({ doc, points, mode, metrics }: { doc: OverviewDoc; points: 
         {metrics.map((k) => (
           <div key={k}>
             <div className="ov-chtitle"><b>{k === 'tput' ? 'Throughput per GPU' : `Mean ${METRIC_LABEL[k]}`}</b></div>
-            <Sweep points={s.pts} metric={k} mode={mode} />
+            <Sweep points={s.pts} metric={k} />
           </div>
         ))}
       </div>
@@ -297,13 +287,13 @@ function SweepPanel({ doc, points, mode, metrics }: { doc: OverviewDoc; points: 
 }
 
 type Dim = 'model' | 'gpu' | 'workload'
-function GroupTable({ doc, points, mode, min, metrics }: { doc: OverviewDoc; points: OvPoint[]; mode: FigureMode; min: number; metrics: Metric[] }) {
+function GroupTable({ doc, points, min, metrics }: { doc: OverviewDoc; points: OvPoint[]; min: number; metrics: Metric[] }) {
   const [dim, setDim] = useState<Dim>('model')
   const [open, setOpen] = useState<Set<string>>(() => new Set())
   const label = (d: Dim, k: number) => (d === 'model' ? modelName(doc, k) : d === 'gpu' ? gpuName(doc, k) : workloadName(doc, k))
   const next: Record<Dim, [Dim, Dim]> = { model: ['gpu', 'workload'], gpu: ['model', 'workload'], workload: ['model', 'gpu'] }
   const cells = (pts: OvPoint[]) => {
-    const f = metrics.map((k) => figures(pts, k, mode, min))
+    const f = metrics.map((k) => figures(pts, k, min))
     return (
       <>
         <td className="num">{fmt(f[0]!.n)}</td>
@@ -339,7 +329,7 @@ function GroupTable({ doc, points, mode, min, metrics }: { doc: OverviewDoc; poi
   return (
     <div className="ov-card ov-pad">
       <div className="ov-bh">
-        <h3>Error by group <Info>Computed from the points shown, under the selected prediction source; a figure over fewer than {min} deployments (role keys) reads "too few", as on the Details tab. Click a row to expand it by the next dimension.</Info></h3>
+        <h3>Error by group <Info>Computed from the points shown; a figure over fewer than {min} deployments (role keys) reads "too few", as on the Details tab. Click a row to expand it by the next dimension.</Info></h3>
         <Seg label="Group by" value={dim} onChange={(d) => { setDim(d); setOpen(new Set()) }} options={[['model', 'Model'], ['gpu', 'GPU'], ['workload', 'ISL/OSL']]} />
       </div>
       <div className="tscroll">

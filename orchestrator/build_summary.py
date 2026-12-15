@@ -9,13 +9,7 @@ joined by (scenario, label).
 
 Numbers in: signedprobe CSV columns, in MICROSECONDS --
     scenario, model, gpu, label, concurrency,
-    meas_tpot_us, pred_tpot_us, meas_ttft_us, pred_ttft_us,
-    estimate_tpot_us, estimate_ttft_us, tier_unbracketed
-
-estimate_tpot_us and estimate_ttft_us are blis estimate's figure for the same point blis replay
-scored (0.0 -- the same "absent" convention as every other column here -- when blis estimate was
-not run or refused the point; estimate is a secondary, optional figure and never affects a
-point's grade or reasons).
+    meas_tpot_us, pred_tpot_us, meas_ttft_us, pred_ttft_us, tier_unbracketed
 
 The MAPE / shape definitions replicated here are cmd/metricscore's simulatedErrors arithmetic
 (the documented meaning of the numbers), computed per point and averaged as the mean of
@@ -41,8 +35,7 @@ from typing import Any
 # (RFC A7), the same discipline as schema_version on summary.json.
 EXPECTED_HEADER = [
     "scenario", "model", "gpu", "label", "concurrency",
-    "meas_tpot_us", "pred_tpot_us", "meas_ttft_us", "pred_ttft_us",
-    "estimate_tpot_us", "estimate_ttft_us", "tier_unbracketed",
+    "meas_tpot_us", "pred_tpot_us", "meas_ttft_us", "pred_ttft_us", "tier_unbracketed",
 ]
 
 # signedprobe emits harness Tier.String(); map onto the schema's two reported tiers.
@@ -73,7 +66,7 @@ METRICS = LATENCY_METRICS + ("tput",)
 
 
 def col(side: str, metric: str) -> str:
-    """The row column of one side ("meas", "pred" or "estimate") of one metric."""
+    """The row column of one side ("meas" or "pred") of one metric."""
     return f"{side}_tput_per_gpu" if metric == "tput" else f"{side}_{metric}_us"
 FALLBACK_NOISE_FLOOR_PCT = 1.6  # corpus-wide median; documented fallback only (RFC §4.4)
 
@@ -109,8 +102,7 @@ def read_signedprobe_csv(path: str) -> tuple[list[dict[str, Any]], list[dict[str
                 continue
             r = dict(zip(header, raw))
             r["concurrency"] = int(r["concurrency"])
-            for k in ("meas_tpot_us", "pred_tpot_us", "meas_ttft_us", "pred_ttft_us",
-                      "estimate_tpot_us", "estimate_ttft_us"):
+            for k in ("meas_tpot_us", "pred_tpot_us", "meas_ttft_us", "pred_ttft_us"):
                 r[k] = float(r[k])
             tier = r["tier_unbracketed"]
             if tier == TIER_UNSCORABLE:
@@ -257,8 +249,6 @@ def sweep_shape(points: list[dict[str, Any]], metric: str, pred_col: str | None 
     the same surviving point. Returns {} (no shape) if < 3 points survive.
 
     pred_col names the predicted-side column; default col("pred", metric) (blis replay's figure).
-    Pass col("estimate", metric) for blis estimate's shape over the same sweep -- the formula and
-    the "0 means absent" convention are identical, only the column differs.
     """
     pcol, mcol = pred_col or col("pred", metric), col("meas", metric)
     usable = [p for p in points if (p.get(mcol) or 0) > 0 and (p.get(pcol) or 0) > 0]
@@ -320,18 +310,13 @@ def enrich_points(rows: list[dict[str, Any]], noise_by_sweep: dict[tuple[str, st
         for metric in LATENCY_METRICS:
             for p in pts:
                 p[f"mape_{metric}"] = point_mape(p[f"pred_{metric}_us"], p[f"meas_{metric}_us"])
-                p[f"mape_estimate_{metric}"] = point_mape(p.get(f"estimate_{metric}_us"), p[f"meas_{metric}_us"])
             sh = sweep_shape(pts, metric)
-            sh_est = sweep_shape(pts, metric, pred_col=f"estimate_{metric}_us")
             for p in pts:
                 p[f"shape_{metric}"] = sh.get(p["concurrency"])
-                p[f"shape_estimate_{metric}"] = sh_est.get(p["concurrency"])
             p0 = pts[0]  # record whether this sweep is shapeless, for shape_reason
         shapeless = len([p for p in pts if p["meas_ttft_us"] > 0 and p["pred_ttft_us"] > 0]) < MIN_SHAPE_POINTS
-        shapeless_estimate = len([p for p in pts if p["meas_ttft_us"] > 0 and p.get("estimate_ttft_us", 0) > 0]) < MIN_SHAPE_POINTS
         for p in pts:
             p["_shapeless"] = shapeless
-            p["_shapeless_estimate"] = shapeless_estimate
             p["noise_floor_pct"] = noise_by_sweep.get(key)
     return sweeps
 
@@ -367,26 +352,6 @@ def point_node(p: dict[str, Any]) -> dict[str, Any]:
             shape["tput"] = _r(p.get("shape_tput"))
     if shape_reason:
         node["shape_reason"] = shape_reason
-    # blis estimate's figure for the same point, beside predicted/error_pct (v6). Absent (not
-    # just null) when blis estimate was not run or refused the point -- the "0.0 means absent"
-    # convention every other column here follows, so ms() already collapses it to None for both.
-    est_ttft_ms, est_tpot_ms = ms(p.get("estimate_ttft_us")), ms(p.get("estimate_tpot_us"))
-    if est_ttft_ms is not None or est_tpot_ms is not None:
-        node["estimate"] = {"ttft_ms": est_ttft_ms, "tpot_ms": est_tpot_ms}
-        node["estimate_error_pct"] = {"ttft": _r(p.get("mape_estimate_ttft")), "tpot": _r(p.get("mape_estimate_tpot"))}
-        if has_tput:
-            node["estimate"]["tput_per_gpu"] = rate(p.get(col("estimate", "tput")))
-            node["estimate_error_pct"]["tput"] = _r(p.get("mape_estimate_tput"))
-        # The trend/shape error against blis estimate, same arithmetic as shape/shape_reason
-        # above but anchored on estimate_{ttft,tpot}_us. Computed over whichever points of the
-        # sweep carry a blis estimate figure, independently of the full-run shape's own anchor.
-        if p.get("_shapeless_estimate"):
-            node["estimate_shape_reason"] = "< 3 concurrencies"
-        else:
-            est_shape_ttft, est_shape_tpot = p.get("shape_estimate_ttft"), p.get("shape_estimate_tpot")
-            node["estimate_shape"] = {"ttft": _r(est_shape_ttft), "tpot": _r(est_shape_tpot)}
-            if has_tput:
-                node["estimate_shape"]["tput"] = _r(p.get("shape_estimate_tput"))
     return node
 
 

@@ -42,10 +42,10 @@ CONTRACT_FILES = (POINTS_CSV, FIDELITY_JSONL, FACETS_JSON, NOT_SCORED_JSONL, FAI
                   PROVENANCE_JSON)
 
 # The per-point CSV columns build_summary.py reads, with its tier column replaced by the point's
-# grade, then the two the contract adds. Between them, throughput per GPU (#251, throughput.py): measured,
-# blis replay's and blis estimate's, in tokens per second per GPU, 0.0 for absent as every other column.
+# grade, then the two the contract adds. Between them, throughput per GPU (#251, throughput.py): measured
+# and blis replay's, in tokens per second per GPU, 0.0 for absent as every other column.
 GRADE_COLUMN = "grade"
-TPUT_COLUMNS = ["meas_tput_per_gpu", "pred_tput_per_gpu", "estimate_tput_per_gpu"]
+TPUT_COLUMNS = ["meas_tput_per_gpu", "pred_tput_per_gpu"]
 POINTS_HEADER = EXPECTED_HEADER[:-1] + TPUT_COLUMNS + [GRADE_COLUMN, "point_id", "measured_date"]
 assert EXPECTED_HEADER[-1] == "tier_unbracketed"
 

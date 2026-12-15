@@ -4,14 +4,10 @@
  * (RFC B3: deep-link, row-select → points table, default view). Reader and writer live in one
  * module so they cannot drift.
  *
- *   #/?run=<snapshot_id>&runB=<snapshot_id>&sel=<sweepKey>&grade=<G1|G2|G3|all>&mn=<0|1>&by=<attribute>&sv=<slice>&mode=<run|estimate>
+ *   #/?run=<snapshot_id>&runB=<snapshot_id>&sel=<sweepKey>&grade=<G1|G2|G3|all>&mn=<0|1>&by=<attribute>&sv=<slice>
  *
  * `run` selects which published nightly snapshot to view (absent = the latest). Choosing a run
  * only loads older results — it never triggers a new evaluation.
- * `mode` picks which figure the tables show for each point: `run` (the default; a full `blis
- * replay`) or `estimate` (a `blis estimate` figure for the same point, where one was computed —
- * see aggregate.ts FigureMode). Not "estimated": that word already names a fidelity grade below
- * G1 (isEstimated in types.ts) and means something else entirely.
  * `runB` (optional) is the SECOND run for the A-vs-B compare view (RFC discussion #2 point 3):
  * when present, the page shows the per-metric Δ over the points BOTH runs scored, instead of the
  * single-run Overview. Absent = single-run mode (the default; the Overview is untouched).
@@ -33,16 +29,12 @@ import { sliceAttr } from './slice'
 export type GradeFilter = 'G1' | 'G2' | 'G3' | 'all'
 export const GRADE_FILTERS: GradeFilter[] = ['G1', 'G2', 'G3', 'all']
 
-/** Which figure the tables show for each point (aggregate.ts's flattenPoints reads this). */
-export type FigureMode = 'run' | 'estimate'
-export const FIGURE_MODES: FigureMode[] = ['run', 'estimate']
-
 export type View = 'overview' | 'details' | 'classes' | 'sources' | 'dev'
 export const VIEWS: View[] = ['overview', 'classes', 'sources', 'details', 'dev']
 
 /** Parameters only the tables use. A link that names one but no view is a link to the tables from before the Overview
  *  (#242), so it opens Details: old shared links keep working. */
-const TABLE_PARAMS = ['sel', 'grade', 'tier', 'run', 'mn', 'by', 'sv', 'mode']
+const TABLE_PARAMS = ['sel', 'grade', 'tier', 'run', 'mn', 'by', 'sv']
 
 export interface RouteState {
   /** Which page: "overview" (the latest run's accuracy at a glance, read from overview.json, #242), "details" (the full tables
@@ -59,8 +51,6 @@ export interface RouteState {
   /** The attribute the accuracy is sliced by (slice.ts), and the slice drilled into, or null. */
   by: string | null
   sv: string | null
-  /** Which figure the tables show: a full `blis replay` (the default) or a `blis estimate`. */
-  mode: FigureMode
 }
 
 export const DEFAULT_ROUTE: RouteState = {
@@ -72,7 +62,6 @@ export const DEFAULT_ROUTE: RouteState = {
   multinode: false,
   by: null,
   sv: null,
-  mode: 'run',
 }
 
 function query(hash: string): URLSearchParams {
@@ -103,7 +92,6 @@ export function parseRoute(hash: string): RouteState {
           : 'overview'
   const by = sliceAttr(p.get('by'))?.id ?? null
   const sv = p.get('sv')
-  const mode: FigureMode = p.get('mode') === 'estimate' ? 'estimate' : 'run'
   return {
     view,
     run: run && run !== '' ? run : null,
@@ -113,7 +101,6 @@ export function parseRoute(hash: string): RouteState {
     multinode: p.get('mn') === '1',
     by,
     sv: by && sv ? sv : null,
-    mode,
   }
 }
 
@@ -130,7 +117,6 @@ export function routeToHash(state: RouteState): string {
   if (state.multinode) p.set('mn', '1')
   if (state.by) p.set('by', state.by)
   if (state.by && state.sv) p.set('sv', state.sv)
-  if (state.mode !== DEFAULT_ROUTE.mode) p.set('mode', state.mode)
   // Only a bare `#/` means the Overview by default: with any other parameter (a table filter kept across a tab switch) the view
   // is named, so parseRoute does not read it as a pre-Overview tables link and open Details.
   if (state.view === 'overview' && p.toString()) {

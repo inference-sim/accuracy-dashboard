@@ -4,31 +4,47 @@
  * view, withheld under `min_points` role keys as the Details tables withhold theirs (COV-13), so a filter never shows a stale
  * number. The headline counts runs: a folded repeat's row is replaced by its runs (`repeat_runs`), as the summary's headline is.
  */
-import type { FigureMode } from './route'
-
 export const OVERVIEW_URL = 'data/latest/overview.json'
-export const OVERVIEW_FORMAT = 'overview-2'
+export const OVERVIEW_FORMAT = 'overview-3'
 
 const COLUMNS_V1 = [
+  'model', 'workload', 'gpu', 'topology', 'sweep', 'role_key', 'concurrency', 'measured_date', 'latest', 'grade', 'tier',
+  'measured_ttft_ms', 'measured_tpot_ms',
+  'predicted_ttft_ms', 'predicted_tpot_ms', 'error_ttft_pct', 'error_tpot_pct', 'shape_ttft', 'shape_tpot', 'shape_reason',
+] as const
+const RUN_COLUMNS_V1 = ['row', 'point_id', 'role_key', 'measured_ttft_ms', 'measured_tpot_ms', 'error_ttft_pct', 'error_tpot_pct'] as const
+/** overview-3 (what this build writes) is overview-1 plus throughput per GPU (#251): four point columns and two run columns
+ *  appended after v1's. blis estimate was removed (inference-sim#3026), so overview-3 carries no estimate columns; overview-1
+ *  and overview-2 (both written with estimate columns) stay readable through the legacy lists below. */
+export const COLUMNS = [
+  ...COLUMNS_V1,
+  'measured_tput_per_gpu', 'predicted_tput_per_gpu', 'error_tput_pct', 'shape_tput',
+] as const
+export const RUN_COLUMNS = [...RUN_COLUMNS_V1, 'measured_tput_per_gpu', 'error_tput_pct'] as const
+
+/** Legacy point columns, kept only so an overview-1 or overview-2 file written before inference-sim#3026 (both carry blis
+ *  estimate's columns) still passes validateOverview and renders. The reader looks every column up by name from the file's own
+ *  list, so the estimate columns these carry are harmlessly skipped. Do not reorder: these must byte-match the column lists
+ *  origin/main's overview.ts published as overview-1 (COLUMNS_V1) and overview-2 (COLUMNS). */
+const LEGACY_COLUMNS_OVERVIEW_1 = [
   'model', 'workload', 'gpu', 'topology', 'sweep', 'role_key', 'concurrency', 'measured_date', 'latest', 'grade', 'tier',
   'measured_ttft_ms', 'measured_tpot_ms',
   'predicted_ttft_ms', 'predicted_tpot_ms', 'error_ttft_pct', 'error_tpot_pct', 'shape_ttft', 'shape_tpot', 'shape_reason',
   'estimate_ttft_ms', 'estimate_tpot_ms', 'estimate_error_ttft_pct', 'estimate_error_tpot_pct',
   'estimate_shape_ttft', 'estimate_shape_tpot', 'estimate_shape_reason',
 ] as const
-const RUN_COLUMNS_V1 = ['row', 'point_id', 'role_key', 'measured_ttft_ms', 'measured_tpot_ms', 'error_ttft_pct', 'error_tpot_pct'] as const
-/** overview-2 is overview-1 plus throughput per GPU (#251): seven point columns and two run columns appended after v1's. */
-export const COLUMNS = [
-  ...COLUMNS_V1,
+const LEGACY_COLUMNS_OVERVIEW_2 = [
+  ...LEGACY_COLUMNS_OVERVIEW_1,
   'measured_tput_per_gpu', 'predicted_tput_per_gpu', 'error_tput_pct', 'shape_tput',
   'estimate_tput_per_gpu', 'estimate_error_tput_pct', 'estimate_shape_tput',
 ] as const
-export const RUN_COLUMNS = [...RUN_COLUMNS_V1, 'measured_tput_per_gpu', 'error_tput_pct'] as const
-/** The formats this build reads, with their columns. An overview-1 file (published before #251) has no throughput: it reads as
- *  absent, never as zero, so its throughput figures are blank while its TTFT and TPOT are unchanged. */
+/** The formats this build reads, with their columns. An overview-1 file (published before #251) has no throughput, and both
+ *  overview-1 and overview-2 carry blis estimate's columns (dropped in overview-3, inference-sim#3026). A column a format
+ *  lacks reads as absent, never as zero, so a legacy file's missing figures are blank while its TTFT and TPOT are unchanged. */
 const FORMATS: Record<string, { columns: readonly string[]; runColumns: readonly string[] }> = {
-  'overview-1': { columns: COLUMNS_V1, runColumns: RUN_COLUMNS_V1 },
-  'overview-2': { columns: COLUMNS, runColumns: RUN_COLUMNS },
+  'overview-1': { columns: LEGACY_COLUMNS_OVERVIEW_1, runColumns: RUN_COLUMNS_V1 },
+  'overview-2': { columns: LEGACY_COLUMNS_OVERVIEW_2, runColumns: RUN_COLUMNS },
+  'overview-3': { columns: COLUMNS, runColumns: RUN_COLUMNS },
 }
 
 /** TTFT and TPOT are latencies in milliseconds; tput is throughput per GPU, prompt plus output tokens per second over every GPU
@@ -146,7 +162,6 @@ export interface OvPoint {
   grade: string
   measured: Record<Metric, number | null>
   run: { pred: Record<Metric, number | null>; err: Record<Metric, number | null>; shape: Record<Metric, number | null>; shapeReason: string | null }
-  estimate: { pred: Record<Metric, number | null>; err: Record<Metric, number | null>; shape: Record<Metric, number | null>; shapeReason: string | null }
   runs: { roleKey: number | null; err: Record<Metric, number | null> }[]
 }
 
@@ -186,18 +201,10 @@ export function pointsOf(doc: OverviewDoc): OvPoint[] {
       shape: { ttft: num(r('shape_ttft')), tpot: num(r('shape_tpot')), tput: num(r('shape_tput')) },
       shapeReason: str(r('shape_reason')),
     },
-    estimate: {
-      pred: { ttft: num(r('estimate_ttft_ms')), tpot: num(r('estimate_tpot_ms')), tput: num(r('estimate_tput_per_gpu')) },
-      err: { ttft: num(r('estimate_error_ttft_pct')), tpot: num(r('estimate_error_tpot_pct')), tput: num(r('estimate_error_tput_pct')) },
-      shape: { ttft: num(r('estimate_shape_ttft')), tpot: num(r('estimate_shape_tpot')), tput: num(r('estimate_shape_tput')) },
-      shapeReason: str(r('estimate_shape_reason')),
-    },
     runs: runs.get(row) ?? [],
   }
   })
 }
-
-export const figuresOf = (p: OvPoint, mode: FigureMode) => (mode === 'estimate' ? p.estimate : p.run)
 
 // ------------------------------------------------------------------ aggregation
 
@@ -217,19 +224,19 @@ export interface MetricFigures {
 }
 
 /**
- * The figures of `points` for one metric and source. `byRun` counts a folded repeat's runs instead of its row (the headline's
+ * The figures of `points` for one metric. `byRun` counts a folded repeat's runs instead of its row (the headline's
  * rule); the tables and groups count rows, as the summary's tree does. A figure over fewer than `minRoleKeys` role keys is
  * TOO_FEW; a figure over no point is null.
  */
-export function figures(points: OvPoint[], metric: Metric, mode: FigureMode, minRoleKeys: number, byRun = false): MetricFigures {
+export function figures(points: OvPoint[], metric: Metric, minRoleKeys: number, byRun = false): MetricFigures {
   let acc = 0, n = 0, within = 0, sacc = 0, sn = 0
   // Each figure is gated on its own role keys, as aggregate.ts meanAbs counts them: the shape's are those of the points that
   // have a shape, which can be fewer than those that have an error.
   const keys = new Set<number>(), shapeKeys = new Set<number>()
   for (const p of points) {
-    const f = figuresOf(p, mode)
+    const f = p.run
     const errs: { e: number | null; k: number | null }[] =
-      byRun && mode === 'run' && p.runs.length ? p.runs.map((r) => ({ e: r.err[metric], k: r.roleKey })) : [{ e: f.err[metric], k: p.roleKey }]
+      byRun && p.runs.length ? p.runs.map((r) => ({ e: r.err[metric], k: r.roleKey })) : [{ e: f.err[metric], k: p.roleKey }]
     for (const { e, k } of errs) {
       if (e == null) continue
       acc += Math.abs(e)

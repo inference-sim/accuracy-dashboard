@@ -47,7 +47,7 @@ import headline as hl  # noqa: E402
 SCHEMAS = {2: (REPO / "schemas" / "summary.v2.json", REPO / "schemas" / "fidelity.v2.json"),
            3: (REPO / "schemas" / "summary.v3.json", None),      # v3 defines no fidelity schema: the per-point record is the substrate's (SUB-19)
            5: (REPO / "schemas" / "summary.v5.json", None),      # v5 is v3 plus `decisions`; v4 (coverage.by_source) is never written by the builder
-           6: (REPO / "schemas" / "summary.v6.json", None),      # v6 is v5 plus a point's optional estimate/estimate_error_pct
+           6: (REPO / "schemas" / "summary.v6.json", None),      # v6 has the same shape as v5
            7: (REPO / "schemas" / "summary.v7.json", None)}      # v7 is v6 plus throughput per GPU as a third metric (#251)
 
 

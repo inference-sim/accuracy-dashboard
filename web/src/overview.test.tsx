@@ -30,7 +30,7 @@ describe('routing: the Overview is the default, Details holds the tables', () =>
   it('opens the Overview with no hash and Details for an old link that names a table parameter', () => {
     expect(parseRoute('').view).toBe('overview')
     expect(parseRoute('#/').view).toBe('overview')
-    for (const h of ['#/?sel=a|b|c|d', '#/?tier=all', '#/?grade=G1', '#/?run=x', '#/?mn=1', '#/?by=gpu', '#/?mode=estimate']) {
+    for (const h of ['#/?sel=a|b|c|d', '#/?tier=all', '#/?grade=G1', '#/?run=x', '#/?mn=1', '#/?by=gpu']) {
       expect(parseRoute(h).view).toBe('details')
     }
     expect(parseRoute('#/?view=classes').view).toBe('classes')
@@ -38,7 +38,7 @@ describe('routing: the Overview is the default, Details holds the tables', () =>
   })
 
   it('keeps the Overview when table parameters carry over from another tab', () => {
-    for (const over of [{ grade: 'G2' as const }, { multinode: true }, { mode: 'estimate' as const }, { run: 'x' }, { by: 'chip', sv: 'h200' }]) {
+    for (const over of [{ grade: 'G2' as const }, { multinode: true }, { run: 'x' }, { by: 'chip', sv: 'h200' }]) {
       const hash = routeToHash({ ...parseRoute('#/'), ...over })
       expect(hash.startsWith('#/?view=overview&')).toBe(true)
       expect(parseRoute(hash).view).toBe('overview')
@@ -86,7 +86,7 @@ describe('parity with the Details tab', () => {
     const pts = pointsOf(OV6())
     const want = aggregate(flattenPoints(S6()), 'all', 0)
     for (const m of ['ttft', 'tpot'] as const) {
-      const got = figures(pts, m, 'run', 0)
+      const got = figures(pts, m, 0)
       expect(got.mape).toBeCloseTo(want.mape[m] as number, 9)
       if (typeof want.shape[m] === 'number') expect(got.shape).toBeCloseTo(want.shape[m] as number, 9)
       expect(got.n).toBe(want.mape.n)
@@ -95,9 +95,9 @@ describe('parity with the Details tab', () => {
 
   it('withholds a figure under the role-key minimum, as the Details tab does', () => {
     const pts = pointsOf(OV6())
-    const keys = figures(pts, 'tpot', 'run', 0).roleKeys
-    expect(figures(pts, 'tpot', 'run', keys).mape).not.toBe(TOO_FEW)
-    expect(figures(pts, 'tpot', 'run', keys + 1).mape).toBe(TOO_FEW)
+    const keys = figures(pts, 'tpot', 0).roleKeys
+    expect(figures(pts, 'tpot', keys).mape).not.toBe(TOO_FEW)
+    expect(figures(pts, 'tpot', keys + 1).mape).toBe(TOO_FEW)
   })
 
   it('counts a folded repeat by its runs in the headline and by its row elsewhere', () => {
@@ -106,8 +106,8 @@ describe('parity with the Details tab', () => {
     const shown = doc.points[row]![15] as number          // error_ttft_pct of the row
     doc.repeat_runs = [[row, 'run-a', null, 1, 1, shown + 10, 0], [row, 'run-b', null, 1, 1, shown - 10, 0]]
     const pts = pointsOf(doc)
-    expect(figures(pts, 'ttft', 'run', 0).n).toBe(9)
-    expect(figures(pts, 'ttft', 'run', 0, true).n).toBe(10)
+    expect(figures(pts, 'ttft', 0).n).toBe(9)
+    expect(figures(pts, 'ttft', 0, true).n).toBe(10)
   })
 })
 
@@ -115,11 +115,11 @@ describe('the role-key minimum (COV-13)', () => {
   it('gates the shape on the role keys of the points that have one, not of those that have an error', () => {
     const doc = OV6()
     const pts = pointsOf(doc)
-    const keys = figures(pts, 'tpot', 'run', 0).roleKeys
+    const keys = figures(pts, 'tpot', 0).roleKeys
     // keep the shape on one deployment's points only: the error still rests on every deployment, the shape on one
     const one = pts[0]!.roleKey
     for (const p of pts) if (p.roleKey !== one) p.run.shape.tpot = null
-    const f = figures(pts, 'tpot', 'run', keys)
+    const f = figures(pts, 'tpot', keys)
     expect(f.mape).not.toBe(TOO_FEW)
     expect(f.shape).toBe(TOO_FEW)
   })
@@ -130,7 +130,7 @@ describe('the role-key minimum (COV-13)', () => {
     const names = (p: OvPoint) => `group-${p.model}-${p.gpu}-${p.workload}`
     const keysOf = (g: OvPoint[]) => new Set(g.map((p) => p.roleKey)).size
     const most = Math.max(...[...new Map(pts.map((p) => [names(p), pts.filter((q) => names(q) === names(p))])).values()].map(keysOf))
-    const notes = (min: number) => renderToStaticMarkup(<Scatter points={pts} metric="tpot" mode="run" names={names} minRoleKeys={min} />)
+    const notes = (min: number) => renderToStaticMarkup(<Scatter points={pts} metric="tpot" names={names} minRoleKeys={min} />)
     const noted = (min: number) => (notes(min).match(/<g class="ov-anno">/g) ?? []).length
     expect(noted(most)).toBeGreaterThan(0)
     expect(noted(most + 1)).toBe(0)                           // no group clears the minimum: no note
@@ -201,7 +201,7 @@ describe('the page', () => {
   })
 
   it('moves only a visit that opened on the Overview and is still there to Details, keeping its parameters', () => {
-    const ov = parseRoute('#/?view=overview&mode=estimate')
+    const ov = parseRoute('#/?view=overview&grade=G2')
     expect(overviewFallback('overview', ov)).toEqual({ ...ov, view: 'details' })
     expect(overviewFallback('overview', parseRoute('#/'))?.view).toBe('details')
     // A click on the Overview tab from another tab stays on the Overview, which explains itself.
@@ -244,18 +244,23 @@ describe('labels', () => {
 
 describe('throughput per GPU (#251)', () => {
   const OV7 = (): OverviewDoc => validateOverview(read('render-fixture.v7.overview.json'))
-  /** The same file in overview-1's form, as the nightly published it before #251: throughput's columns taken out. */
+  /** The v7 (overview-3) fixture rewritten as a real overview-1 file: throughput's columns taken out (overview-1 is before
+   *  #251), and blis estimate's columns put back (overview-1 carried them; inference-sim#3026 dropped them in overview-3). The
+   *  reader skips the estimate columns, so they are null here. */
+  const EST_COLUMNS = ['estimate_ttft_ms', 'estimate_tpot_ms', 'estimate_error_ttft_pct', 'estimate_error_tpot_pct',
+    'estimate_shape_ttft', 'estimate_shape_tpot', 'estimate_shape_reason']
   const asV1 = (doc: OverviewDoc): unknown => {
     const keep = doc.columns.map((c, i) => [c, i] as const).filter(([c]) => !/tput/.test(c)).map(([, i]) => i)
     const keepR = doc.run_columns.map((c, i) => [c, i] as const).filter(([c]) => !/tput/.test(c)).map(([, i]) => i)
     return {
       ...doc, format: 'overview-1',
-      columns: keep.map((i) => doc.columns[i]), points: doc.points.map((r) => keep.map((i) => r[i])),
+      columns: [...keep.map((i) => doc.columns[i]), ...EST_COLUMNS],
+      points: doc.points.map((r) => [...keep.map((i) => r[i]), ...EST_COLUMNS.map(() => null)]),
       run_columns: keepR.map((i) => doc.run_columns[i]), repeat_runs: doc.repeat_runs.map((r) => keepR.map((i) => r[i])),
     }
   }
 
-  it('reads an overview-1 file, published before throughput, with TTFT and TPOT unchanged and throughput absent', () => {
+  it('reads an overview-1 file, published before throughput and with blis estimate, with TTFT and TPOT unchanged and throughput absent', () => {
     const v2 = OV7()
     const v1 = validateOverview(asV1(v2))
     const a = pointsOf(v1), b = pointsOf(v2)
@@ -263,7 +268,7 @@ describe('throughput per GPU (#251)', () => {
     expect(a.map((p) => p.run.err.ttft)).toEqual(b.map((p) => p.run.err.ttft))
     expect(a.every((p) => p.run.err.tput == null && p.measured.tput == null)).toBe(true)
     expect(() => validateOverview({ ...(asV1(v2) as object), format: 'overview-2' })).toThrow(/columns/)
-    expect(() => validateOverview({ ...(v2 as object), format: 'overview-3' })).toThrow(/format/)
+    expect(() => validateOverview({ ...(v2 as object), format: 'overview-9' })).toThrow(/format/)
   })
 
   it('carries each point\'s throughput, and computes its figures as the latencies\' are', () => {
@@ -271,12 +276,12 @@ describe('throughput per GPU (#251)', () => {
     const t = pts.filter((p) => p.run.err.tput != null)
     // the contract fixture's TP4 curve: errors +10%, +5%, +10%; shapes -4.5455% and 0 after the anchor
     expect(t.map((p) => p.run.err.tput).sort()).toEqual([10, 10, 5].sort())
-    const f = figures(pts, 'tput', 'run', 0)
+    const f = figures(pts, 'tput', 0)
     expect(f.n).toBe(3)
     expect(f.mape).toBeCloseTo(25 / 3, 9)
     expect(f.shape).toBeCloseTo(4.5455 / 2, 4)
     expect(f.within20).toBe(100)
-    expect(figures(pts, 'tput', 'run', 10).mape).toBe(TOO_FEW)       // one deployment, under the role-key minimum
+    expect(figures(pts, 'tput', 10).mape).toBe(TOO_FEW)       // one deployment, under the role-key minimum
   })
 
   it('shows throughput beside TTFT and TPOT only when the data has it', () => {
@@ -291,18 +296,12 @@ describe('throughput per GPU (#251)', () => {
     }
   })
 
-  /** The v7 fixture with a blis estimate of throughput on the TP4 curve, and its c=2 row folded from two runs. */
-  const withEstimateAndRuns = (): OverviewDoc => {
+  /** The v7 fixture with its c=2 throughput row folded from two runs. */
+  const withRuns = (): OverviewDoc => {
     const d = OV7()
     const c = (k: string) => d.columns.indexOf(k)
     const r = (k: string) => d.run_columns.indexOf(k)
     const rows = d.points.map((row, i) => [row, i] as const).filter(([row]) => row[c('error_tput_pct')] != null)
-    const est = [12, -6, 3]
-    rows.forEach(([row], i) => {
-      row[c('estimate_tput_per_gpu')] = 1000
-      row[c('estimate_error_tput_pct')] = est[i]!
-      row[c('estimate_shape_tput')] = i === 0 ? null : est[i]! / 2
-    })
     const [, folded] = rows[1]!
     const run = (id: string, errTput: number) => {
       const out: (number | string | boolean | null)[] = d.run_columns.map(() => null)
@@ -318,28 +317,20 @@ describe('throughput per GPU (#251)', () => {
     return validateOverview({ ...d, repeat_runs: [...d.repeat_runs, run('r1', 5), run('r2', -15)] })
   }
 
-  it('computes the fast estimate\'s throughput figures from its own columns', () => {
-    const f = figures(pointsOf(withEstimateAndRuns()), 'tput', 'estimate', 0)
-    expect(f.n).toBe(3)
-    expect(f.mape).toBeCloseTo((12 + 6 + 3) / 3, 9)
-    expect(f.shape).toBeCloseTo((3 + 1.5) / 2, 9)
-    expect(f.within20).toBe(100)
-  })
-
   it('counts a folded row\'s runs, each with its own throughput error, in the headline over runs', () => {
-    const pts = pointsOf(withEstimateAndRuns())
+    const pts = pointsOf(withRuns())
     // rows: +10 (c1) and +10 (c4); the folded c2 row is replaced by its runs, +5 and -15
-    const byRun = figures(pts, 'tput', 'run', 0, true)
+    const byRun = figures(pts, 'tput', 0, true)
     expect(byRun.n).toBe(4)
     expect(byRun.mape).toBeCloseTo((10 + 10 + 5 + 15) / 4, 9)
     expect(byRun.within20).toBe(100)
-    const byRow = figures(pts, 'tput', 'run', 0)
+    const byRow = figures(pts, 'tput', 0)
     expect(byRow.n).toBe(3)                                            // the tables count rows, as the summary's tree does
   })
 
   it('draws a throughput scatter in tokens per second per GPU', () => {
     const pts = pointsOf(OV7())
-    const svg = renderToStaticMarkup(<Scatter points={pts} metric="tput" mode="run" names={() => 'x'} minRoleKeys={0} />)
+    const svg = renderToStaticMarkup(<Scatter points={pts} metric="tput" names={() => 'x'} minRoleKeys={0} />)
     expect(svg).toContain('throughput per GPU, tok/s/GPU')
     expect(svg).toMatch(/tok\/s\/GPU · BLIS/)
     expect(svg).not.toMatch(/\d ms\b/)

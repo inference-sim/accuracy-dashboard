@@ -14,8 +14,8 @@ import { DECISION_FRONTS, DECISION_GRADES, hasV3Shape, type Summary } from './ty
 export class SummaryLoadError extends Error {}
 
 /** The summary versions this build renders. Version 5 is version 3 plus the optional `decisions`
- *  block; version 6 is version 5 plus a point's optional `estimate`/`estimate_error_pct`; version 7 is version 6 plus throughput
- *  per GPU (`tput`) beside TTFT and TPOT, shown wherever the tabs show the latencies (#251). */
+ *  block; version 7 adds throughput per GPU (`tput`) beside TTFT and TPOT, shown wherever the tabs show the latencies (#251).
+ *  Version 6 is kept here so snapshots published at that version still load. */
 export const ACCEPTED_SCHEMA_VERSIONS: readonly unknown[] = [1, 2, 3, 5, 6, 7]
 
 /** The current snapshot (CI keeps data/latest/ pointing at the newest run). */

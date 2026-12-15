@@ -5,7 +5,7 @@
  * the URL hash for deep-linking (route.ts).
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { flattenPoints, aggregatePair, hasAnyEstimate, hasTput, latestPerConfig, type FlatPoint } from './aggregate'
+import { flattenPoints, aggregatePair, hasTput, latestPerConfig, type FlatPoint } from './aggregate'
 import { fetchOverview, OverviewNotPublished, shouldFetchOverview, type OverviewDoc } from './overview'
 import { OverviewPage } from './components/OverviewPage'
 import { applyFilters } from './filter'
@@ -15,7 +15,6 @@ import { SummaryTable } from './components/SummaryTable'
 import { Dropdown } from './components/Dropdown'
 import { Compare } from './components/Compare'
 import { DecisionGrades } from './components/Decisions'
-import { EstimateBanner, FullRunBanner } from './components/Banner'
 import { Headline } from './components/Headline'
 import { Slices } from './components/Slices'
 import { gateHeadline, MIN_ROLE_KEYS } from './slice'
@@ -27,14 +26,10 @@ import { Term } from './components/Term'
 import { GRADE_LABELS, inGrade } from './gradeFilter'
 import { formatCount } from './format'
 import type { RunIndex, RunRef } from './load'
-import { DEFAULT_ROUTE, FIGURE_MODES, GRADE_FILTERS, overviewFallback, parseRoute, routeToHash, type FigureMode, type RouteState, type View, VIEWS } from './route'
+import { DEFAULT_ROUTE, GRADE_FILTERS, overviewFallback, parseRoute, routeToHash, type RouteState, type View, VIEWS } from './route'
 import { buildRows } from './tree'
 import { nextSort, sortModelKeys, type SortKey, type SortSpec } from './sort'
 import { hasV3Shape, isEstimated, type GroundTruthSource, type Summary, type TierKey } from './types'
-
-/** "Fast estimate" / "full run", never "estimated" — that word already names a fidelity grade
- *  below G1 (isEstimated) and means something else entirely on this dashboard. */
-const FIGURE_MODE_LABELS: Record<FigureMode, string> = { run: 'full run', estimate: 'fast estimate' }
 
 interface Picker {
   index: RunIndex | null
@@ -328,21 +323,8 @@ function Overview({
   // only the newest measurement (Discussion #15, Decided). Older measurements stay in the snapshot
   // and in Compare (which flattens independently), so release-over-release diffs still see every
   // measurement. v1 dump points have no measured_date and pass through untouched.
-  // allPoints is always the full-run figure (route.mode never touches it) so the headline below
-  // can't shift under the estimate toggle, matching the existing "headline never shifts under a
-  // control" rule (PR #26 review). modePoints is the same flatten under the active mode, and
-  // everything the table/slices/counts show comes from it instead.
   const allPoints = useMemo(() => latestPerConfig(flattenPoints(summary)), [summary])
-  const estimateAvailable = useMemo(() => hasAnyEstimate(summary), [summary])
-  // A deep link naming mode=estimate for a summary with no estimate data at all (the toggle is
-  // hidden, so there would be no way back to "run" from the UI) falls back to "run" rather than
-  // rendering an all-blank table.
-  const effectiveMode: FigureMode = estimateAvailable ? route.mode : 'run'
-  const modePoints = useMemo(
-    () => (effectiveMode === 'run' ? allPoints : latestPerConfig(flattenPoints(summary, effectiveMode))),
-    [summary, allPoints, effectiveMode],
-  )
-  const visible = useMemo(() => applyFilters(modePoints, route), [modePoints, route])
+  const visible = useMemo(() => applyFilters(allPoints, route), [allPoints, route])
 
   // The grade filter is cumulative (G1, up to G2, up to G3, all graded) and defaults to all graded.
   // Every aggregate is recomputed over the points it keeps, so the table, the points and the
@@ -350,8 +332,8 @@ function Overview({
   const inTier = (p: FlatPoint) => inGrade(p, route.grade)
   // The slices are cut from the same points as the table (grade and multi-node filters), before the drilled-in slice narrows them.
   const sliceable = useMemo(
-    () => applyFilters(modePoints, { ...route, by: null, sv: null }).filter(inTier),
-    [modePoints, route],
+    () => applyFilters(allPoints, { ...route, by: null, sv: null }).filter(inTier),
+    [allPoints, route],
   )
   const noneAtGrade = route.grade !== 'all' && visible.length > 0 && !visible.some(inTier)
 
@@ -465,22 +447,7 @@ function Overview({
         </span>
         {noneAtGrade && <span className="disabled-note">(no points at this grade yet — pick all graded)</span>}
       </span>
-        {estimateAvailable && (
-          <span className="flt">
-            figure{' '}
-            <span className="tierseg">
-              {FIGURE_MODES.map((m) => (
-                <span key={m} className={`clk ${route.mode === m ? 'on' : ''}`} onClick={() => update({ mode: m })}>
-                  {FIGURE_MODE_LABELS[m]}
-                </span>
-              ))}
-            </span>
-          </span>
-        )}
     </div>
-      {/* Only shown when the toggle itself is (estimateAvailable): a run with no blis estimate
-          figure at all has nothing to disambiguate, so neither banner adds anything. */}
-      {estimateAvailable && (effectiveMode === 'estimate' ? <EstimateBanner /> : <FullRunBanner />)}
 
       <SummaryTable
         rows={orderedRows}
@@ -491,7 +458,7 @@ function Overview({
         onToggle={onToggle}
         onSelect={(sweepKey) => update({ sel: sweepKey })}
         expanded={expanded}
-        throughput={hasTput(modePoints)}
+        throughput={hasTput(allPoints)}
       />
 
       <PointsTable
