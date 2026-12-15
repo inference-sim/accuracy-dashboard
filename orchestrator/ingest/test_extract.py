@@ -1278,6 +1278,19 @@ def test_parse_display_map_maps_every_dbkey_of_a_shared_entry_to_the_same_name()
     assert api.parse_display_map(js, {"glm5", "glm5.1"}) == {"glm5": "GLM-5", "glm5.1": "GLM-5"}
 
 
+def test_parse_display_map_reads_an_entry_whose_unquoted_name_is_a_js_identifier():
+    # The site's bundle on 2026-12-15: the minifier leaves "Ergo" unquoted, so the first entry
+    # of the registry object was skipped and /benchmarks?model=Ergo was never asked for.
+    js = ('let a={Ergo:{dbKeys:["ergo"],label:"Amazon Ergo 1.1T",slug:"amazon-ergo",'
+          'specMethodLabels:{mtp:"DSpark"}},"Muse-Spark-Open":{dbKeys:["musespark"]}}')
+    assert api.parse_display_map(js, {"ergo", "musespark"}) == {"ergo": "Ergo", "musespark": "Muse-Spark-Open"}
+
+
+def test_parse_display_map_names_a_slug_by_its_own_entry_not_an_unquoted_object_around_it():
+    js = 'x={models:{"DeepSeek-R1-0528":{dbKeys:["dsr1"]},Ergo:{dbKeys:["ergo"]}}}'
+    assert api.parse_display_map(js, {"dsr1", "ergo"}) == {"dsr1": "DeepSeek-R1-0528", "ergo": "Ergo"}
+
+
 def test_parse_display_map_ignores_entries_naming_no_requested_slug():
     js = '"Other-Model":{dbKeys:["other"]}'
     assert api.parse_display_map(js, {"dsr1"}) == {}
