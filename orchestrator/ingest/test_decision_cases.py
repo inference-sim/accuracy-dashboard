@@ -209,12 +209,6 @@ def test_a_point_not_graded_g1_to_g4_is_counted_and_not_in_a_case():
 
 # ------------------------------------------------------------------------------------------------ two lanes
 
-def staged(doc, key):
-    doc["groups"][key]["stage"] = {"on_front": {"XI": []}, "p": {"XI": []}}
-    doc["artifact"] = {"dir": "d", "training_data_hash": "h", "role_counts": {}, "writer_commit": "c", "features": 1}
-    return doc
-
-
 def test_a_point_that_leaves_the_window_takes_its_exclusion_with_it_and_the_counts_still_add_up():
     f = facets_of(GRID)
     f["agentic"] = {"identity": {"benchmark_type": "agentic_traces"}, "workload": "agentx"}
@@ -224,15 +218,15 @@ def test_a_point_that_leaves_the_window_takes_its_exclusion_with_it_and_the_coun
     assert counts["scored"] == 9 == counts["points"] + sum(counts["excluded"].values()) and counts["excluded"] == {}
 
 
-def test_a_case_that_loses_a_point_to_the_window_loses_its_stage_and_is_still_graded():
+def test_a_case_that_loses_a_point_to_the_window_is_still_graded():
     key = "qwen3.5|h100|fp8|8192x1024"
     f = facets_of(GRID)
-    doc = staged(dcs.collect(f), key)
+    doc = dcs.collect(f)
     gone = next(k for k in f if k.startswith("u-8-64-"))
     out = dcs.reconcile(doc, {k: v for k, v in f.items() if k != gone})
-    assert out["groups"][key]["stage"] is None
+    assert set(out["groups"][key]) == {"points"}
     block = dcs.summary_block(out)
-    assert block["counts"]["stage_cases"] == 0 and block["counts"]["scored"] == 8
+    assert block["counts"]["scored"] == 8
 
 
 def test_a_document_whose_scored_count_exceeds_what_it_accounts_for_is_refused_by_the_selection():
@@ -250,14 +244,13 @@ def test_merging_two_lanes_keeps_each_lanes_cases_and_adds_the_counts():
     assert m["scored"] == 18 and dcs.select(m)[1]["cases"] == 2
 
 
-def test_a_case_that_is_in_both_lanes_is_one_case_without_a_stage_and_may_be_made_by_the_two():
+def test_a_case_that_is_in_both_lanes_is_one_case_and_may_be_made_by_the_two():
     a = dcs.collect(facets_of([g for g in GRID if g[0] != 8]))
     b = dcs.collect({k + "-dump": v for k, v in facets_of([g for g in GRID if g[0] == 8]).items()})
     assert dcs.select(a)[0] == [] and dcs.select(b)[0] == []
-    key = "qwen3.5|h100|fp8|8192x1024"
-    m = dcs.merge(staged(a, key), staged(b, key))
+    m = dcs.merge(a, b)
     cases, _ = dcs.select(m)
-    assert len(cases) == 1 and len(cases[0]["points"]) == 9 and cases[0]["stage"] is None
+    assert len(cases) == 1 and len(cases[0]["points"]) == 9 and set(cases[0]) == {"key", "points"}
 
 
 def test_a_later_measurement_in_the_other_lane_supersedes_across_lanes():
@@ -269,12 +262,7 @@ def test_a_later_measurement_in_the_other_lane_supersedes_across_lanes():
     assert counts["excluded"] == {dcs.SUPERSEDED: 1}
 
 
-def test_two_lanes_with_different_artifacts_or_epsilons_are_refused():
-    key = "qwen3.5|h100|fp8|8192x1024"
-    a, b = staged(dcs.collect(facets_of(GRID)), key), staged(dcs.collect(facets_of(GRID, hardware="h200")), "qwen3.5|h200|fp8|8192x1024")
-    b["artifact"] = {**b["artifact"], "training_data_hash": "other"}
-    with pytest.raises(dcs.DecisionCasesError):
-        dcs.merge(a, b)
+def test_two_lanes_with_different_epsilons_are_refused():
     with pytest.raises(dcs.DecisionCasesError):
         dcs.merge(dcs.collect(facets_of(GRID)), dcs.collect(facets_of(GRID), epsilon=0.1))
 
@@ -302,13 +290,14 @@ def many_groups(n):
 def test_the_summary_block_holds_aggregates_counts_and_the_cases_for_the_figure_and_no_unit_id():
     doc = dcs.collect(many_groups(12))
     block = dcs.summary_block(doc, boot=200)
-    assert block["schema"] == 1 and block["epsilon"] == 0.05 and block["artifact"] is None
+    assert block["schema"] == dcs.SCHEMA and block["epsilon"] == 0.05 and "artifact" not in block
     assert block["case_rule"] == {"min_configs": 3, "min_concurrencies": 3}
     c = block["counts"]
     assert (c["scored"], c["points"], c["cases"], c["groups"]) == (108, 108, 12, 12) and c["excluded"] == {}
+    assert "stage_cases" not in c
     f1 = block["variants"]["blis"]["XI"]["f1"]
     assert f1["n_groups"] == 12 and f1["approximate"] is True and f1["lo"] <= f1["mean"] <= f1["hi"]
-    assert "stage" not in block["variants"]               # no case was staged
+    assert set(block["variants"]) == {"blis"}             # the decision stage is gone
     text = json.dumps(block)
     assert not any(p["name"] in text for g in doc["groups"].values() for p in g["points"])      # no unit id is published
     assert len(block["cases"]) == 12 and sum(len(k["points"]) for k in block["cases"]) == 108   # the cases are, for the figure
@@ -321,27 +310,13 @@ def test_a_figure_over_fewer_groups_than_the_minimum_is_withheld_with_its_counts
     assert f1["mean"] is None and f1["reason"] == "too few groups" and f1["n_groups"] == 3 and f1["n_cases"] == 3
 
 
-def test_a_staged_case_gives_the_stage_variant_and_the_artifact_is_published():
-    doc = dcs.collect(many_groups(10))
-    names = {p["name"]: p for g in doc["groups"].values() for p in g["points"]}
-    for key, g in doc["groups"].items():
-        g["stage"] = {"on_front": {f: [p["name"] for p in g["points"][:2]] for f in ("XI", "XT", "IT", "XIT")},
-                      "p": {f: [] for f in ("XI", "XT", "IT", "XIT")}}
-    doc["artifact"] = {"dir": "the shipped artifact", "training_data_hash": "sha256:ab", "role_counts": {"fit": 5},
-                       "writer_commit": "c0", "features": 29}
-    block = dcs.summary_block(doc, boot=50)
-    assert block["counts"]["stage_cases"] == 10 and block["artifact"]["training_data_hash"] == "sha256:ab"
-    assert set(block["variants"]) == {"blis", "stage"} and block["variants"]["stage"]["XIT"]["f1"]["n_cases"] == 10
-    assert len(names) == 90
-
-
 def test_the_document_validator_refuses_a_malformed_document():
     doc = dcs.collect(facets_of(GRID))
     assert dcs.document_problems(doc) == []
     bad = json.loads(json.dumps(doc))
     bad["groups"]["qwen3.5|h100|fp8|8192x1024"]["points"][0]["conc"] = "x"
     assert dcs.document_problems(bad)
-    assert dcs.document_problems({**doc, "schema": 2}) and dcs.document_problems([])
+    assert dcs.document_problems({**doc, "schema": 1}) and dcs.document_problems([])   # schema 1 was the stage-era shape
 
 
 def test_a_case_view_names_front_members_by_position_and_agrees_with_the_grades():

@@ -16,9 +16,9 @@
       The grade split of a frozen pull, graded from its data by the scorer without a simulator, as
       one JSON document counting rows and units apart (coverage.py).
 
-  cli.py decide --contract CONTRACT --work WORK --blis BLIS [--catalog CAT] [--out FILE]
-      Run the decision stage (`blis front`) over the decision cases of a scored contract and write decision_cases.json
-      beside it (decision_run.py). `score --decisions` does the same after it writes the contract.
+  cli.py decide --contract CONTRACT [--out FILE]
+      Build the decision cases of a scored contract from its facets and write decision_cases.json beside it
+      (decision_cases.py). `score --decisions` does the same after it writes the contract.
 
 Nothing in the nightly pipeline calls this. Run by path, like the other orchestrator scripts.
 """
@@ -30,7 +30,6 @@ import json
 import re
 import subprocess
 import sys
-import tempfile
 import urllib.error
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -47,7 +46,6 @@ import commit_distance as cdist  # noqa: E402
 import contract  # noqa: E402
 import coverage as cv  # noqa: E402
 import decision_cases as dcs  # noqa: E402
-import decision_run as drun  # noqa: E402
 import dump_extract as dx  # noqa: E402
 import dump_lane as dl  # noqa: E402
 import supplemental as sup  # noqa: E402
@@ -565,8 +563,7 @@ def cmd_score(a) -> int:
         prov["recipe_class"] = supplemental_class
     sc.write_contract(Path(a.out), outcomes, prov)
     if getattr(a, "decisions", False):
-        rc = cmd_decide(argparse.Namespace(contract=a.out, work=str(work), blis=str(blis), catalog=a.catalog, out=None,
-                                           epsilon=dcs.DEFAULT_EPSILON))
+        rc = cmd_decide(argparse.Namespace(contract=a.out, out=None, epsilon=dcs.DEFAULT_EPSILON))
         if rc != 0:
             return rc
     problems = contract.validate_dir(a.out)
@@ -579,8 +576,8 @@ def cmd_score(a) -> int:
 
 
 def cmd_decide(a) -> int:
-    """decision_cases.json of a scored contract: its decision cases, each with the stage's answer (decision_run.py). The
-    file is written to --out, by default beside the contract's other files."""
+    """decision_cases.json of a scored contract: its decision cases, built from the contract's facets. The file is written
+    to --out, by default beside the contract's other files."""
     d = Path(a.contract)
     facets = json.loads((d / contract.FACETS_JSON).read_text())
     with open(d / contract.POINTS_CSV, newline="") as fh:
@@ -589,13 +586,6 @@ def cmd_decide(a) -> int:
     cases, counts = dcs.select(doc)
     _log(f"decide: {counts['scored']} scored points, {counts['points']} in {counts['cases']} decision cases "
          f"of {counts['groups']} model-chip groups; left out {counts['excluded']}")
-    try:
-        with tempfile.TemporaryDirectory(prefix="decide-") as scratch:
-            doc = drun.run(doc, Path(a.work), str(Path(a.blis).resolve()), scratch=Path(scratch),
-                           catalog=Path(a.catalog) if a.catalog else None, log=_log)
-    except (drun.DecisionRunError, OSError, ValueError) as e:
-        _log(f"FATAL: the decision stage: {e}")
-        return 2
     out = Path(a.out) if a.out else d / dcs.FILE
     out.write_text(contract.canonical_dumps(doc) + "\n")
     return 0
@@ -966,11 +956,8 @@ def main(argv=None) -> int:
                    help="after the contract is written, run the decision stage over its decision cases and write "
                         "decision_cases.json beside it (the decide command)")
 
-    dp = sub.add_parser("decide", help="the decision stage over the decision cases of a scored contract")
+    dp = sub.add_parser("decide", help="the decision cases of a scored contract")
     dp.add_argument("--contract", required=True, help="the scored contract directory")
-    dp.add_argument("--work", required=True, help="the scorer's work directory, where it kept each point's Result")
-    dp.add_argument("--blis", required=True, help="the blis binary (see score --blis); its `blis front` is run")
-    dp.add_argument("--catalog", help="the catalog the scorer read: the parameter counts of a model the stage's artifact does not hold are counted from its graph")
     dp.add_argument("--out", help="the file to write (default: decision_cases.json in the contract directory)")
     dp.add_argument("--epsilon", type=float, default=dcs.DEFAULT_EPSILON)
 

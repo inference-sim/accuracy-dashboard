@@ -96,11 +96,6 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
     definition:
       'The objectives a front trades off, from throughput per GPU (X), interactivity (I) and time to first token (T). XI weighs throughput against interactivity, XT throughput against TTFT, IT interactivity against TTFT, and XIT all three. The last row is the mean of the four.',
   },
-  decisionStage: {
-    label: 'with decision stage',
-    definition:
-      'BLIS together with its decision stage, the step that picks the front and orders configurations from BLIS’s predictions. “BLIS alone” is the simulator’s own predictions, with no decision stage.',
-  },
   diff: {
     label: 'Δ (newer − older)',
     definition: 'The newer run minus the older run, over the points both runs scored. Green means the newer run is more accurate; red means it got worse.',

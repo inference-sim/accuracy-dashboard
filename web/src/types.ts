@@ -346,8 +346,8 @@ export interface HeadlineBlock {
 }
 
 export interface Summary {
-  /** 5 is v3 plus the optional `decisions` block; 7 adds throughput per GPU (#251). */
-  schema_version: 1 | 2 | 3 | 5 | 6 | 7
+  /** 5 is v3 plus the optional `decisions` block; 7 adds throughput per GPU (#251); 8 removes the decision stage. */
+  schema_version: 1 | 2 | 3 | 5 | 6 | 7 | 8
   snapshot_id: string
   generated_at: string
   provenance: Provenance
@@ -402,16 +402,16 @@ export interface Decisions {
   epsilon: number
   min_groups: number
   case_rule: { min_configs: number; min_concurrencies: number }
-  counts: { cases: number; groups: number; points: number; stage_cases?: number; [k: string]: unknown }
-  artifact: { dir: string; training_data_hash: string; role_counts: Record<string, number>; writer_commit: string; features: number } | null
-  /** `blis` is BLIS alone; `stage` is BLIS with its decision stage. */
-  variants: { blis?: DecisionVariant; stage?: DecisionVariant }
+  counts: { cases: number; groups: number; points: number; [k: string]: unknown }
+  /** `blis` is BLIS alone. The fitted decision stage (the removed `blis front` command) is gone; the variant layer is kept
+   *  so a future second predictor can slot back in. */
+  variants: { blis?: DecisionVariant }
   /** The same grades pooled over cases (front F1 the mean over cases, order over all ordered pairs together). */
-  pooled?: { blis?: DecisionVariant; stage?: DecisionVariant }
+  pooled?: { blis?: DecisionVariant }
   /** Configuration order where its headline figure is withheld: descriptive, with its groups and ordered pairs. */
-  order_descriptive?: { blis?: Partial<Record<DecisionFront, DescriptiveOrder>>; stage?: Partial<Record<DecisionFront, DescriptiveOrder>> }
+  order_descriptive?: { blis?: Partial<Record<DecisionFront, DescriptiveOrder>> }
   /** Front F1 and front distance pooled over cases where their headline figure is withheld: descriptive, with its groups and cases. */
-  pooled_descriptive?: { blis?: Partial<Record<DecisionFront, DescriptiveFront>>; stage?: Partial<Record<DecisionFront, DescriptiveFront>> }
+  pooled_descriptive?: { blis?: Partial<Record<DecisionFront, DescriptiveFront>> }
   /** Every decision case, for the front figure and the per-case table. */
   cases?: DecisionCase[]
 }
@@ -464,7 +464,7 @@ export interface DecisionCase {
   isl: number
   osl: number
   points: DecisionCasePoint[]
-  fronts: Record<DecisionFront, { measured: number[]; blis: number[]; stage?: number[] }>
+  fronts: Record<DecisionFront, { measured: number[]; blis: number[] }>
 }
 
 /** The version a summary's shape follows: 5 reads as 3 plus `decisions`. */

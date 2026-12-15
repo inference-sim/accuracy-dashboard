@@ -514,4 +514,4 @@ def test_the_scorer_is_asked_for_the_decision_cases_and_writes_them_beside_the_c
     assert p.returncode == 0, p.stderr
     assert "--decisions" in log.read_text().splitlines()
     doc = json.loads((out / "decision_cases.json").read_text())
-    assert doc["schema"] == 1 and doc["epsilon"] == 0.05 and doc["groups"] == {} and doc["artifact"] is None
+    assert doc["schema"] == 2 and doc["epsilon"] == 0.05 and doc["groups"] == {} and "artifact" not in doc

@@ -53,7 +53,9 @@ import headline as hl  # noqa: E402
 # 5: v3 plus the `decisions` block (schemas/summary.v5.json). v4 (v3 plus coverage.by_source, the configiq source) is a schema of
 # its own and no builder writes it. 6: the same shape as v5 (schemas/summary.v6.json). 7: v6 plus throughput per GPU (#251) as a
 # third metric beside TTFT and TPOT, on every point and in every metric block and headline figure (schemas/summary.v7.json).
-SCHEMA_VERSION = 7
+# 8: v7 with the fitted decision stage removed -- `decisions` drops the `stage` variant, the `artifact` block and
+# `counts.stage_cases` (the stage was the removed `blis front` command); only `blis` is graded (schemas/summary.v8.json).
+SCHEMA_VERSION = 8
 BACKLOG_TOP = 10
 
 

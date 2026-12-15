@@ -55,16 +55,17 @@ SHARDS: dict[str, list[Cmd]] = {
                "orchestrator/baseline/test_clients_fp.py"),
         Cmd("Schema validates the committed render fixture", argv=[
             "python3", "orchestrator/validate_summary.py", "--schema", "schemas/summary.v1.json", "web/testdata/render-fixture.summary.json"]),
-        Cmd("summary.json v7 builder + validator; the committed v7 web fixtures rebuild byte-for-byte; the frozen v6, v5, v3 and v2 ones validate",
+        Cmd("summary.json v8 builder + validator; the committed v8 web fixtures rebuild byte-for-byte; the frozen v7, v6, v5, v3 and v2 ones validate",
             tests=["orchestrator/test_build_summary_v2.py"], sh="""
 python3 orchestrator/test_build_summary_v2.py
 t="$(mktemp -d)"
-python3 orchestrator/build_summary_v2.py --contract orchestrator/ingest/testdata/contract/run-a --out "$t/v7a.json"
-python3 orchestrator/build_summary_v2.py --contract orchestrator/ingest/testdata/contract/run-b --out "$t/v7b.json" --generated-at 2026-10-22T00:00:00Z
-python3 orchestrator/ingest/interned.py expand "$t/v7a.json" "$t/v7a.full.json"
-python3 orchestrator/ingest/interned.py expand "$t/v7b.json" "$t/v7b.full.json"
-cmp "$t/v7a.full.json" web/testdata/render-fixture.v7.summary.json
-cmp "$t/v7b.full.json" web/testdata/render-fixture.v7b.summary.json
+python3 orchestrator/build_summary_v2.py --contract orchestrator/ingest/testdata/contract/run-a --out "$t/v8a.json"
+python3 orchestrator/build_summary_v2.py --contract orchestrator/ingest/testdata/contract/run-b --out "$t/v8b.json" --generated-at 2026-10-22T00:00:00Z
+python3 orchestrator/ingest/interned.py expand "$t/v8a.json" "$t/v8a.full.json"
+python3 orchestrator/ingest/interned.py expand "$t/v8b.json" "$t/v8b.full.json"
+cmp "$t/v8a.full.json" web/testdata/render-fixture.v8.summary.json
+cmp "$t/v8b.full.json" web/testdata/render-fixture.v8b.summary.json
+python3 orchestrator/validate_summary_v2.py web/testdata/render-fixture.v8.summary.json web/testdata/render-fixture.v8b.summary.json
 python3 orchestrator/validate_summary_v2.py web/testdata/render-fixture.v7.summary.json web/testdata/render-fixture.v7b.summary.json
 python3 orchestrator/validate_summary_v2.py web/testdata/render-fixture.v6.summary.json web/testdata/render-fixture.v6b.summary.json
 python3 orchestrator/validate_summary_v2.py web/testdata/render-fixture.v5.summary.json web/testdata/render-fixture.v5b.summary.json
@@ -98,9 +99,9 @@ python3 orchestrator/ingest/contract.py orchestrator/ingest/testdata/contract/ru
         pytest("A prefill/decode SGLang point scored from its schema 2 recipe", "orchestrator/ingest/test_sglang_pd.py"),
         pytest("The database-dump extractor: archive reader, COPY text, pin, extract hash check", "orchestrator/ingest/test_dump_extract.py"),
         pytest("The database-dump lane: skip key, publish gate, merge of the two lanes", "orchestrator/ingest/test_dump_lane.py"),
-        pytest("Decision grades: the three grades, the shared fixture, the stage adapter", "orchestrator/ingest/test_decision_grades.py"),
-        pytest("Decision cases, the stage runner, the decide command, the summary block and the lane's kept cases",
-               "orchestrator/ingest/test_decision_cases.py", "orchestrator/ingest/test_decision_run.py", "orchestrator/ingest/test_decide_cli.py",
+        pytest("Decision grades: the three grades and the shared fixture", "orchestrator/ingest/test_decision_grades.py"),
+        pytest("Decision cases, the decide command, the summary block and the lane's kept cases",
+               "orchestrator/ingest/test_decision_cases.py", "orchestrator/ingest/test_decide_cli.py",
                "orchestrator/ingest/test_decisions_summary.py", "orchestrator/ingest/test_dump_lane_decisions.py",
                "orchestrator/ingest/test_local_score.py"),
         pytest("Stated settings the run set: the field list's status decides, and the exact translations (cpu_offload_gb, moe_backend, ep_size, a removed variable)",
@@ -171,7 +172,6 @@ python3 orchestrator/ingest/contract.py orchestrator/ingest/testdata/contract/ru
 SIMULATOR = [
     "orchestrator/ingest/test_inferencex_client_sim.py",
     "orchestrator/ingest/test_score_real_blis.py",
-    "orchestrator/ingest/test_decision_front_sim.py",
     "orchestrator/ingest/test_pointrecord.py",
     "orchestrator/ingest/test_pointrecord_pd.py",
     "orchestrator/ingest/test_router_configs.py",

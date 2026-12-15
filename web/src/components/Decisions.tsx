@@ -1,12 +1,13 @@
 /**
- * Decision grades, beside the closeness figures: how well BLIS (alone, and with its decision stage) picks the right
- * configurations, not only how close its latencies are. Three small tables, one per grade (front F1, configuration order,
- * front distance), a row per front and one for the mean of the four, BLIS alone beside BLIS with the decision stage. Every
- * figure shows its 95 percent bootstrap interval and the groups and cases behind it; a figure over too few groups is
- * withheld, with its reason (too few groups, or not defined), and keeps its counts. The numbers are the summary's `decisions` block, not recomputed here.
+ * Decision grades, beside the closeness figures: how well BLIS picks the right configurations, not only how close its
+ * latencies are. Three small tables, one per grade (front F1, configuration order, front distance), a row per front and one
+ * for the mean of the four, in a single BLIS column. (The fitted decision stage that once sat beside it, computed by the
+ * removed `blis front` command, is gone.) Every figure shows its 95 percent bootstrap interval and the groups and cases
+ * behind it; a figure over too few groups is withheld, with its reason (too few groups, or not defined), and keeps its
+ * counts. The numbers are the summary's `decisions` block, not recomputed here.
  */
 import { useState } from 'react'
-import { formatCount, formatScore, shortHash } from '../format'
+import { formatCount, formatScore } from '../format'
 import {
   DECISION_FRONTS,
   type DecisionBlock,
@@ -121,10 +122,7 @@ function GradeTable({
               <Term name="decisionFront" />
             </th>
             <th scope="col" className="num">
-              BLIS alone
-            </th>
-            <th scope="col" className="num">
-              <Term name="decisionStage" />
+              BLIS
             </th>
           </tr>
         </thead>
@@ -133,7 +131,6 @@ function GradeTable({
             <tr key={r}>
               <th scope="row">{rowLabel(r)}</th>
               <Cell b={variants.blis?.[r][grade]} extra={extra?.(variants.blis, r)} />
-              <Cell b={variants.stage?.[r][grade]} extra={extra?.(variants.stage, r)} />
             </tr>
           ))}
         </tbody>
@@ -206,7 +203,7 @@ function dcell(b: DescriptiveOrder | undefined) {
 
 /** Configuration order where fewer than the minimum number of groups have an ordered pair: shown, with its counts, and labelled. */
 function DescriptiveOrderTable({ d }: { d: NonNullable<Decisions['order_descriptive']> }) {
-  const fronts = DECISION_FRONTS.filter((f) => d.blis?.[f] || d.stage?.[f])
+  const fronts = DECISION_FRONTS.filter((f) => d.blis?.[f])
   if (fronts.length === 0) return null
   return (
     <div className="tscroll gradebox dec-box">
@@ -225,10 +222,7 @@ function DescriptiveOrderTable({ d }: { d: NonNullable<Decisions['order_descript
               <Term name="decisionFront" />
             </th>
             <th scope="col" className="num">
-              BLIS alone
-            </th>
-            <th scope="col" className="num">
-              <Term name="decisionStage" />
+              BLIS
             </th>
           </tr>
         </thead>
@@ -237,7 +231,6 @@ function DescriptiveOrderTable({ d }: { d: NonNullable<Decisions['order_descript
             <tr key={f}>
               <th scope="row">{f}</th>
               {dcell(d.blis?.[f])}
-              {dcell(d.stage?.[f])}
             </tr>
           ))}
         </tbody>
@@ -246,17 +239,9 @@ function DescriptiveOrderTable({ d }: { d: NonNullable<Decisions['order_descript
   )
 }
 
-/** When the decision stage answered fewer cases than BLIS alone is graded on, the two columns are not over the same cases: say so. */
-function stageCoverage(d: Decisions): React.ReactNode {
-  const staged = d.counts.stage_cases
-  if (typeof staged !== 'number' || staged >= d.counts.cases) return null
-  return (
-    <p className="context dec-cover">
-      The decision stage answered {formatCount(staged)} of the {formatCount(d.counts.cases)} cases; the other{' '}
-      {formatCount(d.counts.cases - staged)} were not sent to it: a chip the stage's training table does not hold, or a model with no catalog graph to count its size from. They are graded for BLIS alone
-      only. The “with decision stage” figures are over those {formatCount(staged)} cases and the “BLIS alone” figures over all of them.
-    </p>
-  )
+/** The stage column is gone; there is no cross-variant coverage caveat to show. */
+function stageCoverage(_d: Decisions): React.ReactNode {
+  return null
 }
 
 /** Plain-words definitions, each with a one-line example. */
@@ -331,7 +316,7 @@ function Panel({
 }: {
   c: DecisionCase
   front: DecisionFront
-  variant: 'measured' | 'blis' | 'stage'
+  variant: 'measured' | 'blis'
   title: string
   onActive: (text: string | null) => void
 }) {
@@ -420,7 +405,6 @@ function FrontFigure({ cases, epsilon }: { cases: DecisionCase[]; epsilon: numbe
   const [front, setFront] = useState<DecisionFront>('XI')
   const [active, setActive] = useState<string | null>(null)
   const c = (cases.find((k) => k.key === key) ?? cases[0])!
-  const hasStage = c.fronts[front].stage !== undefined
   return (
     <div className="dec-fig">
       <h3 className="dec-h3">The fronts, case by case</h3>
@@ -447,12 +431,7 @@ function FrontFigure({ cases, epsilon }: { cases: DecisionCase[]; epsilon: numbe
       </div>
       <div className="dec-panels">
         <Panel c={c} front={front} variant="measured" title="Measured front" onActive={setActive} />
-        <Panel c={c} front={front} variant="blis" title="BLIS alone" onActive={setActive} />
-        {hasStage ? (
-          <Panel c={c} front={front} variant="stage" title="With decision stage" onActive={setActive} />
-        ) : (
-          <p className="context">The decision stage did not answer this case.</p>
-        )}
+        <Panel c={c} front={front} variant="blis" title="BLIS" onActive={setActive} />
       </div>
       <p className="dec-readout" aria-hidden="true">
         {active ?? 'Hover over or focus a point (Tab moves between them) to read its configuration and figures here.'}
@@ -469,7 +448,6 @@ function CasePoints({ c, front }: { c: DecisionCase; front: DecisionFront }) {
   const f = c.fronts[front]
   const m = new Set(f.measured)
   const b = new Set(f.blis)
-  const st = f.stage ? new Set(f.stage) : null
   return (
     <details className="dec-points">
       <summary>Points of this case, with the {front} front each is on</summary>
@@ -486,8 +464,7 @@ function CasePoints({ c, front }: { c: DecisionCase; front: DecisionFront }) {
               <th scope="col" className="num">predicted I</th>
               <th scope="col" className="num">predicted T (s)</th>
               <th scope="col">on measured front</th>
-              <th scope="col">on BLIS alone's front</th>
-              <th scope="col">on the stage's front</th>
+              <th scope="col">on BLIS's front</th>
             </tr>
           </thead>
           <tbody>
@@ -503,7 +480,6 @@ function CasePoints({ c, front }: { c: DecisionCase; front: DecisionFront }) {
                 <td className="num">{p.predicted ? fmtNum(p.predicted.t) : '—'}</td>
                 <td>{yes(m.has(n))}</td>
                 <td>{yes(b.has(n))}</td>
-                <td>{st ? yes(st.has(n)) : '—'}</td>
               </tr>
             ))}
           </tbody>
@@ -528,18 +504,8 @@ export function DecisionGrades({ d }: { d: Decisions }) {
         {formatCount(d.counts.groups)} groups, {formatCount(d.counts.cases)} cases and {formatCount(d.counts.points)} points.
       </p>
       <p className="context dec-pin">
-        {d.artifact ? (
-          <>
-            Decision stage pinned to training data <code>{shortHash(d.artifact.training_data_hash)}</code>, written at commit{' '}
-            <code>{shortHash(d.artifact.writer_commit, 7)}</code>. Dominance tolerance ε = {formatScore(d.epsilon)}: one point
-            beats another only if it is better by more than that on every objective.
-          </>
-        ) : (
-          <>
-            No decision-stage artifact is pinned in this run. Dominance tolerance ε = {formatScore(d.epsilon)}: one point beats
-            another only if it is better by more than that on every objective.
-          </>
-        )}
+        Dominance tolerance ε = {formatScore(d.epsilon)}: one point beats another only if it is better by more than that on
+        every objective.
       </p>
       <Definitions />
       <GradeTables coverage={stageCoverage(d)} variants={d.variants} title="mean over model-GPU groups" heading="Mean over model–GPU groups" note={
@@ -551,9 +517,9 @@ export function DecisionGrades({ d }: { d: Decisions }) {
       {d.pooled && (
         <GradeTables coverage={stageCoverage(d)} descriptive={d.order_descriptive} variants={d.pooled} title="pooled over cases" heading="Pooled over cases" note={
           <>
-            The way the decision stage's own artifact grades its held-out cases: front F1 is the mean over cases, each case counting
-            once; configuration order is the share of all the cases' ordered pairs together, so a case with many ordered pairs
-            weighs more; front distance is the mean over the cases where it is defined. The interval resamples model-chip groups.
+            Each case counts once: front F1 is the mean over cases; configuration order is the share of all the cases' ordered
+            pairs together, so a case with many ordered pairs weighs more; front distance is the mean over the cases where it is
+            defined. The interval resamples model-chip groups.
           </>
         } />
       )}

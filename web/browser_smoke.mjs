@@ -204,13 +204,13 @@ try {
   }
 
   // The decision-grades page with fronts: serve the version 5 test fixture as the latest summary (the committed data holds no
-  // decision grades), then use the figure the way a reader does: the three panels, a front button, the case dropdown, and a
-  // point reached from the keyboard whose title names its configuration.
+  // decision grades), then use the figure the way a reader does: the two panels (measured and BLIS; the fitted decision stage
+  // is gone), a front button, the case dropdown, and a point reached from the keyboard whose title names its configuration.
   const fixture = await readFile(join(process.cwd(), 'testdata', 'render-fixture.v5.fronts.summary.json'), 'utf8')
   await page.route('**/data/latest/summary.json', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: fixture }))
   await page.goto(`${BASE}/?decisions-fixture#/?view=details`, { waitUntil: 'networkidle', timeout: 30000 })
   await page.waitForSelector('.dec-panels figure', { timeout: 10000 }).catch(() => {})
-  if ((await page.$$('.dec-panels figure')).length !== 3) problems.push('decision figure: expected three panels (measured, BLIS alone, stage)')
+  if ((await page.$$('.dec-panels figure')).length !== 2) problems.push('decision figure: expected two panels (measured, BLIS)')
   await page.click('.dec-fbtn:text-is("XT")')
   const label = await page.getAttribute('.dec-panels svg', 'aria-label')
   if (!label || !label.includes('XT front')) problems.push(`decision figure: choosing XT did not redraw the figure (${label})`)
@@ -219,7 +219,7 @@ try {
   if (options.length !== 2) problems.push(`decision figure: expected two cases in the dropdown, found ${options.length}`)
   else await options[1].click()
   await page.waitForTimeout(150)
-  if ((await page.$$('.dec-panels figure')).length !== 2) problems.push('decision figure: a case the stage did not answer should draw two panels')
+  if ((await page.$$('.dec-panels figure')).length !== 2) problems.push('decision figure: every case draws two panels (measured, BLIS)')
   const mark = await page.$('.dec-panels .dec-mark')
   if (!mark) problems.push('decision figure: no point drawn')
   else {

@@ -78,7 +78,7 @@ The six files (and the optional `decision_cases.json`) are specified in `orchest
 
 ## 8. Decision grades
 
-Beside each point's closeness, the harness grades decisions (design v5.0.0, section 15.6): whether BLIS and its decision stage pick the configurations that are on the measured front of a model, chip, precision and workload. `cli.py score --decisions`, which `harness/run.sh` passes, writes each scored single-turn point's decision record into its facets, forms the decision cases and runs `blis front` over each, and writes `decision_cases.json` beside the contract. The summary (version 5) carries the grades as an aggregate over cases and model-chip groups, never per point. [Decision grades](decision-grades.md) says how.
+Beside each point's closeness, the harness grades decisions (design v5.0.0, section 15.6): whether BLIS picks the configurations that are on the measured front of a model, chip, precision and workload. `cli.py score --decisions`, which `harness/run.sh` passes, writes each scored single-turn point's decision record into its facets, forms the decision cases from those facets, and writes `decision_cases.json` beside the contract. The summary carries the grades as an aggregate over cases and model-chip groups, never per point. (An earlier release also graded a fitted decision stage, computed by `blis front`; that stage is gone and the dashboard no longer invokes `blis front`.) [Decision grades](decision-grades.md) says how.
 
 ## 9. Commit distance and the funnels
 

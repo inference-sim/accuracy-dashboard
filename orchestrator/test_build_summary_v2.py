@@ -149,12 +149,12 @@ def test_the_built_summary_is_schema_valid_and_byte_identical_on_rebuild():
     assert vs2.problems(interned.loads(a)) == []   # the published text holds its repeated blocks once (interned.py)
 
 
-def test_a_v7_point_carrying_the_deprecated_estimate_fields_still_validates():
+def test_a_point_carrying_the_deprecated_estimate_fields_still_validates():
     # blis estimate was removed (inference-sim#3026); the builder no longer writes these fields, but
-    # already-published snapshots carry them. The v7 schema keeps estimate*/estimate_error_pct/
+    # already-published snapshots carry them. The current schema keeps estimate*/estimate_error_pct/
     # estimate_shape/estimate_shape_reason optional so a rollback-restored snapshot still validates.
     doc = _build()
-    assert doc["schema_version"] == 7
+    assert doc["schema_version"] == b2.SCHEMA_VERSION
     pt = _points(doc)[0]
     pt["estimate"] = {"ttft_ms": 1234.5, "tpot_ms": 6.7, "tput_per_gpu": 900.0}
     pt["estimate_error_pct"] = {"ttft": 1.2, "tpot": -3.4, "tput": 5.6}
