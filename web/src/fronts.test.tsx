@@ -1,8 +1,8 @@
 /**
- * The fronts on the decision-grades page: a per-case figure of the measured front beside the front BLIS alone predicts and the
- * front it predicts with the decision stage, the two aggregations, and the plain-words
- * definitions. These read what a visitor reads (the page's text and the figure's marks), not its markup. The fixture holds two
- * cases: the first has both variants, the second only BLIS alone.
+ * The fronts on the decision-grades page: a per-case figure of the measured front beside the front BLIS predicts, the two
+ * aggregations, and the plain-words definitions. The fitted decision stage (the removed `blis front` command) is gone, so
+ * each case draws two panels (measured and BLIS) and an older fixture's `stage` is ignored. These read what a visitor reads
+ * (the page's text and the figure's marks), not its markup.
  */
 import { describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -59,24 +59,22 @@ describe('the two aggregations', () => {
 
 describe('the front figure', () => {
   const h = html(validateSummary(raw()))
-  const [measured, blis, stage] = panels(h)
+  const [measured, blis] = panels(h)
 
-  it('draws the measured front, BLIS alone and the stage side by side, XI first', () => {
-    expect(panels(h)).toHaveLength(3)
+  it('draws the measured front beside BLIS, XI first, and no decision-stage panel', () => {
+    expect(panels(h)).toHaveLength(2)
     expect(measured).toContain('Measured front')
-    expect(blis).toContain('BLIS alone')
-    expect(stage).toContain('With decision stage')
+    expect(blis).toContain('BLIS')
+    expect(decisions(h)).not.toContain('With decision stage')
     expect(measured).toContain('XI front')
   })
 
   it('marks a point by whether the measured and the predicted front hold it', () => {
-    // measured XI front {1,2,3,4,5}; BLIS alone {1,2,5,7}; stage {1,2,3,4,5}
+    // measured XI front {1,2,3,4,5}; BLIS {1,2,5,7}
     expect(count(measured!, 'both')).toBe(5)
     expect(count(blis!, 'both')).toBe(3)
     expect(count(blis!, 'extra')).toBe(1)
     expect(count(blis!, 'missed')).toBe(2)
-    expect(count(stage!, 'both')).toBe(5)
-    expect(count(stage!, 'extra') + count(stage!, 'missed')).toBe(0)
   })
 
   it("gives each point's configuration, concurrency and measured figures on hover and to a screen reader", () => {
@@ -88,8 +86,8 @@ describe('the front figure', () => {
     expect((blis!.match(/tabindex="0"/g) ?? []).length).toBe(9)       // every point can be reached from the keyboard
   })
 
-  it('shows the predicted front of each variant but no grade of the case: a grade is published only as an aggregate', () => {
-    for (const panel of [blis!, stage!]) expect(text(panel)).not.toMatch(/F1|order \d|distance \d/)
+  it('shows the predicted front but no grade of the case: a grade is published only as an aggregate', () => {
+    expect(text(blis!)).not.toMatch(/F1|order \d|distance \d/)
   })
 
   it('offers the four fronts and the cases as controls', () => {
@@ -99,12 +97,12 @@ describe('the front figure', () => {
     expect(text(d)).toContain('qwen3.5 · h200 · fp8 · 1024→1024')
   })
 
-  it('says so, and draws two panels, for a case the stage did not answer', () => {
+  it('draws the same two panels for every case, whatever an older fixture carried', () => {
     const doc = raw()
     doc.decisions.cases.reverse()
     const d = decisions(html(validateSummary(doc)))
     expect(panels(html(validateSummary(doc)))).toHaveLength(2)
-    expect(text(d)).toContain('The decision stage did not answer this case.')
+    expect(text(d)).not.toContain('The decision stage did not answer this case.')
   })
 })
 
@@ -120,7 +118,7 @@ describe('configuration order under the minimum number of groups', () => {
       const t = text(orderTable(agg))
       expect(t).toContain('too few groups')
       expect(t).not.toMatch(/\b\d\.\d\d\b/)
-      expect((t.match(/too few groups/g) ?? []).length).toBe(10)           // five rows, two variants
+      expect((t.match(/too few groups/g) ?? []).length).toBe(5)            // five rows, one variant (BLIS)
     }
   })
 
@@ -128,10 +126,8 @@ describe('configuration order under the minimum number of groups', () => {
     const i = d.indexOf('aria-label="configuration order, descriptive, pooled over cases"')
     const t = text(d.slice(i, d.indexOf('</table>', i)))
     expect(t).toContain('descriptive: fewer than 10 model–GPU groups; not a headline')
-    expect(t).toContain('0.82 (0.70 to 0.92) 7 groups · 56 ordered pairs · 9 cases')         // BLIS alone, XI
-    expect(t).toContain('0.89 (0.77 to 0.99) 7 groups · 56 ordered pairs · 9 cases')         // the stage, XI
+    expect(t).toContain('0.82 (0.70 to 0.92) 7 groups · 56 ordered pairs · 9 cases')         // BLIS, XI
     for (const f of ['XI', 'XT', 'IT', 'XIT']) expect(t).toContain(f)
-    expect(t).toContain('no ordered pair')                                                    // the stage has none on XIT here
   })
 
   it('has no descriptive row when the summary gives none, and the label is then absent', () => {
@@ -175,12 +171,12 @@ describe('the points of a case, for a reader who does not use the figure', () =>
     expect(text(rows[6]!)).toMatch(/PD\[1xP:tp8ep1\+1xD:tp8ep8dpa\] 4 500 70\.0 0\.600 — — —/)   // no prediction: dashes
   })
 
-  it('says for each point whether it is on the measured, BLIS-alone and stage front of the chosen front', () => {
-    // XI: measured {1,2,3,4,5}, BLIS alone {1,2,5,7}, stage {1,2,3,4,5}
+  it('says for each point whether it is on the measured and BLIS front of the chosen front', () => {
+    // XI: measured {1,2,3,4,5}, BLIS {1,2,5,7}
     const cells = rows.map((r) => [...r.matchAll(/<td>(yes|no|—)<\/td>/g)].map((m) => m[1]))
     expect(cells.map((c) => c[0]).join(',')).toBe('no,yes,yes,yes,yes,yes,no,no,no')
     expect(cells.map((c) => c[1]).join(',')).toBe('no,yes,yes,no,no,yes,no,yes,no')
-    expect(cells.map((c) => c[2]).join(',')).toBe('no,yes,yes,yes,yes,yes,no,no,no')
+    expect(cells.every((c) => c.length === 2)).toBe(true)      // two columns now: measured and BLIS (no stage)
   })
 
   it('is a table a screen reader can navigate: a caption-less table with a label, column headers and row headers', () => {
@@ -205,23 +201,6 @@ describe('the readout and the marks', () => {
   })
   it('gives each mark a focus ring of its own, drawn as a shape, because an outline on an SVG group does not show in every browser', () => {
     expect((panels(html(validateSummary(raw())))[1]!.match(/class="dec-ring"/g) ?? []).length).toBe(9)
-  })
-})
-
-describe('when the stage answers fewer cases than BLIS alone is graded on', () => {
-  it('says so beside both aggregations, with the two counts', () => {
-    const doc = raw()
-    doc.decisions.counts.cases = 21
-    doc.decisions.counts.stage_cases = 18
-    const t = text(decisions(html(validateSummary(doc))))
-    expect(t.match(/The decision stage answered 18 of the 21 cases/g)).toHaveLength(2)
-    expect(t).toContain('a chip the stage\'s training table does not hold, or a model with no catalog graph')
-    expect(t).toContain('graded for BLIS alone')
-  })
-  it('says nothing when the stage answered them all', () => {
-    const doc = raw()
-    doc.decisions.counts.stage_cases = doc.decisions.counts.cases
-    expect(text(decisions(html(validateSummary(doc))))).not.toContain('The decision stage answered')
   })
 })
 

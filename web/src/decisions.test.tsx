@@ -1,8 +1,8 @@
 /**
- * The decision grades (summary version 5): a section beside the closeness figures with the front F1, the configuration order and
- * the front distance, BLIS alone and with its decision stage. These tests read what a visitor reads (the page's text), not its
- * markup. The fixture holds one withheld row (stage, XIT), one approximate figure (BLIS alone, IT order) and one distance
- * with undefined cases (BLIS alone, XT).
+ * The decision grades: a section beside the closeness figures with the front F1, the configuration order and the front
+ * distance, for BLIS. The fitted decision stage (the removed `blis front` command) is gone: only `blis` is shown, and an
+ * older snapshot's `stage`/`artifact` are ignored. These tests read what a visitor reads (the page's text), not its markup.
+ * The fixture holds one approximate figure (IT order) and one distance with undefined cases (XT).
  */
 import { describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -61,10 +61,8 @@ describe('a version 5 snapshot', () => {
 
   it('shows the figures with their intervals and counts', () => {
     const t = section(render(v5()).html)
-    // BLIS alone, XI front F1: 0.71 over 34 groups and 61 cases, interval 0.65 to 0.77
+    // BLIS, XI front F1: 0.71 over 34 groups and 61 cases, interval 0.65 to 0.77
     expect(t).toContain('0.71 (0.65 to 0.77) 34 groups · 61 cases')
-    // with the decision stage, XI: 0.84 (0.79 to 0.89)
-    expect(t).toContain('0.84 (0.79 to 0.89)')
     // the all-points reference and the parts sit under the F1
     expect(t).toContain('all points 0.52 · precision 0.70 · recall 0.76')
     // configuration order and front distance are there too
@@ -75,7 +73,9 @@ describe('a version 5 snapshot', () => {
   })
 
   it('withholds a figure over too few groups, naming that reason, and still shows its counts', () => {
-    const t = section(render(v5()).html)
+    const doc = raw('render-fixture.v5.decisions.summary.json')
+    Object.assign(doc.decisions.variants.blis.XI.f1, { mean: null, lo: null, hi: null, reason: 'too few groups', n_groups: 7, n_cases: 11 })
+    const t = section(render(validateSummary(doc)).html)
     expect(t).toContain('too few groups 7 groups · 11 cases')
   })
 
@@ -94,13 +94,12 @@ describe('a version 5 snapshot', () => {
     expect(t).toContain('31 groups · 57 cases · 4 not defined')
   })
 
-  it('names the pinned decision-stage artifact in short form, and the tolerance', () => {
+  it('shows the dominance tolerance and names no decision stage or artifact', () => {
     const t = section(render(v5()).html)
-    expect(t).toContain('5d41402a')
-    expect(t).not.toContain('5d41402abc4b')
-    expect(t).toContain('9f2c1ab')
-    expect(t).not.toContain('9f2c1ab07d')
     expect(t).toContain('ε = 0.05')
+    expect(t).not.toContain('decision stage')
+    expect(t).not.toContain('training data')         // the stage artifact's pin clause is gone
+    expect(t).not.toContain('With decision stage')
   })
 
   it('says what the numbers cover', () => {
@@ -110,11 +109,12 @@ describe('a version 5 snapshot', () => {
     expect(t).toContain('95 percent bootstrap interval over groups')
   })
 
-  it('says so when no artifact is pinned', () => {
+  it('ignores an older snapshot\'s stage variant and artifact, rendering BLIS alone', () => {
     const doc = raw('render-fixture.v5.decisions.summary.json')
-    doc.decisions.artifact = null
+    expect(doc.decisions.variants.stage).toBeDefined()   // the v5 fixture still carries a stage variant
     const t = section(render(validateSummary(doc)).html)
-    expect(t).toContain('No decision-stage artifact is pinned')
+    expect(t).not.toContain('With decision stage')
+    expect(t).toContain('0.71 (0.65 to 0.77) 34 groups · 61 cases')   // the BLIS figure still renders
   })
 
   it('shows a withheld block whose mean is null even with no reason given', () => {
@@ -162,7 +162,7 @@ describe('a malformed decisions block fails loud in the loader', () => {
 
   it('on a block that is not an object, and on one missing a front or a grade', () => {
     expect(broken((d) => (d.variants = null))).toThrow(/decisions\.variants/)
-    expect(broken((d) => delete d.variants.stage.IT)).toThrow(/decisions\.variants\.stage\.IT/)
+    expect(broken((d) => delete d.variants.blis.IT)).toThrow(/decisions\.variants\.blis\.IT/)
     expect(broken((d) => delete d.variants.blis.mean.order)).toThrow(/decisions\.variants\.blis\.mean\.order/)
   })
 
@@ -170,10 +170,6 @@ describe('a malformed decisions block fails loud in the loader', () => {
     expect(broken((d) => (d.variants.blis.XI.f1.mean = '0.7'))).toThrow(/f1\.mean/)
     expect(broken((d) => (d.variants.blis.XI.f1.approximate = 'yes'))).toThrow(/f1\.approximate/)
     expect(broken((d) => delete d.variants.blis.XI.f1.n_groups)).toThrow(/f1\.n_groups/)
-  })
-
-  it('on an artifact that is neither null nor a pinned record', () => {
-    expect(broken((d) => (d.artifact = { dir: 'x', writer_commit: 'abc' }))).toThrow(/training_data_hash/)
   })
 })
 
@@ -204,7 +200,7 @@ describe('formatting and glossary', () => {
   })
 
   it('has a plain definition for each decision term', () => {
-    for (const k of ['decisionF1', 'decisionOrder', 'decisionDistance', 'decisionFront', 'decisionStage']) {
+    for (const k of ['decisionF1', 'decisionOrder', 'decisionDistance', 'decisionFront']) {
       expect(GLOSSARY[k]!.definition.length).toBeGreaterThan(40)
     }
   })

@@ -14,9 +14,10 @@ import { DECISION_FRONTS, DECISION_GRADES, hasV3Shape, type Summary } from './ty
 export class SummaryLoadError extends Error {}
 
 /** The summary versions this build renders. Version 5 is version 3 plus the optional `decisions`
- *  block; version 7 adds throughput per GPU (`tput`) beside TTFT and TPOT, shown wherever the tabs show the latencies (#251).
- *  Version 6 is kept here so snapshots published at that version still load. */
-export const ACCEPTED_SCHEMA_VERSIONS: readonly unknown[] = [1, 2, 3, 5, 6, 7]
+ *  block; version 7 adds throughput per GPU (`tput`) beside TTFT and TPOT, shown wherever the tabs show the latencies (#251);
+ *  version 8 removes the fitted decision stage from `decisions` (only `blis` is graded). Earlier versions are kept here so
+ *  snapshots published at them still load. */
+export const ACCEPTED_SCHEMA_VERSIONS: readonly unknown[] = [1, 2, 3, 5, 6, 7, 8]
 
 /** The current snapshot (CI keeps data/latest/ pointing at the newest run). */
 export const SUMMARY_URL = 'data/latest/summary.json'
@@ -141,23 +142,19 @@ function validateDecisions(
     if (typeof v !== 'number' || !Number.isFinite(v)) bad(path, nullable ? 'is not a number or null' : 'is not a number')
   }
   const d = obj(raw, 'decisions')
-  need(d, ['schema', 'epsilon', 'min_groups', 'case_rule', 'counts', 'artifact', 'variants'], 'decisions')
+  // The fitted decision stage (the removed `blis front` command) is gone: no `stage` variant and no `artifact`. An older
+  // snapshot may still carry both; they are ignored here and by the page, which renders `blis` alone.
+  need(d, ['schema', 'epsilon', 'min_groups', 'case_rule', 'counts', 'variants'], 'decisions')
   for (const k of ['schema', 'epsilon', 'min_groups']) num(d[k], `decisions.${k}`)
   const rule = obj(d.case_rule, 'decisions.case_rule')
   for (const k of ['min_configs', 'min_concurrencies']) num(rule[k], `decisions.case_rule.${k}`)
   const counts = obj(d.counts, 'decisions.counts')
   for (const k of ['cases', 'groups', 'points']) num(counts[k], `decisions.counts.${k}`)
-  if (d.artifact !== null) {
-    const a = obj(d.artifact, 'decisions.artifact')
-    for (const k of ['dir', 'training_data_hash', 'writer_commit']) {
-      if (typeof a[k] !== 'string') bad(`decisions.artifact.${k}`, 'is not a string')
-    }
-  }
   validateVariants(obj(d.variants, 'decisions.variants'), 'decisions.variants', obj, need, num, bad)
   if (d.pooled !== undefined) validateVariants(obj(d.pooled, 'decisions.pooled'), 'decisions.pooled', obj, need, num, bad)
   if (d.order_descriptive !== undefined) {
     const od = obj(d.order_descriptive, 'decisions.order_descriptive')
-    for (const v of ['blis', 'stage']) {
+    for (const v of ['blis']) {
       if (od[v] === undefined) continue
       const fr = obj(od[v], `decisions.order_descriptive.${v}`)
       for (const f of Object.keys(fr)) {
@@ -170,7 +167,7 @@ function validateDecisions(
   }
   if (d.pooled_descriptive !== undefined) {
     const pd = obj(d.pooled_descriptive, 'decisions.pooled_descriptive')
-    for (const v of ['blis', 'stage']) {
+    for (const v of ['blis']) {
       if (pd[v] === undefined) continue
       const fr = obj(pd[v], `decisions.pooled_descriptive.${v}`)
       for (const f of Object.keys(fr)) {
@@ -215,7 +212,7 @@ function validateVariants(
   num: (v: unknown, path: string, nullable?: boolean) => void,
   bad: (path: string, what: string) => never,
 ): void {
-  for (const name of ['blis', 'stage']) {
+  for (const name of ['blis']) {
     if (variants[name] === undefined) continue   // a variant is written only when some case gave it
     const variant = obj(variants[name], `${where}.${name}`)
     for (const row of [...DECISION_FRONTS, 'mean']) {

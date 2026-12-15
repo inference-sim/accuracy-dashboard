@@ -9,8 +9,8 @@ With e = log(1 + epsilon), a point is better than another by more than the toler
 by more than e, in oriented log units, on every objective of that front. A point is on a front unless some other
 point is better than it by more than the tolerance.
 
-Three grades are computed per case, per front and per variant ("blis" is the simulator alone, "stage" is the
-simulator with the decision stage):
+Three grades are computed per case, per front and per variant. Only "blis" (the simulator alone) is graded now; the
+variant layer is kept so a future second predictor can be graded beside it:
 
   front F1        precision, recall and F1 of the predicted front against the measured front, beside the F1 of
                   the rule that calls every point a front point.
@@ -28,7 +28,8 @@ Comparisons of logs carry a slack of TOL (1e-12), so that a difference that is e
 and a sum that is tied in exact arithmetic is a tie, whatever the rounding of log().
 
 `aggregate` publishes the grades over cases and model-chip groups, with percentile bootstrap intervals that resample
-groups. `stage_from_front_report` turns the JSON of `blis front --all-pairs` into the stage input of `grade_case`.
+groups. Only the simulator alone ("blis") is graded; the fitted decision stage (the removed `blis front` command) is gone,
+and `VARIANTS` is kept as a tuple so a future second predictor can be added back without re-plumbing the aggregation.
 """
 from __future__ import annotations
 
@@ -43,7 +44,7 @@ TOO_FEW_GROUPS = "too few groups"
 BOOT_B = 4000
 BOOT_SEED = 20261201
 APPROX_BELOW_GROUPS = 30  # design 11.8
-VARIANTS = ("blis", "stage")
+VARIANTS = ("blis",)
 GRADE_NAMES = ("f1", "f1_all", "precision", "recall", "order", "distance")
 
 
@@ -104,15 +105,13 @@ def grade_case(case: Mapping, stage: Mapping | None = None, eps: float = DEFAULT
            "points": [{"name": str, "config": str, "conc": int,
                        "measured": {"x": float, "i": float, "t": float},
                        "predicted": {"x": float|None, "i": float|None, "t": float|None} | None}, ...]}
-    stage (or case["stage"] when not given): None, or
-           {"on_front": {front: [names]}, "p": {front: [{"a", "b", "p_a_dominates_b"[, "p_b_dominates_a"]}]}}
-    The stage variant is graded on the fronts named in stage["on_front"]; a point on no list is off the front, a
-    pair absent from stage["p"] is not named.
+    stage: reserved. Only the simulator alone ("blis") is graded; the fitted decision stage (the removed `blis front`
+    command) is gone. The parameter is kept as the seam for a future second predictor: a non-None value is refused
+    until the grader learns to grade one, rather than being silently dropped.
 
-    Returns {"key", "group", "points", "variants": {"blis": {front: grade}, "stage": {front: grade}}} where a grade
-    is {"points", "measured_front", "predicted_front" (sizes), "measured_names", "predicted_names",
-    "precision", "recall", "f1", "f1_all", "order": {"correct", "eligible", "share"}, "eligible_pairs":
-    [{"winner", "loser"}], "distance"}. The "stage" variant is absent when there is no stage block.
+    Returns {"key", "group", "points", "variants": {"blis": {front: grade}}} where a grade is {"points",
+    "measured_front", "predicted_front" (sizes), "measured_names", "predicted_names", "precision", "recall", "f1",
+    "f1_all", "order": {"correct", "eligible", "share"}, "eligible_pairs": [{"winner", "loser"}], "distance"}.
     """
     e = math.log1p(eps)
     pts = list(case["points"])
@@ -121,8 +120,10 @@ def grade_case(case: Mapping, stage: Mapping | None = None, eps: float = DEFAULT
     names = [p["name"] for p in pts]
     if len(set(names)) != len(names):
         raise ValueError("two points of a case share a name")
-    if stage is None:
-        stage = case.get("stage")
+    if stage is not None:
+        raise ValueError("grade_case no longer grades a second (stage) variant; pass stage=None")
+    # A case may still carry a `stage` block (the shared cases.json fixture keeps one for inference-sim's own tests);
+    # it is ignored here rather than read, now that the decision stage is gone.
     key = case.get("key", case.get("name", ""))
     meas = {p["name"]: oriented(p["measured"]) for p in pts}
     pred = {p["name"]: oriented(p.get("predicted")) for p in pts}
@@ -143,31 +144,13 @@ def grade_case(case: Mapping, stage: Mapping | None = None, eps: float = DEFAULT
 
         out["variants"]["blis"][front] = _grade(len(pts), measured, pairs, mv, front_members(pv, e), blis_named)
 
-    if stage is not None:
-        out["variants"]["stage"] = {}
-        known = set(names)
-        for front, flagged in stage.get("on_front", {}).items():
-            if front not in FRONTS:
-                raise ValueError(f"stage names an unknown front {front!r}")
-            if not set(flagged) <= known:
-                raise ValueError(f"stage places {sorted(set(flagged) - known)} on {front}, not points of the case")
-            probs = _stage_probs(stage.get("p", {}).get(front, []), known)
-            mv = {n: _vec(meas[n], front) for n in names}
-            measured = front_members(mv, e)
-            pairs = _eligible_pairs(pts, mv, e)
-
-            def named(w: str, l: str, probs=probs) -> bool:
-                a, b = probs.get((w, l)), probs.get((l, w))
-                return a is not None and b is not None and a > b
-
-            out["variants"]["stage"][front] = _grade(len(pts), measured, pairs, mv, set(flagged), named)
     return out
 
 
 def _grade(n_points: int, measured: set[str], pairs: Sequence[tuple[str, str]], mv: Mapping[str, Sequence[float]],
            pset: set[str], named) -> dict:
     """The grades of one variant on one front: `pset` the predicted front, `named(winner, loser)` whether the variant names the
-    winner of an eligible pair. The simulator alone and the stage are built by this one function, so the two have one shape."""
+    winner of an eligible pair. Every variant is built by this one function, so they share one shape."""
     g = {"points": n_points, "measured_front": len(measured), "predicted_front": len(pset),
          "measured_names": sorted(measured), "predicted_names": sorted(pset)}
     g.update(_f1(pset, measured, n_points))
@@ -190,19 +173,6 @@ def _eligible_pairs(pts: Sequence[Mapping], mv: Mapping[str, Sequence[float]], e
             elif _beats(mv[b["name"]], mv[a["name"]], e):
                 out.append((b["name"], a["name"]))
     return out
-
-
-def _stage_probs(entries: Sequence[Mapping], known: set[str]) -> dict[tuple[str, str], float]:
-    probs: dict[tuple[str, str], float] = {}
-    for en in entries:
-        a, b = en["a"], en["b"]
-        if a not in known or b not in known:
-            raise ValueError(f"stage gives a pair ({a!r}, {b!r}) that is not points of the case")
-        if en.get("p_a_dominates_b") is not None:
-            probs[(a, b)] = en["p_a_dominates_b"]
-        if en.get("p_b_dominates_a") is not None:
-            probs[(b, a)] = en["p_b_dominates_a"]
-    return probs
 
 
 def group_of(key: str) -> str:
@@ -319,7 +289,8 @@ def _group_draws(used: Sequence[Mapping], stat, boot: int, seed: int) -> tuple[f
 
 
 def _pooled_stat(cases: Sequence[Mapping], variant: str, front: str, name: str) -> float | None:
-    """One pooled figure over `cases`, as the stage artifact's `chosen.grades` pools its held-out cases: front F1 (and its
+    """One pooled figure over `cases`, pooling each case once (the convention the fitted decision stage's own held-out grades
+    used before it was removed): front F1 (and its
     parts, and the all-points reference) is the mean over the cases, each case counting once; configuration order is the share
     over all the cases' eligible pairs together (named pairs over eligible pairs), so a case with more ordered pairs weighs more;
     front distance is the mean over the cases where it is defined. None when no case gives a value."""
@@ -427,47 +398,3 @@ def descriptive_pooled(case_grades: Sequence[Mapping], min_groups: int = 10, boo
                     "mean": _pooled_stat(used, variant, front, name), "lo": lo, "hi": hi,
                     "n_groups": len(groups), "n_cases": len(used), "undefined": len(on_front) - len(used)}
     return out
-
-
-# ------------------------------------------------------------------------------------------------- the stage adapter
-
-REPORT_SCHEMA = 2
-
-
-def stage_from_front_report(report: dict) -> dict:
-    """Turn the JSON `blis front --all-pairs` prints into the stage input of `grade_case`.
-
-    The shape is the Go type frontReport in cmd/front_command.go (inference-sim v0.21.0): {"kind": "FrontReport",
-    "schema_version": 2, "epsilon", "points": [frontPoint], "pairs": [frontPairProb], "certification"}, with frontPoint =
-    {"name", "basis": "simulated" | "estimated" | "not_simulated", "fronts": {front: {"answered", "estimated", "on_front",
-    "front_score"}}} and frontPairProb = {"front", "a", "b", "p_a_dominates_b", "p_b_dominates_a", "basis", "certified"}.
-
-    `on_front` is the stage's answer: the point is in a source strongly connected component of the graph that has an edge from q
-    to p when the stage gives q a probability above one half of dominating p. `front_score` is an uncalibrated ranking score,
-    not a probability, and is not read here: a front is the on_front flags, and the order of a pair is its two pair probabilities.
-    Schema version 1 called the score `probability` and defined the front by a different rule; it is refused.
-
-    A point is on a front when the stage flags it so and placed it (answered or estimated). A point with basis
-    "not_simulated" carries no fronts and so is on none. Every front that appears in the report gets an entry in
-    "on_front", empty when no point is on it.
-    """
-    if not isinstance(report, dict) or report.get("kind") != "FrontReport":
-        raise ValueError(f"not a FrontReport: {type(report).__name__}"
-                         + (f" kind={report.get('kind')!r}" if isinstance(report, dict) else ""))
-    if report.get("schema_version") != REPORT_SCHEMA:
-        raise ValueError(f"FrontReport schema version {report.get('schema_version')!r}; this reads version {REPORT_SCHEMA}")
-    on_front: dict[str, list[str]] = {}
-    for pt in report.get("points", []):
-        if pt.get("basis") == "not_simulated":
-            continue
-        for front, m in (pt.get("fronts") or {}).items():
-            lst = on_front.setdefault(front, [])
-            if m.get("on_front") and (m.get("answered") or m.get("estimated")):
-                lst.append(pt["name"])
-    p: dict[str, list[dict]] = {f: [] for f in on_front}
-    for pr in report.get("pairs", []) or []:
-        p.setdefault(pr["front"], []).append({"a": pr["a"], "b": pr["b"],
-                                              "p_a_dominates_b": pr["p_a_dominates_b"],
-                                              "p_b_dominates_a": pr["p_b_dominates_a"]})
-        on_front.setdefault(pr["front"], [])
-    return {"on_front": on_front, "p": p}

@@ -14,10 +14,10 @@ Three steps, in three places:
                   and concurrency supersede an earlier one, count what is left out. Gives the document decision_cases.json holds.
   select()        apply the case rule to such a document: the case inputs of decision_grades.grade_case, with their counts.
 
-decision_cases.json is `{"schema": 1, "epsilon", "artifact", "scored", "excluded": {point name: reason}, "groups": {case key: {"points":
-[...], "stage": null | {...}}}}`. `groups` holds every case key that has at least one point, whether or not it is a decision
-case, so that two lanes' documents can be merged before the rule is applied (merge()). `stage` is filled by decision_run.py.
-The measured side of a record is the mean over the unit's measurements, as score.measured gives it.
+decision_cases.json is `{"schema": 2, "epsilon", "scored", "excluded": {point name: reason}, "groups": {case key: {"points":
+[...]}}}`. `groups` holds every case key that has at least one point, whether or not it is a decision case, so that two lanes'
+documents can be merged before the rule is applied (merge()). The measured side of a record is the mean over the unit's
+measurements, as score.measured gives it.
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ import decision_grades as dg  # noqa: E402
 MIN_CONFIGS = 3
 MIN_CONCURRENCIES = 3
 MIN_GROUPS = 10          # an aggregate over fewer model-chip groups shows no figure (decision_grades.aggregate)
-SCHEMA = 1
+SCHEMA = 2               # 2 dropped the `stage`/`artifact` of the removed `blis front` decision stage; a schema-1 result is rescored
 DEFAULT_EPSILON = dg.DEFAULT_EPSILON
 FILE = "decision_cases.json"
 
@@ -196,7 +196,7 @@ def document_problems(doc) -> list[str]:
     if not isinstance(groups, dict):
         return out + ["groups is not an object"]
     for key, g in groups.items():
-        if not isinstance(g, dict) or set(g) != {"points", "stage"} or not isinstance(g["points"], list) or not g["points"]:
+        if not isinstance(g, dict) or set(g) != {"points"} or not isinstance(g["points"], list) or not g["points"]:
             out.append(f"group {key!r} is malformed")
             continue
         for p in g["points"]:
@@ -206,8 +206,6 @@ def document_problems(doc) -> list[str]:
             if bad or not isinstance(p.get("name"), str) or p.get("case") != key:
                 out.append(f"group {key!r}: a point is malformed ({'; '.join(bad) or 'no name, or another case'})")
                 break
-        if g["stage"] is not None and not (isinstance(g["stage"], dict) and set(g["stage"]) == {"on_front", "p"}):
-            out.append(f"group {key!r}: stage is not {{on_front, p}}")
     return out
 
 
@@ -229,10 +227,10 @@ def supersede(points: list[dict]) -> tuple[list[dict], list[str]]:
     return sorted(best.values(), key=lambda p: p["name"]), sorted(p["name"] for p in points if p["name"] not in kept)
 
 
-def _doc(groups: dict, excluded: dict[str, str], scored: int, epsilon: float, artifact) -> dict:
+def _doc(groups: dict, excluded: dict[str, str], scored: int, epsilon: float) -> dict:
     """`excluded` names each scored point that is in no group and the reason, so that a point leaving the window takes its
     exclusion with it (reconcile)."""
-    return {"schema": SCHEMA, "epsilon": epsilon, "artifact": artifact, "scored": scored,
+    return {"schema": SCHEMA, "epsilon": epsilon, "scored": scored,
             "excluded": dict(sorted(excluded.items())),
             "groups": {k: groups[k] for k in sorted(groups)}}
 
@@ -264,21 +262,18 @@ def collect(facets: dict, grades: dict | None = None, epsilon: float = DEFAULT_E
     for key, pts in by_case.items():
         kept, dropped = supersede(pts)
         excluded.update({n: SUPERSEDED for n in dropped})
-        groups[key] = {"points": kept, "stage": None}
-    return _doc(groups, excluded, len(facets), epsilon, None)
+        groups[key] = {"points": kept}
+    return _doc(groups, excluded, len(facets), epsilon)
 
 
 def merge(a: dict, b: dict) -> dict:
     """The documents of two lanes as one. A case key in both has the points of both, a later measurement superseding an
-    earlier, and no stage: the stage ran on one lane's points. Two stage artifacts that differ are refused."""
+    earlier."""
     for d in (a, b):
         if d["schema"] != SCHEMA:
             raise DecisionCasesError(f"decision_cases schema {d['schema']!r}")
     if a["epsilon"] != b["epsilon"]:
         raise DecisionCasesError(f"the lanes graded with epsilon {a['epsilon']} and {b['epsilon']}")
-    arts = [d["artifact"] for d in (a, b) if d["artifact"] is not None]
-    if len(arts) == 2 and arts[0] != arts[1]:
-        raise DecisionCasesError("the lanes ran different decision stage artifacts")
     groups = {}
     excluded = {**a["excluded"], **b["excluded"]}
     for key in sorted(set(a["groups"]) | set(b["groups"])):
@@ -288,14 +283,14 @@ def merge(a: dict, b: dict) -> dict:
             continue
         kept, dropped = supersede([p for g in both for p in g["points"]])
         excluded.update({n: SUPERSEDED for n in dropped})
-        groups[key] = {"points": kept, "stage": None}
-    return _doc(groups, excluded, a["scored"] + b["scored"], a["epsilon"], arts[0] if arts else None)
+        groups[key] = {"points": kept}
+    return _doc(groups, excluded, a["scored"] + b["scored"], a["epsilon"])
 
 
 def select(doc: dict) -> tuple[list[dict], dict]:
     """Apply the case rule. Returns (cases, counts).
 
-    cases: [{"key", "points", "stage"}] for each decision case, in key order, the points being those of its configurations with
+    cases: [{"key", "points"}] for each decision case, in key order, the points being those of its configurations with
     MIN_CONCURRENCIES or more distinct concurrencies. counts: {"scored", "with_record", "points", "cases", "groups",
     "excluded": {reason: n}} where "excluded" holds every scored point not in a case, by reason, and the counts add up:
     scored = points + the sum of excluded."""
@@ -313,7 +308,7 @@ def select(doc: dict) -> tuple[list[dict], dict]:
             continue
         pts = [p for p in g["points"] if p["config"] in thick]
         excluded[THIN_CONFIGURATION] += len(g["points"]) - len(pts)
-        cases.append({"key": key, "points": pts, "stage": g["stage"]})
+        cases.append({"key": key, "points": pts})
     in_cases = sum(len(c["points"]) for c in cases)
     if in_cases + sum(excluded.values()) != doc["scored"]:
         raise DecisionCasesError(f"the document scores {doc['scored']} points, and accounts for {in_cases} in cases and "
@@ -326,18 +321,17 @@ def select(doc: dict) -> tuple[list[dict], dict]:
 
 def reconcile(doc: dict, facets: dict) -> dict:
     """The document of the points a summary holds. A point the contract does not hold (it left the window) is dropped, whether it
-    was in a case or excluded, and a case that lost a point loses its stage (the stage ran on the points it had). A scored point
-    the document does not account for (the contract was rebuilt from a published summary, which keeps no decision record) is
-    excluded under NO_RECORD, so that `scored` is the contract's count."""
+    was in a case or excluded. A scored point the document does not account for (the contract was rebuilt from a published
+    summary, which keeps no decision record) is excluded under NO_RECORD, so that `scored` is the contract's count."""
     groups = {}
     for key, g in doc["groups"].items():
         pts = [p for p in g["points"] if p["name"] in facets]
         if pts:
-            groups[key] = {"points": pts, "stage": g["stage"] if len(pts) == len(g["points"]) else None}
+            groups[key] = {"points": pts}
     excluded = {n: r for n, r in doc["excluded"].items() if n in facets}
     known = {p["name"] for g in groups.values() for p in g["points"]} | set(excluded)
     excluded.update({n: NO_RECORD for n in facets if n not in known})
-    return _doc(groups, excluded, len(facets), doc["epsilon"], doc["artifact"])
+    return _doc(groups, excluded, len(facets), doc["epsilon"])
 
 
 def lane_of(facet: dict) -> str | None:
@@ -352,15 +346,14 @@ def lane_of(facet: dict) -> str | None:
 
 
 def summary_block(doc: dict, facets: dict | None = None, *, boot: int = dg.BOOT_B, seed: int = dg.BOOT_SEED) -> dict:
-    """The `decisions` block of the summary (schemas/summary.v7.json): the grades of the decision cases, aggregated over cases
-    and model-chip groups with their intervals (decision_grades.aggregate), the counts, the stage artifact, and one view per case
-    for the page (case_view): its points and fronts, with no unit id and no grade of the case. `facets` (the contract's) lets it say
-    how many case points the API lane scored: the dump lane stamps source=dump."""
+    """The `decisions` block of the summary (schemas/summary.v8.json): the grades of the decision cases, aggregated over cases
+    and model-chip groups with their intervals (decision_grades.aggregate), the counts, and one view per case for the page
+    (case_view): its points and fronts, with no unit id and no grade of the case. `facets` (the contract's) lets it say how many
+    case points the API lane scored: the dump lane stamps source=dump."""
     cases, counts = select(doc)
-    graded = [dg.grade_case(c, c["stage"], eps=doc["epsilon"]) for c in cases]
+    graded = [dg.grade_case(c, None, eps=doc["epsilon"]) for c in cases]
     agg = dg.aggregate(graded, min_groups=MIN_GROUPS, boot=boot, seed=seed)
     pooled = dg.aggregate_pooled(graded, min_groups=MIN_GROUPS, boot=boot, seed=seed)
-    counts["stage_cases"] = sum(1 for c in cases if c["stage"] is not None)
     if facets is not None:
         lanes = [lane_of(facets.get(p["name"]) or {}) for c in cases for p in c["points"]]
         if None in lanes:
@@ -369,7 +362,7 @@ def summary_block(doc: dict, facets: dict | None = None, *, boot: int = dg.BOOT_
         counts["points_from_api_lane"] = lanes.count("api")
     return {"schema": SCHEMA, "epsilon": doc["epsilon"], "min_groups": MIN_GROUPS,
             "case_rule": {"min_configs": MIN_CONFIGS, "min_concurrencies": MIN_CONCURRENCIES},
-            "counts": counts, "artifact": doc["artifact"], "variants": agg["variants"], "pooled": pooled["variants"],
+            "counts": counts, "variants": agg["variants"], "pooled": pooled["variants"],
             "order_descriptive": dg.descriptive_order(graded, min_groups=MIN_GROUPS, boot=boot, seed=seed),
             "pooled_descriptive": dg.descriptive_pooled(graded, min_groups=MIN_GROUPS, boot=boot, seed=seed),
             "cases": [case_view(c, g) for c, g in zip(cases, graded)]}

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Validate a summary.json v2, v3, v5, v6 or v7 against its schema (schemas/summary.v2.json, summary.v3.json, summary.v5.json,
-summary.v6.json, summary.v7.json).
+"""Validate a summary.json v2, v3, v5, v6, v7 or v8 against its schema (schemas/summary.v2.json, summary.v3.json,
+summary.v5.json, summary.v6.json, summary.v7.json, summary.v8.json).
 
 Each $refs its fidelity record's schema (schemas/fidelity.v2.json for v2; v3 defines none: the per-point record is the substrate's) by its $id,
 so the validator is given a registry holding it. v2 is what snapshots published before grades
@@ -48,7 +48,8 @@ SCHEMAS = {2: (REPO / "schemas" / "summary.v2.json", REPO / "schemas" / "fidelit
            3: (REPO / "schemas" / "summary.v3.json", None),      # v3 defines no fidelity schema: the per-point record is the substrate's (SUB-19)
            5: (REPO / "schemas" / "summary.v5.json", None),      # v5 is v3 plus `decisions`; v4 (coverage.by_source) is never written by the builder
            6: (REPO / "schemas" / "summary.v6.json", None),      # v6 has the same shape as v5
-           7: (REPO / "schemas" / "summary.v7.json", None)}      # v7 is v6 plus throughput per GPU as a third metric (#251)
+           7: (REPO / "schemas" / "summary.v7.json", None),      # v7 is v6 plus throughput per GPU as a third metric (#251)
+           8: (REPO / "schemas" / "summary.v8.json", None)}      # v8 is v7 with the fitted decision stage removed from `decisions`
 
 
 def metrics_of(version: int) -> tuple[str, ...]:
@@ -263,11 +264,7 @@ def decision_problems(d: dict, shown: int, cov: dict) -> list[str]:
         out.append(f"decisions.counts.scored {c['scored']} exceeds coverage.graded {cov['graded']}")
     if c["points"] + sum(c["excluded"].values()) != c["scored"]:
         out.append("decisions.counts: the points in cases and the exclusions do not sum to the points scored")
-    if c["stage_cases"] > c["cases"]:
-        out.append("decisions.counts.stage_cases exceeds the cases")
     for variant, fronts in d["variants"].items():
-        if variant == "stage" and c["stage_cases"] == 0:
-            out.append("decisions: a stage variant over no stage case")
         for front, grades in fronts.items():
             for name, b in grades.items():
                 where = f"decisions.{variant}.{front}.{name}"
@@ -321,8 +318,6 @@ def decision_problems(d: dict, shown: int, cov: dict) -> list[str]:
             out.append(f"decisions.cases holds {len(d['cases'])} cases, counts.cases says {c['cases']}")
         if sum(len(k["points"]) for k in d["cases"]) != c["points"]:
             out.append("decisions.cases: the points do not add up to counts.points")
-        if sum(1 for k in d["cases"] if "stage" in k["fronts"]["XI"]) != c["stage_cases"]:
-            out.append("decisions.cases: the cases with a stage do not add up to counts.stage_cases")
         for k in d["cases"]:
             n = len(k["points"])
             for f, lists in k["fronts"].items():

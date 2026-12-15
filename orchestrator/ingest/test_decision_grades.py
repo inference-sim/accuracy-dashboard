@@ -33,29 +33,27 @@ def fronts_of(g, variant, field):
 
 @pytest.mark.parametrize("name", list(CASES))
 def test_fixture_case_matches_the_hand_computed_answers(name):
+    # Only the simulator-alone ("blis") variant is graded now; the fixture keeps its `stage` answers for inference-sim's
+    # own tests, and the grader ignores them.
     case = CASES[name]
     g = dg.grade_case(case, eps=DOC["epsilon"])
     exp = case["expected"]
-    for variant in ("blis", "stage"):
-        if not exp["predicted_front"][variant]:
-            assert variant not in g["variants"]
-            continue
-        v = g["variants"][variant]
-        for f in FRONTS:
-            tag = f"{name}/{variant}/{f}"
-            if variant == "blis":
-                assert v[f]["measured_names"] == sorted(exp["measured_front"][f]), tag
-                assert [(p["winner"], p["loser"]) for p in v[f]["eligible_pairs"]] == \
-                       [(p["winner"], p["loser"]) for p in exp["eligible_pairs"][f]], tag
-            assert v[f]["predicted_names"] == sorted(exp["predicted_front"][variant][f]), tag
-            assert v[f]["order"]["correct"] == exp["order"][variant][f]["correct"], tag
-            assert v[f]["order"]["eligible"] == exp["order"][variant][f]["eligible"], tag
-            want = exp["distance"][variant][f]
-            if want is None:
-                assert v[f]["distance"] is None, tag
-            else:
-                assert v[f]["distance"] == pytest.approx(want, abs=1e-9), tag
-            assert v[f]["f1"] == pytest.approx(exp["f1"][variant][f], abs=1e-9), tag
+    assert set(g["variants"]) == {"blis"}
+    v = g["variants"]["blis"]
+    for f in FRONTS:
+        tag = f"{name}/blis/{f}"
+        assert v[f]["measured_names"] == sorted(exp["measured_front"][f]), tag
+        assert [(p["winner"], p["loser"]) for p in v[f]["eligible_pairs"]] == \
+               [(p["winner"], p["loser"]) for p in exp["eligible_pairs"][f]], tag
+        assert v[f]["predicted_names"] == sorted(exp["predicted_front"]["blis"][f]), tag
+        assert v[f]["order"]["correct"] == exp["order"]["blis"][f]["correct"], tag
+        assert v[f]["order"]["eligible"] == exp["order"]["blis"][f]["eligible"], tag
+        want = exp["distance"]["blis"][f]
+        if want is None:
+            assert v[f]["distance"] is None, tag
+        else:
+            assert v[f]["distance"] == pytest.approx(want, abs=1e-9), tag
+        assert v[f]["f1"] == pytest.approx(exp["f1"]["blis"][f], abs=1e-9), tag
 
 
 def test_fixture_has_the_cases_the_other_graders_need():
@@ -97,8 +95,6 @@ def test_a_constant_shift_of_the_predictions_leaves_every_grade_unchanged():
             for field in ("predicted_names", "precision", "recall", "f1", "f1_all", "distance"):
                 assert a["variants"]["blis"][f][field] == b["variants"]["blis"][f][field], (name, f, field)
             assert a["variants"]["blis"][f]["order"] == b["variants"]["blis"][f]["order"], (name, f)
-        if "stage" in a["variants"]:
-            assert a["variants"]["stage"] == b["variants"]["stage"]
 
 
 def _pair_case(pred_a, pred_b):
@@ -181,14 +177,11 @@ def test_a_covering_predicted_front_has_distance_zero_and_is_not_clipped():
     assert v["predicted_names"] == ["m", "q"] and v["distance"] == 0.0
 
 
-def test_the_stage_names_the_higher_probability_and_a_tie_or_a_gap_is_not_named():
-    g = dg.grade_case(CASES["three_configs_two_concurrencies"])["variants"]["stage"]
-    assert g["XI"]["order"]["correct"] == 3      # reversed entry read right; 0.5/0.5 tie and a missing pair not named
-    assert g["XIT"]["order"] == {"correct": 0, "eligible": 4, "share": 0.0}
-    with pytest.raises(ValueError):
-        bad = copy.deepcopy(CASES["three_configs_two_concurrencies"])
-        bad["stage"]["on_front"]["XI"].append("zz")
-        dg.grade_case(bad)
+def test_grade_case_refuses_an_explicit_stage_rather_than_dropping_it_silently():
+    # The second (stage) variant was the removed `blis front` command. grade_case accepts the parameter as a seam for a
+    # future predictor, but refuses a value until one exists.
+    with pytest.raises(ValueError, match="no longer grades"):
+        dg.grade_case(CASES["three_configs_two_concurrencies"], stage={"on_front": {}, "p": {}})
 
 
 def test_f1_all_is_the_rule_that_calls_every_point_a_front_point():
@@ -261,69 +254,8 @@ def test_aggregate_of_graded_fixture_cases_groups_by_model_and_chip():
         cases.append(dg.grade_case(c))
     r = dg.aggregate(cases, min_groups=2)
     assert r["counts"]["cases"] == len(DOC["cases"]) and r["counts"]["groups"] == 2
-    assert set(r["variants"]) == {"blis", "stage"}
-    assert r["variants"]["stage"]["XI"]["f1"]["n_cases"] == 2   # the two cases that carry a stage block
+    assert set(r["variants"]) == {"blis"}
     assert r["variants"]["blis"]["XI"]["f1"]["n_cases"] == len(DOC["cases"])
-
-
-# ------------------------------------------------------------------------------------------------ the adapter
-
-# The shape of frontReport in cmd/front_command.go of inference-sim (JSON tags kind, schema_version, epsilon, points,
-# pairs; frontPoint: name, basis, log_*, fronts; frontMembership: answered, estimated, on_front, front_score;
-# frontPairProb: front, a, b, p_a_dominates_b, p_b_dominates_a, basis, estimated, certified).
-REPORT = {
-    "kind": "FrontReport", "schema_version": 2, "epsilon": 0.05,
-    "artifact": {"dir": "x", "training_data_hash": "h", "role_counts": {}, "writer_commit": "c", "features": 8},
-    "points": [
-        {"name": "p1", "basis": "simulated", "log_throughput_per_gpu": 5.0, "log_interactivity": 3.0, "log_p90_ttft_ms": 6.0,
-         "fronts": {"XI": {"answered": True, "on_front": True, "front_score": 0.9},
-                    "XT": {"answered": True, "on_front": False, "front_score": 0.2}}},
-        {"name": "p2", "basis": "estimated", "estimated_because": "no value",
-         "fronts": {"XI": {"answered": False, "estimated": True, "on_front": True, "front_score": 0.6},
-                    "XT": {"answered": False, "estimated": False, "on_front": False, "front_score": 0}}},
-        {"name": "p3", "basis": "not_simulated", "excluded": "refused"},
-        {"name": "p4", "basis": "simulated",
-         "fronts": {"XI": {"answered": True, "on_front": False, "front_score": 0.1},
-                    "XT": {"answered": True, "on_front": True, "front_score": 0.8}}},
-    ],
-    "pairs": [{"front": "XI", "a": "p1", "b": "p4", "p_a_dominates_b": 0.7, "p_b_dominates_a": 0.1, "basis": "simulator",
-               "certified": False},
-              {"front": "XT", "a": "p4", "b": "p1", "p_a_dominates_b": 0.5, "p_b_dominates_a": 0.3, "basis": "simulator",
-               "certified": True}],
-    "certification": {"available": False},
-}
-
-
-def test_the_adapter_reads_membership_pairs_and_leaves_unsimulated_points_off():
-    s = dg.stage_from_front_report(REPORT)
-    assert s["on_front"] == {"XI": ["p1", "p2"], "XT": ["p4"]}      # p2 is placed (estimated) on XI; p3 on none
-    assert s["p"]["XI"] == [{"a": "p1", "b": "p4", "p_a_dominates_b": 0.7, "p_b_dominates_a": 0.1}]
-    assert s["p"]["XT"][0]["a"] == "p4"
-    with pytest.raises(ValueError):
-        dg.stage_from_front_report({"kind": "other"})
-
-
-def test_a_report_of_the_first_schema_is_refused_because_its_front_rule_and_score_meant_something_else():
-    with pytest.raises(ValueError, match="schema version 1"):
-        dg.stage_from_front_report({**REPORT, "schema_version": 1})
-
-
-def test_the_front_score_is_not_read_so_changing_it_changes_no_front():
-    scored = json.loads(json.dumps(REPORT))
-    for pt in scored["points"]:
-        for m in (pt.get("fronts") or {}).values():
-            m["front_score"] = 0.5
-    assert dg.stage_from_front_report(scored) == dg.stage_from_front_report(REPORT)
-
-
-def test_the_adapter_output_grades_a_case_of_the_same_points():
-    case = {"key": "m|c|p|w", "points": [pt("p1", "c1", 1, (200, 20, 1.0), (1, 1, 1)), pt("p2", "c2", 1, (50, 5, 4.0), None),
-                                         pt("p3", "c3", 1, (60, 6, 3.0), None), pt("p4", "c4", 1, (100, 10, 2.0), (1, 1, 1))]}
-    g = dg.grade_case(case, stage=dg.stage_from_front_report(REPORT))["variants"]["stage"]
-    assert set(g) == {"XI", "XT"}
-    assert g["XI"]["predicted_names"] == ["p1", "p2"]
-    assert g["XI"]["order"]["correct"] == 1  # p1 beats p4 on XI and the report gives p1 0.7 against 0.1
-    assert g["XT"]["predicted_names"] == ["p4"]
 
 
 # ----------------------------------------------------------------------------------------------- pooled over cases

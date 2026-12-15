@@ -167,7 +167,7 @@ function OverviewBody({ doc }: { doc: OverviewDoc }) {
             <h2><span className="ov-n">2</span>Configuration selection</h2>
             <p className="ov-cap">
               Does BLIS identify the same Pareto-optimal configurations as the measured benchmarks?
-              <Info>Capacity planning depends on ordering, not only on absolute error. Full run figures; BLIS alone, without the decision stage.</Info>
+              <Info>Capacity planning depends on ordering, not only on absolute error. Full run figures; BLIS.</Info>
             </p>
           </div>
           {dec && <EarlyResults doc={doc} long />}
