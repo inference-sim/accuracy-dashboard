@@ -380,8 +380,6 @@ def csv_row(row: dict, sweep: dict, pred_ttft_us: float, pred_tpot_us: float) ->
         "pred_tpot_us": round(pred_tpot_us, 3),
         "meas_ttft_us": round(meas_ttft_us, 3),
         "pred_ttft_us": round(pred_ttft_us, 3),
-        "estimate_tpot_us": 0.0,
-        "estimate_ttft_us": 0.0,
         "tier_unbracketed": AGENTIC_TIER,
     }
 

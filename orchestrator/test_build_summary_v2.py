@@ -149,6 +149,20 @@ def test_the_built_summary_is_schema_valid_and_byte_identical_on_rebuild():
     assert vs2.problems(interned.loads(a)) == []   # the published text holds its repeated blocks once (interned.py)
 
 
+def test_a_v7_point_carrying_the_deprecated_estimate_fields_still_validates():
+    # blis estimate was removed (inference-sim#3026); the builder no longer writes these fields, but
+    # already-published snapshots carry them. The v7 schema keeps estimate*/estimate_error_pct/
+    # estimate_shape/estimate_shape_reason optional so a rollback-restored snapshot still validates.
+    doc = _build()
+    assert doc["schema_version"] == 7
+    pt = _points(doc)[0]
+    pt["estimate"] = {"ttft_ms": 1234.5, "tpot_ms": 6.7, "tput_per_gpu": 900.0}
+    pt["estimate_error_pct"] = {"ttft": 1.2, "tpot": -3.4, "tput": 5.6}
+    pt["estimate_shape"] = {"ttft": 0.0, "tpot": -1.1, "tput": 2.2}
+    pt["estimate_shape_reason"] = None
+    assert vs2.problems(doc) == []
+
+
 def test_provenance_names_the_api_ingest_and_the_frozen_pull():
     doc = _build()
     p = doc["provenance"]
@@ -484,8 +498,8 @@ def _twin_contract(same_inputs: bool, throughput: bool = False):
     """run-a with the DSv4-Pro b200 c=4 point run twice by InferenceX: another recipe row, its own
     sweep, the same day, a slightly different measured TTFT, and (if same_inputs) the same BLIS
     inputs and prediction. PR #31's minimax-m2.5 b300 c=1024 pair, in miniature. With `throughput`
-    (#251), every row also carries a blis estimate and throughput per GPU (measured, predicted and
-    estimate), and the twin measures another throughput than its original."""
+    (#251), every row also carries throughput per GPU (measured, predicted), and the twin measures
+    another throughput than its original."""
     import csv
     sys.path.insert(0, str(HERE / "ingest"))
     import contract
@@ -498,10 +512,7 @@ def _twin_contract(same_inputs: bool, throughput: bool = False):
     if throughput:
         for i, r in enumerate(rows):
             meas = 1000.0 + 137.0 * i
-            r.update({"meas_tput_per_gpu": str(meas), "pred_tput_per_gpu": str(round(meas * 1.08, 3)),
-                      "estimate_tput_per_gpu": str(round(meas * 0.95, 3)),
-                      "estimate_ttft_us": str(round(float(r["pred_ttft_us"]) * 1.05, 3)),
-                      "estimate_tpot_us": str(round(float(r["pred_tpot_us"]) * 1.05, 3))})
+            r.update({"meas_tput_per_gpu": str(meas), "pred_tput_per_gpu": str(round(meas * 1.08, 3))})
     src = next(r for r in rows if facets[r["point_id"]]["model"] == "deepseek-v4-pro" and r["concurrency"] == "4")
     f = json.loads(json.dumps(facets[src["point_id"]]))
     f["identity"]["recipe_fingerprint"] = "99" * 32

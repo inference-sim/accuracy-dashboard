@@ -4,10 +4,9 @@
  * Hand-maintained alongside the local schemas: a format break is caught in CI by
  * validate_summary.py / validate_summary_v2.py, and `schema_version` gates the loader here
  * (load.ts) before the site renders anything. Everything v2 and later adds is optional, so v1
- * data types and renders exactly as before. v5 is v3 plus the optional `decisions` block; v6 is
- * v5 plus a point's estimate/estimate_error_pct (the figure blis estimate gives, beside blis
- * replay's predicted/error_pct). v4 (coverage.by_source) is a separate, dormant schema no
- * builder writes and this build does not accept.
+ * data types and renders exactly as before. v5 is v3 plus the optional `decisions` block. v4
+ * (coverage.by_source) is a separate, dormant schema no builder writes and this build does not
+ * accept.
  */
 
 export type Metric = 'ttft' | 'tpot'
@@ -183,16 +182,6 @@ export interface PointNode {
   measured?: { ttft_ms: number | null; tpot_ms: number | null; tput_per_gpu?: number | null }
   predicted?: { ttft_ms: number | null; tpot_ms: number | null; tput_per_gpu?: number | null }
   error_pct?: { ttft: number | null; tpot: number | null; tput?: number | null }
-  /** v6: the figure blis estimate gives for this point (reduced/timed form, no event-stepping),
-   *  beside predicted (blis replay's). Absent when the point has not been scored by blis estimate. */
-  estimate?: { ttft_ms: number | null; tpot_ms: number | null; tput_per_gpu?: number | null }
-  /** v6: error_pct computed against estimate instead of predicted. Absent together with estimate. */
-  estimate_error_pct?: { ttft: number | null; tpot: number | null; tput?: number | null }
-  /** v6: shape (the re-anchored-sweep trend error) computed against estimate instead of
-   *  predicted. Absent together with estimate. */
-  estimate_shape?: { ttft: number | null; tpot: number | null; tput?: number | null } | null
-  /** v6: why estimate_shape is absent, mirroring shape_reason. */
-  estimate_shape_reason?: string | null
   shape?: { ttft: number | null; tpot: number | null; tput?: number | null } | null
   shape_reason?: string | null
   /** v2 only: the point's identity hash, its measurement date and its fidelity record. */
@@ -357,7 +346,7 @@ export interface HeadlineBlock {
 }
 
 export interface Summary {
-  /** 5 is v3 plus the optional `decisions` block; 6 is 5 plus a point's optional estimate/estimate_error_pct. */
+  /** 5 is v3 plus the optional `decisions` block; 7 adds throughput per GPU (#251). */
   schema_version: 1 | 2 | 3 | 5 | 6 | 7
   snapshot_id: string
   generated_at: string
@@ -478,7 +467,7 @@ export interface DecisionCase {
   fronts: Record<DecisionFront, { measured: number[]; blis: number[]; stage?: number[] }>
 }
 
-/** The version a summary's shape follows: 5 reads as 3 plus `decisions`, 6 as 5 plus a point's estimate. */
+/** The version a summary's shape follows: 5 reads as 3 plus `decisions`. */
 export const hasV3Shape = (s: { schema_version: number }): boolean => s.schema_version >= 3
 
 /** Whether a point is below the strict tier: on v3 any grade but G1, on v2 an approximate

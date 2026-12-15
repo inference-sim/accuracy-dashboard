@@ -505,7 +505,7 @@ def test_prefix_caching_on_replays_the_main_phase_primed():
 # Whether a pool's warm-up primes the main phase is "is the prefix cache on", and each engine names
 # that knob differently: vLLM enable_prefix_caching (on unless false), SGLang disable_radix_cache (the
 # radix cache is the prefix cache, on unless true). Reading only the vLLM knob tagged every SGLang
-# point primed, blanking blis estimate for the ones that actually ran cold.
+# point primed when some actually ran cold.
 
 def test_prefix_cache_on_reads_the_vllm_knob():
     assert sc._prefix_cache_on({"enable_prefix_caching": True}) is True

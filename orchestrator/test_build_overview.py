@@ -111,21 +111,6 @@ def test_every_node_of_the_summarys_tree_is_recomputed_from_the_points(latest):
     assert checked > 100        # the committed summary has hundreds of numeric nodes; a vacuous pass would be a bug
 
 
-def test_the_estimate_columns_are_the_points_own_estimate_figures(latest):
-    """No summary aggregate covers blis estimate, so parity is per point: every estimate value is the point's own."""
-    s, doc = latest
-    by_order = [p for *_, p in bo.leaves(s) if not _[-1].get("is_multinode")]
-    assert len(by_order) == len(doc["points"])
-    n_est = 0
-    for p, r in zip(by_order, doc["points"]):
-        est, err, shp = p.get("estimate") or {}, p.get("estimate_error_pct") or {}, p.get("estimate_shape") or {}
-        assert r[C["estimate_ttft_ms"]] == est.get("ttft_ms") and r[C["estimate_tpot_ms"]] == est.get("tpot_ms")
-        assert r[C["estimate_error_ttft_pct"]] == err.get("ttft") and r[C["estimate_error_tpot_pct"]] == err.get("tpot")
-        assert r[C["estimate_shape_ttft"]] == shp.get("ttft") and r[C["estimate_shape_tpot"]] == shp.get("tpot")
-        n_est += est.get("ttft_ms") is not None
-    assert n_est == sum(1 for p in by_order if (p.get("estimate") or {}).get("ttft_ms") is not None)
-
-
 def test_the_decisions_block_is_the_summarys_unchanged(latest):
     s, doc = latest
     assert doc.get("decisions") == s.get("decisions")
@@ -328,7 +313,7 @@ def test_an_undated_point_counts_as_the_latest_of_its_configuration():
 
 def test_the_shape_reasons_are_carried(latest):
     s, doc = latest
-    for col, key in (("shape_reason", "shape_reason"), ("estimate_shape_reason", "estimate_shape_reason")):
+    for col, key in (("shape_reason", "shape_reason"),):
         want = sum(1 for *_, t, p in bo.leaves(s) if not t.get("is_multinode") and p.get(key))
         assert sum(1 for r in doc["points"] if r[C[col]]) == want
 
@@ -390,17 +375,3 @@ def test_throughput_is_carried_point_for_point_from_a_v7_summary():
             assert r[C["error_tput_pct"]] == (p.get("error_pct") or {}).get("tput")
             assert r[C["shape_tput"]] == (p.get("shape") or {}).get("tput")
         assert any(r[C["error_tput_pct"]] is not None for r in doc["points"]) == has
-
-
-def test_the_estimates_throughput_is_carried_point_for_point():
-    """blis estimate's throughput per GPU, its error and its shape are each row's summary point's (#251)."""
-    s = _folded(throughput=True)
-    doc = bo.build(s, "0" * 64)
-    want = [p for *_, t, p in bo.leaves(s) if not t.get("is_multinode")]
-    assert len(want) == len(doc["points"])
-    for r, p in zip(doc["points"], want):
-        assert r[C["estimate_tput_per_gpu"]] == (p.get("estimate") or {}).get("tput_per_gpu")
-        assert r[C["estimate_error_tput_pct"]] == (p.get("estimate_error_pct") or {}).get("tput")
-        assert r[C["estimate_shape_tput"]] == (p.get("estimate_shape") or {}).get("tput")
-    assert sum(r[C["estimate_error_tput_pct"]] is not None for r in doc["points"]) == len(doc["points"])
-    assert any(r[C["estimate_shape_tput"]] is not None for r in doc["points"])

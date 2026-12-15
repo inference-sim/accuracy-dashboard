@@ -200,9 +200,9 @@ def test_older_summaries_still_validate_and_a_prior_of_another_version_is_never_
         assert vs2.problems(json.loads((REPO / "web" / "testdata" / name).read_text())) == [], name
     v3 = json.loads((REPO / "web" / "testdata" / "render-fixture.v3.summary.json").read_text())
     assert cli.mergeable(v3, b2.SCHEMA_VERSION) is False
-    # A prior tagged exactly the current version merges; one tagged an older version (5, before a
-    # point's estimate/estimate_error_pct existed) does not -- mergeable() is a strict version
-    # match, by design (COV-8): a version mismatch always rescores the whole window.
+    # A prior tagged exactly the current version merges; one tagged an older version (5) does not
+    # -- mergeable() is a strict version match, by design (COV-8): a version mismatch always
+    # rescores the whole window.
     assert cli.mergeable({**v3, "schema_version": b2.SCHEMA_VERSION}, b2.SCHEMA_VERSION) is True
     assert cli.mergeable({**v3, "schema_version": 5}, b2.SCHEMA_VERSION) is False
 
@@ -218,14 +218,16 @@ def test_the_frozen_schemas_keep_their_versions_and_v5_adds_only_decisions():
     assert v5["required"] == v3["required"]               # the key stays optional
 
 
-def test_v6_adds_only_a_points_estimate_figure_and_its_error_and_shape_beside_v5():
+def test_v6_keeps_a_points_deprecated_estimate_figure_optional_beside_v5():
     load = lambda n: json.loads((REPO / "schemas" / n).read_text())  # noqa: E731
     v5, v6 = load("summary.v5.json"), load("summary.v6.json")
     assert v6["properties"]["schema_version"] == {"const": 6}
-    # Only the point node gains anything; every other top-level property is unchanged from v5.
+    # Only the point node differs; every other top-level property is unchanged from v5.
     assert set(v6["properties"]) == set(v5["properties"])
     point5 = v5["definitions"]["pointNode"]["properties"]
     point6 = v6["definitions"]["pointNode"]["properties"]
+    # blis estimate was removed (inference-sim#3026) so the builder no longer writes these, but v6 keeps them accepted (and
+    # optional) so already-published v6 snapshots still validate.
     assert set(point6) - set(point5) == {"estimate", "estimate_error_pct", "estimate_shape", "estimate_shape_reason"}
     assert v6["definitions"]["pointNode"]["required"] == v5["definitions"]["pointNode"]["required"]  # both stay optional
     # The decisions block gains only the optional pooled_descriptive (descriptive F1 and front distance).

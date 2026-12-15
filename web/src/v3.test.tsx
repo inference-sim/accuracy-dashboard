@@ -311,7 +311,6 @@ describe('throughput per GPU on the Details tab (summary v7, #251)', () => {
 })
 
 describe('throughput per GPU on the Details tab, by value (#251)', () => {
-  const TP4 = 'deepseek-v4.1-flash|agentx|h200|dp1 · ep1 · pp1 · tp4 · fp4 · mtp'
   /** The v7 fixture with figures that can show: the minimum lowered, and a distinct published figure per metric. */
   const v7 = (min: number): Summary => {
     const s = JSON.parse(readFileSync(fileURLToPath(new URL('../testdata/render-fixture.v7.summary.json', import.meta.url)), 'utf8'))
@@ -351,23 +350,6 @@ describe('throughput per GPU on the Details tab, by value (#251)', () => {
     // and each grade's throughput on its own grade's throughput points
     const g2 = h.match(/<tr><th scope="row">G2[\s\S]*?<\/tr>/)![0]
     expect(cells(g2)[4]).toBe('too few points')
-  })
-
-  it('shows the fast estimate\'s throughput under the fast estimate, not the full run\'s', () => {
-    const s = v7(1)
-    for (const m of s.matrix) for (const w of m.rows) for (const g of w.rows) for (const t of g.rows) {
-      if (`${m.model}|${w.label}|${g.label}|${t.label}` !== TP4) continue
-      for (const p of t.rows) {
-        const meas = p.measured!.tput_per_gpu!
-        p.estimate = { ttft_ms: p.predicted!.ttft_ms, tpot_ms: p.predicted!.tpot_ms, tput_per_gpu: meas * 1.2 }
-        p.estimate_error_pct = { ttft: p.error_pct!.ttft, tpot: p.error_pct!.tpot, tput: 20 }
-      }
-    }
-    const h = page(s, `&mode=estimate&sel=${encodeURIComponent(TP4)}`)
-    const row = h.match(/<tr[^>]*><td class="mono">1<\/td>[\s\S]*?<\/tr>/)![0]
-    expect(cells(row).slice(-3)).toEqual(['1,000', '1,200', '▲ +20.0%'])
-    const run = page(s, `&sel=${encodeURIComponent(TP4)}`).match(/<tr[^>]*><td class="mono">1<\/td>[\s\S]*?<\/tr>/)![0]
-    expect(cells(run).slice(-3)).toEqual(['1,000', '1,100', '▲ +10.0%'])        // the full run is unchanged
   })
 
   it('says throughput is shown and never graded where the summary has it, and keeps the planned-feature line otherwise', () => {

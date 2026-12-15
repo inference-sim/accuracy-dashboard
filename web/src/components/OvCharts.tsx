@@ -5,8 +5,7 @@
  * three validated together for colour-vision deficiency).
  */
 import type { DecisionCaseView, Metric, OvPoint } from '../overview'
-import { configLabel, figuresOf } from '../overview'
-import type { FigureMode } from '../route'
+import { configLabel } from '../overview'
 
 export const SERIES: Record<Metric, string> = { ttft: 'var(--ov-ttft)', tpot: 'var(--ov-tpot)', tput: 'var(--ov-tput)' }
 
@@ -65,13 +64,13 @@ function Note({ x, y, dx, dy, lines, box }: { x: number; y: number; dx: number; 
 
 /** `minRoleKeys` is the page's role-key minimum: a note names only a group whose points come from at least that many
  *  deployments, so a note never shows a figure the tables withhold (COV-13). */
-export function Scatter({ points, metric, mode, names, minRoleKeys }: { points: OvPoint[]; metric: Metric; mode: FigureMode; names: (p: OvPoint) => string; minRoleKeys: number }) {
+export function Scatter({ points, metric, names, minRoleKeys }: { points: OvPoint[]; metric: Metric; names: (p: OvPoint) => string; minRoleKeys: number }) {
   const W = 760, H = 580, m = { l: 62, r: 12, t: 10, b: 42 }, pw = W - m.l - m.r, ph = H - m.t - m.b
-  const pts = points.filter((p) => p.measured[metric] != null && figuresOf(p, mode).pred[metric] != null)
-  if (!pts.length) return <p className="ov-empty">No point has a {mode === 'estimate' ? 'fast estimate' : 'prediction'} here.</p>
+  const pts = points.filter((p) => p.measured[metric] != null && p.run.pred[metric] != null)
+  if (!pts.length) return <p className="ov-empty">No point has a prediction here.</p>
   let lo = Infinity, hi = 0
   for (const p of pts) {
-    const a = p.measured[metric]!, b = figuresOf(p, mode).pred[metric]!
+    const a = p.measured[metric]!, b = p.run.pred[metric]!
     lo = Math.min(lo, a, b)
     hi = Math.max(hi, a, b)
   }
@@ -91,14 +90,14 @@ export function Scatter({ points, metric, mode, names, minRoleKeys }: { points: 
   }
   const med = (a: number[]) => [...a].sort((x, y) => x - y)[a.length >> 1]!
   const stats = [...groups.values()].filter((g) => new Set(g.map((p) => p.roleKey)).size >= Math.max(1, minRoleKeys)).map((g) => {
-    const e = g.map((p) => figuresOf(p, mode).err[metric] ?? 0)
+    const e = g.map((p) => p.run.err[metric] ?? 0)
     return { g, bias: e.reduce((a, b) => a + b, 0) / e.length, mape: e.reduce((a, b) => a + Math.abs(b), 0) / e.length }
   })
   const worst = stats.length ? stats.reduce((a, b) => (Math.abs(b.bias) > Math.abs(a.bias) ? b : a)) : null
   const rest = stats.filter((s) => s !== worst)
   const best = rest.length ? rest.reduce((a, b) => (b.mape < a.mape ? b : a)) : null
   const M = METRIC_LABEL[metric], V = valueOf(metric), T = tickOf(metric)
-  const at = (s: NonNullable<typeof worst>) => ({ x: X(med(s.g.map((p) => p.measured[metric]!))), y: Y(med(s.g.map((p) => figuresOf(p, mode).pred[metric]!))) })
+  const at = (s: NonNullable<typeof worst>) => ({ x: X(med(s.g.map((p) => p.measured[metric]!))), y: Y(med(s.g.map((p) => p.run.pred[metric]!))) })
   const box = { l: m.l + 8, t: m.t + 8, r: W - m.r - 8, b: H - m.b - 8 }
   const ul = { dx: -110, dy: -150, box }
   const lr = { dx: 120, dy: 130, box }
@@ -124,7 +123,7 @@ export function Scatter({ points, metric, mode, names, minRoleKeys }: { points: 
       <line x1={X(lo)} y1={Y(lo)} x2={X(hi)} y2={Y(hi)} stroke="var(--ink)" strokeWidth={1} opacity={0.55} />
       <g fill={SERIES[metric]} opacity={op}>
         {pts.map((p) => {
-          const f = figuresOf(p, mode)
+          const f = p.run
           return (
             <circle key={p.row} cx={X(p.measured[metric]!)} cy={Y(f.pred[metric]!)} r={r}>
               <title>{`${names(p)} · c = ${p.concurrency}\n${M} measured ${V(p.measured[metric]!)} · BLIS ${V(f.pred[metric]!)} (${signed(f.err[metric] ?? 0)})`}</title>
@@ -140,14 +139,14 @@ export function Scatter({ points, metric, mode, names, minRoleKeys }: { points: 
   )
 }
 
-export function Sweep({ points, metric, mode }: { points: OvPoint[]; metric: Metric; mode: FigureMode }) {
+export function Sweep({ points, metric }: { points: OvPoint[]; metric: Metric }) {
   const W = 420, H = 270, m = { l: 54, r: 12, t: 10, b: 36 }, pw = W - m.l - m.r, ph = H - m.t - m.b
-  const P = points.filter((p) => p.measured[metric] != null && figuresOf(p, mode).pred[metric] != null).sort((a, b) => a.concurrency - b.concurrency)
-  if (P.length < 2) return <p className="ov-empty">No {mode === 'estimate' ? 'fast estimate' : 'prediction'} for this sweep.</p>
+  const P = points.filter((p) => p.measured[metric] != null && p.run.pred[metric] != null).sort((a, b) => a.concurrency - b.concurrency)
+  if (P.length < 2) return <p className="ov-empty">No prediction for this sweep.</p>
   const cs = P.map((p) => p.concurrency)
   const c0 = Math.log2(cs[0]!), c1 = Math.log2(cs[cs.length - 1]!)
   const meas = (p: OvPoint) => p.measured[metric]!
-  const pred = (p: OvPoint) => figuresOf(p, mode).pred[metric]!
+  const pred = (p: OvPoint) => p.run.pred[metric]!
   const ymax = Math.max(...P.flatMap((p) => [meas(p), pred(p)])) * 1.12
   const X = (c: number) => m.l + ((Math.log2(c) - c0) / (c1 - c0 || 1)) * pw
   const Y = (v: number) => m.t + ph - (v / ymax) * ph
@@ -155,7 +154,7 @@ export function Sweep({ points, metric, mode }: { points: OvPoint[]; metric: Met
   const nice = [1, 2, 2.5, 5, 10].map((q) => q * mag).find((q) => q >= step) ?? step
   const gy: number[] = []
   for (let v = 0; v <= ymax; v += nice) gy.push(v)
-  const errs = P.map((p) => figuresOf(p, mode).err[metric] ?? 0)
+  const errs = P.map((p) => p.run.err[metric] ?? 0)
   let upto: number | null = null
   for (let i = 0; i < errs.length; i++) {
     if (Math.abs(errs[i]!) <= 10) upto = P[i]!.concurrency
