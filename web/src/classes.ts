@@ -41,7 +41,7 @@ export interface ClassEntry {
   engines?: { engine: string; points: number; graded: number; grades: Record<string, number>; note?: string }[]
   /** The regular class's points by chip (the summary's coverage.by_chip), for the Sources tab's coverage by GPU. */
   chips?: { chip: string; points: number; graded: number; grades: Record<string, number> }[]
-  /** true for an anchor-only source (configiq, D9: every unit is an anchor unit). Separate from `kind`: provisional only says the class is outside the headline (COV-7). */
+  /** true for an anchor-only source (configiq, D9). Separate from `kind`: provisional only says the class is outside the headline (COV-7). */
   anchor?: boolean
   /** The partition the class's points were scored on (configiq: anchor-only, no split is withheld). */
   partition?: string

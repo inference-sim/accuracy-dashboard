@@ -1,4 +1,4 @@
-"""The rule that every accuracy change lands through the gate (Table DC "Gate as the path").
+"""The rule that every accuracy change lands through the gate (design VAL-6, T-A2).
 
 A pull request body states, on a line of its own, one of:
 

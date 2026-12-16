@@ -54,4 +54,4 @@ The dashboard asks one question of every InferenceX benchmark point it can read:
 | [The whole-run held-out gate](m3/gate/README.md) | M3.2: the rule that every accuracy change lands through one held-out evaluation, the pre-registration format, the budget ledger, what the gate job may print, and the maintainer steps. |
 | [The local run behind the decision grades](m3/decision-run/README.md) | The runner, the unit lists and the commands that reproduce the decision-grade numbers, and the unit ids of the published night they are compared with. |
 
-Design terms (D7, COV-2, X8, X19 and the like) are the numbered rules of the BLIS design document; the pages say what each one means where it is used.
+Design terms (D7, COV-2, X8, X19 and the like) are the numbered rules of the BLIS design document, at the version `design.lock` names.

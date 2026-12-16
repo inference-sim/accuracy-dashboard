@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The dashboard reaches BLIS only through the inference-sim commands (design §5, the
-accuracy-dashboard card; X7). This lint checks four things over every file git tracks:
+"""The dashboard reaches BLIS only through the inference-sim commands (design §5.6;
+X7). This lint checks four things over every file git tracks:
 
   1. No go.mod or go.work names a BLIS module (github.com/inference-sim/blis-*).
   2. No file holds a Go import of a BLIS module, except the sites in GO_IMPORTS.

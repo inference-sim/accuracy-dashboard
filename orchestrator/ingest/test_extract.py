@@ -850,7 +850,7 @@ def test_a_system_idle_cap_other_than_the_locked_one_is_not_modelled():
 
 # ------------------------------------------------------------------ support checks
 
-# The scorer reads catalog identities through `blis catalog resolve` (design §5). This fake
+# The scorer reads catalog identities through `blis catalog resolve` (design §5.6). This fake
 # answers it as inference-sim 2eff3576 does: a model by entry name or by the source repository
 # its model.yaml names (without regard to case), a chip by hardware/<name>.yaml; null otherwise;
 # a repository two entries claim exits 1. Every argv is recorded in <blis>.saw.

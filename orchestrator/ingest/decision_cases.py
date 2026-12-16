@@ -1,4 +1,4 @@
-"""Decision cases: which scored points form the cases that decision grades are computed over (design v5.0.0, section 15.6).
+"""Decision cases: which scored points form the cases that decision grades are computed over (design §15.6).
 
 A decision case is the scored points of one model, chip, precision and workload (single turn). It is a decision case when it
 holds at least MIN_CONFIGS configurations, each at MIN_CONCURRENCIES or more distinct concurrencies. A configuration with fewer

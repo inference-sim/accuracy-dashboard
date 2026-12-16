@@ -12,7 +12,7 @@
 export type Metric = 'ttft' | 'tpot'
 export type TierKey = 'measured_or_resolved' | 'all'
 
-/** The text a figure over fewer than min_points points is published and shown as (COV-11). */
+/** The text a figure over fewer than min_points points is published and shown as (COV-13). */
 export const TOO_FEW = 'too few points'
 export type TooFew = typeof TOO_FEW
 

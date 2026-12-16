@@ -40,7 +40,7 @@ NOT_MODELLED = ('time="2026-11-16T21:15:49-05:00" level=fatal msg="scenario \\"p
 
 def test_a_value_the_engine_says_it_does_not_model_is_g5_field_not_modelled_by_the_fields_path(tmp_path):
     # The release's own classification of the run's setting, not a fault of the harness: the point is G5 and the
-    # night goes on, where blis_refused would stop the publish (COV-8).
+    # night goes on (COV-8).
     import fields as fl
     import json
     fls = fl.parse(json.dumps({"kind": "FieldList", "engine": {"kind": "vllm", "version": "0.32.0"}, "fields": [

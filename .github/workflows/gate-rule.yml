@@ -1,7 +1,7 @@
 name: gate-rule
 
-# The rule that every accuracy change lands through the whole-run held-out gate (design VAL-6, Table DC
-# "Gate as the path"; docs/m3/gate/README.md). A pull request states, on a line of its own, either
+# The rule that every accuracy change lands through the whole-run held-out gate (design VAL-6,
+# T-A2; docs/m3/gate/README.md). A pull request states, on a line of its own, either
 #   Gate: pre-registration <id>
 #   Gate: not an accuracy change - <reason>
 # and a change to a path in state/gate/accuracy-paths.json must cite a pre-registration that is already on

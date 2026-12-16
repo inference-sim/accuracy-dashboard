@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Re-freeze the pull behind a published snapshot, for the before/after comparison.
 
-The nightly keeps nothing raw (COV-8), so the pull behind data/latest/summary.json has to be
+The nightly keeps nothing raw (X12), so the pull behind data/latest/summary.json has to be
 made again from the live InferenceX API. The API has moved since, in two ways this script
 records instead of hiding:
 

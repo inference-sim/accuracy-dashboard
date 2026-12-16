@@ -84,7 +84,7 @@ CHIPS_NOT_MODELLED = {"MI300X": "inference-sim/blis-substrate#210", "MI325X": "i
                       "MI355X": "inference-sim/blis-substrate#210"}
 CHIP_NOT_MODELLED = "chip_not_modelled"
 # Design §11.4's order. The scope reasons come first, ahead of every data reason, so the backlog shows a missing chip
-# or model as the gap BLIS can close: chip_not_modelled, then not_in_catalog (blis-design#14).
+# or model as the gap BLIS can close: chip_not_modelled, then not_in_catalog.
 G5_ORDER = (CHIP_NOT_MODELLED, "not_in_catalog", "code_not_visible", "router_unsupported", "topology_unsupported",
             "value_not_recorded", "field_not_modelled", "field_unclassified", "engine_unsupported",
             "field_not_in_release", "value_conflict", "build_unparseable",
@@ -98,7 +98,7 @@ ENGINE_COLUMNS = ("gpu_memory_utilization", "max_num_seqs", "max_seq_len", "chun
 # so it cannot be documented; the others depend on a release no row records.
 FRAME_NOT_RECORDED = ("frame.stop_rule", "frame.warmup", "frame.measured_window", "client.release")
 
-# The provisional band (COV-7, blis-design#14). The rows were published by openshift-psap/forge's projects/rhaiis,
+# The provisional band (COV-7). The rows were published by openshift-psap/forge's projects/rhaiis,
 # among other writers of the same CSV, and record neither their launcher nor their date. A row is consistent with
 # forge when it equals one resolved forge preset (FORGE_PRESETS) in every parsed engine column and in TP, and that
 # preset was current on or after the row's engine release was published. No preset of these models sets data,

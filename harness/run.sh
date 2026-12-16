@@ -196,7 +196,7 @@ for r in ${engine_reports[@]+"${engine_reports[@]}"}; do args+=(--engine-report 
 [ -z "$sglang_fields" ] || args+=(--sglang-fields "$sglang_fields")
 [ -z "$sglang_declarations" ] || args+=(--sglang-declarations "$sglang_declarations")
 [ "$resolve_builds" = 0 ] || args+=(--resolve-builds)
-# The decision grades (design v5.0.0, section 15.6): `blis front` of the build just made runs over each decision case.
+# The decision grades (design §15.6): `blis front` of the build just made runs over each decision case.
 args+=(--decisions)
 # The clone and the build take minutes: look at the harness again just before it runs.
 if is_checkout; then

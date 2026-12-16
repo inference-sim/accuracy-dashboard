@@ -96,9 +96,9 @@ def test_a_record_is_assembled_for_every_scored_and_g5_point():
 
 
 def test_a_named_simulator_refusal_is_recorded_as_g5_blis_refused_with_the_message_as_its_subject():
-    """What the harness writes for a point the simulator refused and explained (design 11.4 blis_refused, blis-design#32).
+    """What the harness writes for a point the simulator refused and explained (design §11.4 blis_refused, COV-8).
 
-    The substrate's record lists the G5 reasons of design 11.4 as a closed list that does not hold `blis_refused` yet, so
+    The substrate's record lists the G5 reasons of design §11.4 as a closed list that does not hold `blis_refused` yet, so
     `blis schema validate point-record` refuses this record (inference-sim/blis-substrate#403, for the next substrate change).
     The nightly does not run that validator. This test pins what is written, and is the place that changes when the substrate
     lists the code: then this record also joins the records the validator test above loads."""

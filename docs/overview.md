@@ -25,7 +25,7 @@ InferenceX API  ->  window of rows  ->  ledger units  ->  frozen pull  ->  scena
 1. **Ingest.** The API lists the series (`availability`) and each series' rows (`benchmarks`). A row is one measured point. The window is the 180 days before the run date, by the row's `date`. See [the scoring pipeline](scoring-pipeline.md).
 2. **Ledger units.** A row is scored through the unit the blis-substrate ledger gives it (a hash of its identity). A row newer than the ledger's source revision has no unit and is in no figure.
 3. **Freeze.** The artifacts of each unit (server log, result file, job log) are downloaded once and recorded in a manifest. Scoring reads the frozen pull and nothing else from the network, so a run can be repeated.
-4. **Scenario.** The scorer builds a BLIS scenario from the values the run recorded and from nothing else (design rule X19: a value no source recorded is left for the engine to resolve, never guessed). A setting BLIS does not model, or a value the run did not record, either makes the point G5 or is replaced by a stated stand-in that is named on the point.
+4. **Scenario.** The scorer builds a BLIS scenario from the values the run recorded and from nothing else (design X19). A setting BLIS does not model, or a value the run did not record, either makes the point G5 or is replaced by a stated stand-in that is named on the point.
 5. **Replay and Result.** `blis replay` runs the scenario with the run's own requests and returns a Result: predicted TTFT and TPOT, the coefficients the price rested on, and the engine's resolution of settings.
 6. **Grade and table.** The harness writes a **contract directory** (`points.csv`, `fidelity.jsonl`, `not_scored.jsonl`, `failed.jsonl`, `facets.json`, `provenance.json`) and `compare.py` turns one or two of them into a table. Every figure records the commit of the harness that produced it (design rule X8).
 
@@ -35,4 +35,4 @@ The **baseline** is the pinned BLIS release v0.16.0 scoring 1734 points. The **a
 
 ## What it is not
 
-It is not a held-out evaluation. There is no anchor list yet (design D7: roles drawn from a seed no candidate job can read), so every figure is in-sample, and the per-split figures use a [development split](m2/evaluation-protocol.md) that is the dashboard's own. See [limits](limits.md).
+It is not a held-out evaluation. There is no anchor list yet (design D7), so every figure is in-sample, and the per-split figures use a [development split](m2/evaluation-protocol.md) that is the dashboard's own. See [limits](limits.md).

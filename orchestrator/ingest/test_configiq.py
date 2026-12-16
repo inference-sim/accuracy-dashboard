@@ -1,5 +1,5 @@
 """configiq points: read from the ledger's unit list, checked row by row, and graded by design §11.3-11.4 and COV-7/
-COV-10 (blis-design#14). Every row here is synthetic; no dataset value is in the repository (X12).
+COV-10. Every row here is synthetic; no dataset value is in the repository (X12).
 
 Run: python3 -m pytest orchestrator/ingest/test_configiq.py
 """

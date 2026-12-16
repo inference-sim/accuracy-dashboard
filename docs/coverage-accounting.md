@@ -36,9 +36,7 @@ A field with no place in the engine block cannot be `modelled`: the scorer would
 
 ## Resolved-only values (the "only what the run set" rule)
 
-The design's §11.2 (State) said a field the run records only as resolved "is copied as resolved", for every field; since the merge below it says so for a field the engine models or proves inert only. For any other field (not modelled, inert but unproven, or unknown to the release) it does not: the value is recorded on the point (a `resolved_not_stated` row in the fidelity `args`, with the value) and not stated in the scenario. The reason is the kernel's: it cannot tell a stated value from a resolved one, and refuses a stated value for a field it does not price. The case that mattered was `compilation_config.custom_ops`, which the engine fills with `all`, `none` or `+quant_fp8` by architecture and quantisation in every log; copied, it made the simulator refuse 434 points, 340 of which a dry run at the preliminary pins scored once it was left unstated (a dry run, not a committed result). A value the run *set* for such a field is unchanged: it is `field_not_modelled` (or takes the field's estimation rule). A modelled field resolved-only that the scenario has no place for is `setting_differs`, as for a value the run passed.
-
-**Merged.** blis-design pull request [#3](https://github.com/inference-sim/blis-design/pull/3), merged on 2026-11-11 (merge commit bc25a5c86584fa73daedacda098fa4b38a98d3c0), adds to §11.2, State: *"This applies to a field the engine models or proves inert; for any other field the resolved value is the engine's own choice, not a setting the run made, so it is recorded on the point and not stated in the scenario, and the field's estimation rule applies only to a value the run passed."* The rule above is that sentence.
+This is design §11.2 (State). For a field the engine does not model or prove inert (not modelled, inert but unproven, or unknown to the release), a value the run records only as resolved is recorded on the point (a `resolved_not_stated` row in the fidelity `args`, with the value) and not stated in the scenario. The reason is the kernel's: it cannot tell a stated value from a resolved one, and refuses a stated value for a field it does not price. The case that mattered was `compilation_config.custom_ops`, which the engine fills with `all`, `none` or `+quant_fp8` by architecture and quantisation in every log; copied, it made the simulator refuse 434 points, 340 of which a dry run at the preliminary pins scored once it was left unstated (a dry run, not a committed result). A value the run *set* for such a field is unchanged: it is `field_not_modelled` (or takes the field's estimation rule). A modelled field resolved-only that the scenario has no place for is `setting_differs`, as for a value the run passed.
 
 **Follows the field list.** The rule keys on the field list's status, not on the field. When blis-vllm marks `compilation_config.cudagraph_mode` and `cudagraph_capture_sizes` modelled (the kernel prices them), a value the engine only resolved for them is stated again; `test_extract.py` pins both directions.
 
@@ -46,7 +44,7 @@ The design's §11.2 (State) said a field the run records only as resolved "is co
 
 ## Estimation rules (design §11.2)
 
-A field's estimation rule decides what the scenario states when the value is not the run's to state. The merged design (§11.2, published at <https://inference-sim.github.io/blis-design/>, blis-design main at 5e3e2bb) says: a rule applies in two cases, the run did not record the value, or the run recorded a setting the engine does not model. **A rule never replaces the recorded value of a field the engine models or proves inert**: that value is carried into the scenario as stated. For a setting the engine does not model, the rule's stand-in, or leaving the field unset, takes the place of the recorded value, and the point names the field, the recorded value and what stood in for it. A not-modelled field that the engine reads and prices when it is stated is a status to correct (modelled with its evidence, or refused when stated); the rule does not stand in for that. In the code: `leave_unset` leaves the field out so the engine resolves its upstream default, and names an `estimated` substitution; `substitute` writes the rule's stated setting and names it; `none` makes the point G5. The rule is consulted for a missing value only when the engine refuses it (`fields.estimate_missing`): the dashboard cannot name an unrecorded field the engine would accept.
+A field's estimation rule decides what the scenario states when the value is not the run's to state (design §11.2, Estimate). In the code: `leave_unset` leaves the field out so the engine resolves its upstream default, and names an `estimated` substitution; `substitute` writes the rule's stated setting and names it; `none` makes the point G5. The rule is consulted for a missing value only when the engine refuses it (`fields.estimate_missing`): the dashboard cannot name an unrecorded field the engine would accept.
 
 ## The label-record rule for cluster facts (design §11.3)
 
@@ -57,7 +55,7 @@ The GPUs per node of a run is recorded in its launch configuration when it is re
 3. A row dated before it takes the first record as a G2 `later_record`, for a label whose size is the same in every record that lists it.
 4. A **runner that no record lists** (it sits in no cluster, or the newest file omits its label) may take the fact from the records of its label when every record that lists the label states the same size. The point is G2 `later_record`; `record` names the label and each record relied on (file and full commit) and `date` is the latest record's date. A label whose records state two sizes stays `value_not_recorded`.
 
-The row does not carry its runner, so rules 3 and 4 act on the label. Rule 4 is design §11.3 as merged ("for a runner that no record lists, from the records of its label, when every record that lists the label states the same value; the point names the field and the record and its date, or the label and the records it relied on"). The ruling and the evidence are in [the b200/h200 report](m2/node-size-b200-h200.md).
+The row does not carry its runner, so rules 3 and 4 act on the label. Rule 4 is the G2 case of design §11.3 for a fact taken from the records of its label. The ruling and the evidence are in [the b200/h200 report](m2/node-size-b200-h200.md).
 
 ## Prefill/decode reasons, counted apart
 
@@ -73,7 +71,7 @@ The dashboard names why a prefill/decode (P/D) row is not scored by the part of 
 
 A row can carry several; the primary reason is the first in the closed order (`router_unsupported` before `topology_unsupported` before `value_not_recorded`), and `alone` says how many points a single reason holds back by itself. The generated [grade tables](grades.md) list the subjects.
 
-Design §11.4 says `topology_unsupported` is "cleared when the harness can write that topology". For the first two subjects the harness can write the topology and the engine or placement refuses it, so the subject names the issue that clears it; the code stays on the closed list.
+Design §11.4 clears `topology_unsupported` when "the harness can write that topology". For the first two subjects the harness can write the topology and the engine or placement refuses it, so the subject names the issue that clears it; the code stays on the closed list.
 
 ## Recovering a pool's arguments from the recipe (design §11.2, §11.3)
 
@@ -86,8 +84,7 @@ The engine's block takes only the environment variables it reads (`PYTHONHASHSEE
 ## A stated setting the field list does not model
 
 `settings.decide` refuses a setting the run stated that the engine's field list marks `not_modelled` with no estimation rule
-(G5 `field_not_modelled`), whatever the field is (design COV-3: the dashboard reads status and estimation rules only from the engine's
-`fields.json`). A field the engine's Resolve step reads and prices although its list says `not_modelled` (SGLang speculation, for example) is
+(G5 `field_not_modelled`), whatever the field is (design COV-3). A field the engine's Resolve step reads and prices although its list says `not_modelled` (SGLang speculation, for example) is
 a status for the engine to correct, and the point is refused until its list does. Two translations are of how the run spells a setting, not of
 what the engine models, and name no substitution: SGLang's `ep_size` equal to `tp_size` is the pool's expert parallelism, not an engine key,
 and vLLM's `cpu_offload_gb` is written to the engine block as the run set it (the field list models it).

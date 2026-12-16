@@ -1,5 +1,5 @@
 /**
- * v3 snapshots (design §11.3, COV-11): the headline over every graded point, G1 to G4, with each
+ * v3 snapshots (design §11.3, COV-11, COV-13): the headline over every graded point, G1 to G4, with each
  * grade's share, count and accuracy, "too few points" for a figure under the minimum, and the
  * points marked by grade. The fixtures are built by orchestrator/build_summary_v2.py from the
  * contract fixture (run-a; run-b with one point that timed out). v1 and v2 keep their own tests.
@@ -55,7 +55,7 @@ describe('a v3 snapshot renders', () => {
   it('shows every graded grade with its count, share and accuracy', () => {
     const h = headline(render(<App summary={v3a()} loadError={null} initialHash="#/?view=details" />).html)
     for (const g of ['G1', 'G2', 'G3', 'G4']) expect(h).toContain(`<th scope="row">${g} `)
-    // Under the minimum a grade shows its count and no share (COV-11): G1, G2 and G4 hold 3 points, G3 none.
+    // Under the minimum a grade shows its count and no share (COV-13): G1, G2 and G4 hold 3 points, G3 none.
     expect(h).toContain('<td class="num">3</td><td class="num toofew">too few points</td>')
     expect(h).toContain('<td class="num">0</td><td class="num toofew">too few points</td>')
     expect(h).not.toContain('33.3%')
@@ -104,7 +104,7 @@ describe('a v3 snapshot renders', () => {
 })
 
 
-describe('a v3 node over fewer than the minimum points (COV-11)', () => {
+describe('a v3 node over fewer than the minimum points (COV-13)', () => {
   it('shows "too few points" in the table at every level, never a number', () => {
     const s = v3a()
     const html = render(<App summary={s} loadError={null} initialHash="#/?tier=all" />).html

@@ -26,7 +26,7 @@ interface Props {
 }
 
 /** One signed, sign-coloured Δ (percentage points). Negative = improved (green), positive = red.
- *  "too few points" where a run's figure over the shared points is under the minimum (COV-11). */
+ *  "too few points" where a run's figure over the shared points is under the minimum (COV-13). */
 function DeltaCell({ v }: { v: number | null | TooFew }) {
   if (v === TOO_FEW) return <span className="num d-zero">{TOO_FEW}</span>
   const cls = v == null ? 'd-zero' : v < 0 ? 'd-better' : v > 0 ? 'd-worse' : 'd-zero'
@@ -41,7 +41,7 @@ function delta(aVal: number | null, bVal: number | null): number | null {
 }
 
 /** The overall Δ of one figure: "too few points" when either run's figure over the shared points
- *  is under the minimum (COV-11), else newer − older. */
+ *  is under the minimum (COV-13), else newer − older. */
 function overallDelta(aVal: number | null | TooFew, bVal: number | null | TooFew): number | null | TooFew {
   if (aVal === TOO_FEW || bVal === TOO_FEW) return TOO_FEW
   return delta(aVal, bVal)
@@ -80,7 +80,7 @@ export function Compare({ a: slotA, b: slotB, tier }: Props) {
   const effectiveTier: TierKey = tierFellBack ? 'all' : tier
   const [aIn, bIn] = effectiveTier === 'measured_or_resolved' ? [strict.a, strict.b] : [aShared, bShared]
 
-  // The minimum point count (COV-11): the larger of the two runs' own, so a Δ is shown only where
+  // The minimum point count (COV-13): the larger of the two runs' own, so a Δ is shown only where
   // both figures would be. v1 and v2 summaries state none (0).
   const minPoints = Math.max(a.min_points ?? 0, b.min_points ?? 0)
 

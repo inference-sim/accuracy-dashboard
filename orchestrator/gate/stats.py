@@ -4,7 +4,7 @@ of "the difference is at least d", and the Holm step-down at 0.05.
 The unit resampled is the role key, not the unit: a key's units have correlated errors, and all of a
 key's units travel together. The input is one number per role key, the key's mean paired difference
 (candidate error minus base error). The resamples come from a named substream, so the same pre-registration
-gives the same p-values (INV-6).
+gives the same p-values (X6).
 """
 from __future__ import annotations
 

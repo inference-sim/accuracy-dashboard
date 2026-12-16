@@ -118,7 +118,7 @@ def test_a_malformed_harness_commit_is_refused():
 
 
 def test_no_container_or_signing_path_is_left():
-    # X23, COV-1: the harness is a script. Nothing in the repository builds, signs, pulls or runs an image.
+    # Design §5.6, §11.7, COV-1: the harness is a script, named by its commit. Nothing in the repository builds, signs, pulls or runs an image.
     for gone in ("harness/Dockerfile", "harness/image.pin", ".github/workflows/harness-release.yml",
                  "orchestrator/ingest/harness_pin.py"):
         assert not (HERE.parent / gone).exists(), gone
@@ -402,7 +402,7 @@ def test_data_pinned_by_commit_is_recorded_as_given_and_is_as_good_as_a_tag(tmp_
 
 # ------------------------------------------------------------------ pinned workflows
 
-def test_every_action_of_every_workflow_is_pinned_to_a_commit_with_its_version_in_a_comment():
+def test_every_action_of_every_workflow_is_pinned_to_a_commit_with_a_comment_naming_it():
     assert len(WORKFLOWS) >= 3
     pinned = 0
     for wf in WORKFLOWS:
@@ -412,6 +412,11 @@ def test_every_action_of_every_workflow_is_pinned_to_a_commit_with_its_version_i
             if ref.startswith("./.github/actions/"):
                 # this repository's own composite action, at the commit being run; its steps are checked below
                 assert (HERE.parent / ref[2:] / "action.yml").is_file(), f"{wf.name}: {ref} has no action.yml"
+                continue
+            if re.fullmatch(r"[\w.-]+/[\w.-]+/\.github/workflows/[\w.-]+\.ya?ml@\S+", ref):
+                # another repository's reusable workflow: pinned to a commit; the comment says what that commit is
+                assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", ref), f"{wf.name}: {ref} is not pinned to a commit SHA"
+                assert re.fullmatch(r"\s*# \S.*", rest), f"{wf.name}: {ref} has no comment naming the commit"
                 continue
             assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", ref), f"{wf.name}: {ref} is not pinned to a commit SHA"
             assert re.fullmatch(r"\s*# v\d+\.\d+\.\d+", rest), f"{wf.name}: {ref} has no version comment"

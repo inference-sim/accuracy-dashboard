@@ -1,4 +1,4 @@
-"""The keyed role rule of the ledger (design §10.2, D7), as the whole-run gate job reads it.
+"""The keyed role rule of the ledger (design §10.2, D4, D7), as the whole-run gate job reads it.
 
 A unit's role is HMAC-SHA-256(seed, canonical JSON of its role key), the digest read as a big-endian
 integer, mod 100, read against the source's cut-points; a unit on a legacy side reads the same draw
