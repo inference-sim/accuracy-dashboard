@@ -5,7 +5,8 @@
 
 /benchmarks takes the display name, not the slug, and the API exposes no mapping. The site
 ships it in its JavaScript, as a MODEL_REGISTRY-shaped entry per display name (SemiAnalysisAI/
-InferenceX-app#1904): `"DeepSeek-R1-0528":{dbKeys:["dsr1"],label:"…",…}`. `display_names` reads
+InferenceX-app#1904): `"DeepSeek-R1-0528":{dbKeys:["dsr1"],label:"…",…}`, or `Ergo:{dbKeys:["ergo"],…}`
+when the name is a plain JS identifier the minifier leaves unquoted. `display_names` reads
 the dbKeys out of each entry, and a slug /availability lists that no entry's dbKeys hold is
 reported, never guessed. Several slugs can share one entry (glm5 and glm5.1 are both dbKeys of
 "GLM-5"); /benchmarks returns all of them, and rows are kept by slug.
@@ -34,8 +35,10 @@ API = BASE + "/api/v1"
 # A MODEL_REGISTRY entry's opening: `"DeepSeek-R1-0528":{…}`. dbKeys is read out of the balanced
 # object this starts (_entry_object), not matched directly: it sits beside other keys whose own
 # values may themselves be objects (specMethodLabels, releaseNames), so a flat regex over the
-# whole entry would stop at the first nested "}" rather than the entry's own.
-_REGISTRY_ENTRY = re.compile(r'"([A-Za-z][^"]*)":\{')
+# whole entry would stop at the first nested "}" rather than the entry's own. The minifier drops
+# the quotes from a display name that is a plain JS identifier (`Ergo:{dbKeys:["ergo"],…}`), so an
+# unquoted key opening an object, right after "{" or ",", is an entry too.
+_REGISTRY_ENTRY = re.compile(r'(?:"([A-Za-z][^"]*)"|(?<=[{,])([A-Za-z_$][\w$]*)):\{')
 _DB_KEYS = re.compile(r'"?dbKeys"?\s*:\s*\[([^\]]*)\]')
 _QUOTED = re.compile(r'"([^"]*)"')
 # The older shape of the site's map: a flat object literal of slug -> display name, `{dsr1:"DeepSeek-R1-0528",…}`.
@@ -95,11 +98,11 @@ def decode(body: bytes):
 def parse_display_map(js: str, slugs: set[str]) -> dict[str, str]:
     """The slug -> display map from a site script: every MODEL_REGISTRY entry whose dbKeys name
     one of `slugs`, mapped to that entry's display name. Entries for slugs we don't know, and
-    any dbKeys-less match of the `"…":{` pattern, are ignored. A script with no such entry is read as the flat
+    any dbKeys-less match of the `"…":{` or `{Name:{` / `,Name:{` pattern, are ignored. A script with no such entry is read as the flat
     slug -> name object literal the site used before."""
     found: dict[str, str] = {}
     for m in _REGISTRY_ENTRY.finditer(js):
-        name, open_brace = m.group(1), m.end() - 1
+        name, open_brace = m.group(1) or m.group(2), m.end() - 1
         db_keys = _DB_KEYS.search(_entry_object(js, open_brace))
         if not db_keys:
             continue
