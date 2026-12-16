@@ -5,7 +5,8 @@
 
 /benchmarks takes the display name, not the slug, and the API exposes no mapping. The site
 ships it in its JavaScript, as a MODEL_REGISTRY-shaped entry per display name (SemiAnalysisAI/
-InferenceX-app#1904): `"DeepSeek-R1-0528":{dbKeys:["dsr1"],label:"…",…}`. `display_names` reads
+InferenceX-app#1904): `"DeepSeek-R1-0528":{dbKeys:["dsr1"],label:"…",…}`, or `Ergo:{dbKeys:["ergo"],…}`
+when the name is a plain JS identifier the minifier leaves unquoted. `display_names` reads
 the dbKeys out of each entry, and a slug /availability lists that no entry's dbKeys hold is
 reported, never guessed. Several slugs can share one entry (glm5 and glm5.1 are both dbKeys of
 "GLM-5"); /benchmarks returns all of them, and rows are kept by slug.
@@ -97,7 +98,7 @@ def decode(body: bytes):
 def parse_display_map(js: str, slugs: set[str]) -> dict[str, str]:
     """The slug -> display map from a site script: every MODEL_REGISTRY entry whose dbKeys name
     one of `slugs`, mapped to that entry's display name. Entries for slugs we don't know, and
-    any dbKeys-less match of the `"…":{` pattern, are ignored. A script with no such entry is read as the flat
+    any dbKeys-less match of the `"…":{` or `{Name:{` / `,Name:{` pattern, are ignored. A script with no such entry is read as the flat
     slug -> name object literal the site used before."""
     found: dict[str, str] = {}
     for m in _REGISTRY_ENTRY.finditer(js):

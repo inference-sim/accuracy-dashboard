@@ -1291,6 +1291,12 @@ def test_parse_display_map_names_a_slug_by_its_own_entry_not_an_unquoted_object_
     assert api.parse_display_map(js, {"dsr1", "ergo"}) == {"dsr1": "DeepSeek-R1-0528", "ergo": "Ergo"}
 
 
+def test_parse_display_map_reads_an_unquoted_name_only_as_an_object_key():
+    # `x:{` after `?` is the else branch of a ternary, not a key: it must not rename dsr1.
+    js = 'let a={"DeepSeek-R1-0528":{dbKeys:["dsr1"]}};let b=c?x:{dbKeys:["dsr1"]};'
+    assert api.parse_display_map(js, {"dsr1"}) == {"dsr1": "DeepSeek-R1-0528"}
+
+
 def test_parse_display_map_ignores_entries_naming_no_requested_slug():
     js = '"Other-Model":{dbKeys:["other"]}'
     assert api.parse_display_map(js, {"dsr1"}) == {}
