@@ -965,7 +965,7 @@
                 },
                 "model": {
                     "type": "string",
-                    "description": "id from server log, NOT display name (RFC D7)"
+                    "description": "id from server log, NOT display name (docs/RFC-0001.md, D7)"
                 },
                 "display_name": {
                     "type": "string"

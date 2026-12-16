@@ -57,8 +57,8 @@ G5_CODES = (
 G2_KINDS = ("coefficient_method", "coefficient_range", "execution_mode", "kernel_hash", "value_class",
             "estimated", "interim_status", "resolved_differs", "client_difference",
             "later_record", "router_differs", "unevaluated")
-# router_differs is §11.3's "the run's router, which BLIS does not host, was replaced by an llm-d
-# policy from the router table" (blis-substrate router table).
+# router_differs is design §11.3's G2 case for a run behind a router BLIS does not host
+# (blis-substrate router table).
 
 # The keys a substitution of a kind names, as blis-substrate's point record requires them: a
 # later_record the record and its date, a router_differs the entry, the policy, the router table's

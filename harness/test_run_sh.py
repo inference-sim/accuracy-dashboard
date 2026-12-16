@@ -118,7 +118,7 @@ def test_a_malformed_harness_commit_is_refused():
 
 
 def test_no_container_or_signing_path_is_left():
-    # Design §11.7, COV-1: the harness is a script, named by its commit. Nothing in the repository builds, signs, pulls or runs an image.
+    # Design §5.6, §11.7, COV-1: the harness is a script, named by its commit. Nothing in the repository builds, signs, pulls or runs an image.
     for gone in ("harness/Dockerfile", "harness/image.pin", ".github/workflows/harness-release.yml",
                  "orchestrator/ingest/harness_pin.py"):
         assert not (HERE.parent / gone).exists(), gone
@@ -402,7 +402,7 @@ def test_data_pinned_by_commit_is_recorded_as_given_and_is_as_good_as_a_tag(tmp_
 
 # ------------------------------------------------------------------ pinned workflows
 
-def test_every_action_of_every_workflow_is_pinned_to_a_commit_with_its_version_in_a_comment():
+def test_every_action_of_every_workflow_is_pinned_to_a_commit_with_a_comment_naming_it():
     assert len(WORKFLOWS) >= 3
     pinned = 0
     for wf in WORKFLOWS:
