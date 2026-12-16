@@ -17,7 +17,7 @@ permissions:
 jobs:
   x31:
     if: ${{ github.event_name == 'pull_request' }}
-    uses: inference-sim/blis-design/.github/workflows/x31.yml@a978859558c77b77d80e18871feda8b640b743b9
+    uses: inference-sim/blis-design/.github/workflows/x31.yml@a978859558c77b77d80e18871feda8b640b743b9 # blis-design main with the X31 checks (#60)
     with:
       version-file: design.lock
       design-ref: a978859558c77b77d80e18871feda8b640b743b9
@@ -27,7 +27,7 @@ jobs:
     permissions:
       contents: read
       issues: write
-    uses: inference-sim/blis-design/.github/workflows/x31.yml@a978859558c77b77d80e18871feda8b640b743b9
+    uses: inference-sim/blis-design/.github/workflows/x31.yml@a978859558c77b77d80e18871feda8b640b743b9 # blis-design main with the X31 checks (#60)
     with:
       version-file: design.lock
       mode: nightly
