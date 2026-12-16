@@ -1,4 +1,4 @@
-"""The pre-registration of a change to a measured or calibrated value (design VAL-6, T-B pre-register).
+"""The pre-registration of a change to a measured or calibrated value (design VAL-6; §12.3, step Pre-register).
 
 A pre-registration is a JSON file under state/gate/preregistrations/, committed to main before any
 held-out data is read. It names the target lanes, the success criteria with a non-inferiority margin d for

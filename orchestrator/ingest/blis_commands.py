@@ -1,4 +1,4 @@
-"""The inference-sim commands the dashboard reads BLIS data through (design §5, the
+"""The inference-sim commands the dashboard reads BLIS data through (design §5.6, the
 accuracy-dashboard card; X7). The dashboard imports no BLIS module: what it needs from the
 engines and the substrate it asks of the `blis` binary it scores with, so every answer is the
 one that build gives.

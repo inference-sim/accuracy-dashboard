@@ -62,7 +62,7 @@ export interface FlatPoint {
 }
 
 /**
- * The point's role key (design Table 1.4): one deployment under one benchmark type, however many
+ * The point's role key (design §10.2): one deployment under one benchmark type, however many
  * concurrencies, dates or runs measured it. A snapshot published before unit ids names the
  * configuration `recipe`; a v1 point has no identity and its deployment stands in.
  */
@@ -196,7 +196,7 @@ export function aggregate(points: FlatPoint[], tier: TierKey, minPoints = 0): Me
   const mapeTpot = meanAbs(scoped, (p) => p.errTpot)
   const shapeTtft = meanAbs(scoped, (p) => p.shapeTtft)
   const shapeTpot = meanAbs(scoped, (p) => p.shapeTpot)
-  // v3 (COV-11, COV-13): a mean over fewer than minPoints role keys is "too few points", never a
+  // v3 (COV-13): a mean over fewer than minPoints role keys is "too few points", never a
   // number; many points of one deployment are one role key. minPoints is 0 for v1 and v2, whose
   // figures render as they always have.
   const fig = (r: { mean: number | null; keys: number }) => (r.keys > 0 && r.keys < minPoints ? TOO_FEW : r.mean)
@@ -233,7 +233,7 @@ export function hasTput(points: FlatPoint[]): boolean {
   return points.some((p) => p.errTput != null || p.shapeTput != null)
 }
 
-/** A figure for arithmetic: a number, or null when it is missing or "too few points" (COV-11). */
+/** A figure for arithmetic: a number, or null when it is missing or "too few points" (COV-13). */
 export function figureValue(v: number | null | typeof TOO_FEW): number | null {
   return v === TOO_FEW ? null : v
 }

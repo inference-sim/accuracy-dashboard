@@ -1,4 +1,4 @@
-"""Coverage by source (COV-7, blis-design#14): sources sum to the totals, provisional points stay out of the
+"""Coverage by source (COV-7): sources sum to the totals, provisional points stay out of the
 headline, and the breakdown validates against summary v4.
 
 Run: python3 -m pytest orchestrator/ingest/test_by_source.py

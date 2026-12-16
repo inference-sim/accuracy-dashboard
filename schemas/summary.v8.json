@@ -2,7 +2,7 @@
     "$schema": "http://json-schema.org/draft-07/schema#",
     "$id": "https://inference-sim.github.io/accuracy-dashboard/schemas/summary.v7.json",
     "title": "summary.json v7",
-    "description": "summary.json v7 with the fitted decision stage removed: `decisions` no longer carries the `stage` variant, the `artifact` block or `counts.stage_cases` (the decision stage was the removed `blis front` command; only the simulator alone, `blis`, is graded now, and the variants layer is kept for a future second predictor). Otherwise as v7: v6 plus throughput per GPU (#251) as a third metric beside mean TTFT and TPOT, on every point (measured, predicted, their errors and shapes, and each folded run's measured value), in every metric block, and in the headline and each grade's row. The fidelity grades G1 to G5 are defined on TTFT and TPOT alone; throughput never moves a point's grade. `decisions` (design v5.0.0 \u00a715.6): the decision grades, front F1, configuration order and front distance, aggregated over decision cases and model-chip groups with 95 percent bootstrap intervals over groups. Anchor units only; nothing of one point or one case is published. The key is absent when the run computed no decision grades. Built by orchestrator/build_summary_v2.py from the contract (orchestrator/ingest/CONTRACT.md); docs/decision-grades.md says how to read the block. Published v2 and v3 snapshots keep schemas/summary.v2.json and summary.v3.json (COV-8). v4 (v3 plus coverage.by_source, the configiq source) is a separate schema that no builder writes; v5 does not contain it. v6 has the same shape as v5.",
+    "description": "summary.json v7 with the fitted decision stage removed: `decisions` no longer carries the `stage` variant, the `artifact` block or `counts.stage_cases` (the decision stage was the removed `blis front` command; only the simulator alone, `blis`, is graded now, and the variants layer is kept for a future second predictor). Otherwise as v7: v6 plus throughput per GPU (#251) as a third metric beside mean TTFT and TPOT, on every point (measured, predicted, their errors and shapes, and each folded run's measured value), in every metric block, and in the headline and each grade's row. The fidelity grades G1 to G5 are defined on TTFT and TPOT alone; throughput never moves a point's grade. `decisions` (design \u00a715.6): the decision grades, front F1, configuration order and front distance, aggregated over decision cases and model-chip groups with 95 percent bootstrap intervals over groups. Anchor units only; nothing of one point or one case is published. The key is absent when the run computed no decision grades. Built by orchestrator/build_summary_v2.py from the contract (orchestrator/ingest/CONTRACT.md); docs/decision-grades.md says how to read the block. Published v2 and v3 snapshots keep schemas/summary.v2.json and summary.v3.json (COV-8). v4 (v3 plus coverage.by_source, the configiq source) is a separate schema that no builder writes; v5 does not contain it. v6 has the same shape as v5.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -965,7 +965,7 @@
                 },
                 "model": {
                     "type": "string",
-                    "description": "id from server log, NOT display name (D7)"
+                    "description": "id from server log, NOT display name (RFC D7)"
                 },
                 "display_name": {
                     "type": "string"
@@ -2165,7 +2165,7 @@
             }
         },
         "decisions": {
-            "description": "Decision grades (design v5.0.0 \u00a715.6). epsilon is the dominance tolerance of the grading. counts: scored points of the run; points, cases and groups in decision cases; points_from_api_lane the case points the API lane scored; excluded the scored points that are in no case, by reason, so that points + sum(excluded) = scored. variants holds `blis` (the simulator alone); the fitted decision stage (the removed `blis front` command) is gone, but the variants layer is kept so a future second predictor can be added back.",
+            "description": "Decision grades (design \u00a715.6). epsilon is the dominance tolerance of the grading. counts: scored points of the run; points, cases and groups in decision cases; points_from_api_lane the case points the API lane scored; excluded the scored points that are in no case, by reason, so that points + sum(excluded) = scored. variants holds `blis` (the simulator alone); the fitted decision stage (the removed `blis front` command) is gone, but the variants layer is kept so a future second predictor can be added back.",
             "type": "object",
             "additionalProperties": false,
             "required": [

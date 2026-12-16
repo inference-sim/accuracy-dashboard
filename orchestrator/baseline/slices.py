@@ -78,7 +78,7 @@ ATTRS = {
 
 
 def role_key(rec: dict) -> str:
-    """The ledger's role key where the record carries one; else the key of design Table 1.4 from its identity."""
+    """The ledger's role key where the record carries one; else the key of design §10.2 from its identity."""
     if rec.get("role_key"):
         return rec["role_key"]
     i = rec["identity"]

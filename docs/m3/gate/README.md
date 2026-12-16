@@ -2,9 +2,8 @@
 
 M3.2: every change that moves accuracy lands through one held-out evaluation, returned as aggregates on its
 pull request. This page is the rule, the pre-registration format, the budget ledger, what the gate job
-guarantees about its output, and the steps only a maintainer can take. The design is VAL-6 (the split and the
-success criteria are committed first), design 12.3 (a pre-registration is committed before any held-out datum
-is read) and design 13.5 (the gate, its job split and its budget).
+guarantees about its output, and the steps only a maintainer can take. The design rules are VAL-6 and D7, and
+design §12.3 and §13.5.
 
 Nothing here has been run against the real partition seed. The code is exercised with a fake partition
 (`orchestrator/gate/fakepartition.py`); the first real evaluation waits for the maintainer steps below.

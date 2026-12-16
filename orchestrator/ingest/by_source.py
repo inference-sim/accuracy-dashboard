@@ -1,4 +1,4 @@
-"""Coverage and grades by source, then by engine release, chip and model (COV-7, blis-design#14).
+"""Coverage and grades by source, then by engine release, chip and model (COV-7).
 
 A second source is a dimension of the one dashboard, not a second dashboard: InferenceX and configiq points are
 graded by the same bands, ceilings and reasons, and each source's points are broken down the same way. A

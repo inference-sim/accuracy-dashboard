@@ -262,7 +262,7 @@ def staged_substitution(c: st.Decided, cat: "sp.Catalog", checkpoint: str | None
 
 def measured(entry: dict) -> dict:
     """The point's measured values: the mean, over the unit's measurements, of each metric
-    (design §10.2: a unit holding several measurements is scored against their mean, COV-10).
+    (design §10.2, COV-10).
     A metric a measurement lacks is left out of that metric's mean; a metric no measurement
     has is absent."""
     ms = entry.get("measurements") or [{"metrics": entry["row"].get("metrics") or {}}]

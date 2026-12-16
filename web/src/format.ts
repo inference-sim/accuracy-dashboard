@@ -6,7 +6,7 @@
 
 export const EM_DASH = '—'
 
-/** A percent figure that may be "too few points" (v3, COV-11): shown as that text, with no number. */
+/** A percent figure that may be "too few points" (v3, COV-13): shown as that text, with no number. */
 export function formatFigure(value: number | null | undefined | 'too few points', digits = 1): string {
   return value === 'too few points' ? value : formatPct(value, digits)
 }

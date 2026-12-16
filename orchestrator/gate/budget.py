@@ -3,7 +3,7 @@
 The ledger is state/gate/ledger.json. A partition version's budget is a maintainer decision (A5): until it is a
 number the gate refuses to evaluate, and nothing in this module supplies a default. An evaluation is spent
 by a pre-registration, once: a second request for the same pre-registration is refused. The next release uses
-a new partition version when the budget is reached (VAL-6, §13.5).
+a new partition version when the budget is reached (D7, §10.2).
 """
 from __future__ import annotations
 

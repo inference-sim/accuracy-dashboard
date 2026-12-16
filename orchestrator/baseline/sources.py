@@ -15,8 +15,8 @@ The dashboard publishes accuracy on anchor units only. D9 sets the rule per sour
 
 `check_cut_points` reads a ledger.yaml and returns every way it disagrees with that rule. Today's ledger.yaml
 (partition version 1) still gives configiq InferenceX's cut-points (fit, select, validate, held, anchor), so the check
-reports it. The plan (blis-design m32/plan.html, Terms, 1.4, 3A.6 and 3C) is the rule where this repository, ledger.yaml
-or an earlier finding disagrees: configiq is anchor-only. The dashboard scores and reports every configiq unit as an
+reports it. D9 is the rule where this repository, ledger.yaml or an earlier finding disagrees: configiq is
+anchor-only. The dashboard scores and reports every configiq unit as an
 anchor unit and prints the disagreement until row 26's partition version replaces the cut-points. It never reads the
 draw ledger.yaml gives configiq, and `configiq_in_training` fails when a published fit, select or validate list holds a
 configiq unit (a unit read that way is left out of the anchors, never made one).

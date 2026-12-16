@@ -1,4 +1,4 @@
-"""Decision grades: front F1, configuration order and front distance (design v5.0.0, section 15.6).
+"""Decision grades: front F1, configuration order and front distance (design §15.6).
 
 A decision case is the points of one model, chip, precision and workload. Each point has a configuration key, a
 concurrency and measured objectives: X (throughput per GPU, higher is better), I (interactivity, higher is better)

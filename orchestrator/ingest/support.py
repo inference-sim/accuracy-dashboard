@@ -1,7 +1,7 @@
 """Whether the pinned BLIS release can price a point at all, decided before calling blis
 (Discussion #28, "Model, hardware and drafter support").
 
-Catalog identities come from the blis the run scores with (`blis catalog resolve`, design §5),
+Catalog identities come from the blis the run scores with (`blis catalog resolve`, design §5.6),
 so a release that adds a model or part changes the outcome with no code change here:
 
   model     the served checkpoint, or its HuggingFace base_model, is some catalog model's

@@ -224,7 +224,7 @@ def main() -> int:
        scen["engine"] == {"kind": "vllm"} and "engine_version" not in scen)
     ck("a stated block_size is written as stated",
        engine(sweep(stated={"block_size": 128}), "block_size") == "128")
-    # X19, VLM-1: the engine repository owns engine defaults; a generator never writes one.
+    # X19, X3: the engine module owns engine defaults; a generator never writes one.
     for model in ("qwen3-14b", "glm-5", "deepseek-v4-pro"):
         ck(f"an unstated block_size is not written ({model})",
            engine(sweep(model, stated={}), "block_size") is None)

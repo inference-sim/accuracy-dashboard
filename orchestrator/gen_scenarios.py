@@ -210,8 +210,8 @@ def emit(dep: dict, labels: set[str], packaging: dict,
     lines += [
         "kind: Scenario",
         f"name: {name}",
-        # A scenario states the engine kind and no release or commit: the build fixes them (stack.json,
-        # LIF-6) and every Result records them (SIM-1).
+        # A scenario states the engine kind and no release or commit (SIM-1): the build fixes them
+        # (stack.json) and every Result records them (LIF-6).
         "engine:",
         "  kind: vllm",
         "",

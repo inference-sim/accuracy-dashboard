@@ -31,7 +31,7 @@ A P/D row the stack cannot run is G5 `topology_unsupported` with the part of the
 | `pd_pool_not_recorded` | the row records a pool with no workers or GPUs | nothing: the row does not describe a P/D run |
 | `pd_agentic` | an agentic replay of a P/D deployment | the agentic replay for two pools and the router's session affinity (accuracy-dashboard#64, M3) |
 
-A row that is both (a DEP pool beside a TEP pool) carries both subjects. Design §11.4 says `topology_unsupported` is "cleared when the harness can write that topology"; for the first two the harness can write it and the engine refuses it, so the subject names the engine issue, and the code stays so that the closed list does not grow.
+A row that is both (a DEP pool beside a TEP pool) carries both subjects. Design §11.4 clears `topology_unsupported` when "the harness can write that topology"; for the first two the harness can write it and the engine refuses it, so the subject names the engine issue, and the code stays so that the closed list does not grow.
 
 ## Where the pools' engine arguments come from
 

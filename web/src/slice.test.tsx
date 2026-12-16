@@ -1,5 +1,5 @@
 /**
- * COV-13 (design v4.2.0): a slice can be cut by any recorded attribute of a scored unit, and no
+ * COV-13: a slice can be cut by any recorded attribute of a scored unit, and no
  * aggregate is shown at any level, headline to a drilled-in slice, over fewer than min_points
  * ROLE KEYS (not points). The count is shown in its place, the point rows stay visible, and the
  * per-point table states the rule.
@@ -68,7 +68,7 @@ function render(el: React.ReactElement): { html: string; errors: string[] } {
   return { html, errors }
 }
 
-describe('the role key (design Table 1.4)', () => {
+describe('the role key (design §10.2)', () => {
   const k = (id: Partial<UnitIdentity>) => roleKeyOf(point(0, 0, { identity: { ...IDENTITY, ...id } }))
 
   it('is one deployment under one benchmark type, whatever the concurrency, date or run', () => {

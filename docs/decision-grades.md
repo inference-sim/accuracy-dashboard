@@ -1,6 +1,6 @@
 # Decision grades
 
-Closeness grades say how near BLIS is to one measured point. Decision grades say whether BLIS picks the right configurations. An operator who chooses a serving configuration looks at several of them at several concurrencies, and keeps the ones that no other configuration beats. This page says how the dashboard grades that choice (design v5.0.0, section 15.6), what it publishes and how to read it.
+Closeness grades say how near BLIS is to one measured point. Decision grades say whether BLIS picks the right configurations. An operator who chooses a serving configuration looks at several of them at several concurrencies, and keeps the ones that no other configuration beats. This page says how the dashboard grades that choice (design §15.6), what it publishes and how to read it.
 
 The code is `orchestrator/ingest/decision_grades.py` (the grades) and `decision_cases.py` (which points form a case). The summary carries the result as its `decisions` block (`schemas/summary.v8.json`).
 
@@ -11,7 +11,7 @@ The code is `orchestrator/ingest/decision_grades.py` (the grades) and `decision_
 A point has three objectives, each stated so that larger is better:
 
 - **X**, throughput per GPU.
-- **I**, interactivity: 1000 over the P90 time per output token in milliseconds, the P90 taken over requests of each request's time per output token (design v5/v6 section 15). It is InferenceX's `p90_intvty`. It is not the P90 inter-token latency: tokens of one step reach the client together, so under speculation most gaps are zero.
+- **I**, interactivity: 1000 over the P90 time per output token in milliseconds, the P90 taken over requests of each request's time per output token (design §15.1). It is InferenceX's `p90_intvty`. It is not the P90 inter-token latency: tokens of one step reach the client together, so under speculation most gaps are zero.
 - **T**, the P90 time to first token, seen through its reciprocal. In logarithms this is its negative.
 
 All comparisons are made on the logarithms of X, I and the reciprocal of T. A point beats another on a front when it is better by more than the tolerance on every objective of that front. The tolerance is `epsilon`, 0.05: a ratio of 1.05. A point is on the front when no other point beats it.
@@ -59,7 +59,7 @@ The summary's `decisions` block holds three things. No unit id is published.
 - For each model-chip group, the mean of the grade over the group's cases. The cases of one group share a model and a chip, so they are not independent.
 - The mean of those group means, and its 95 percent interval: the percentile bootstrap over groups, 4000 draws, with a fixed seed, so that a rerun gives the same interval.
 - `n_groups`, `n_cases` (cases that gave a value) and `undefined` (cases that gave none).
-- `approximate` is true under 30 groups (design 11.8): the interval is then wide and rough.
+- `approximate` is true under 30 groups (design §11.8): the interval is then wide and rough.
 - Over fewer than `min_groups` (10) groups the figure is withheld: `mean`, `lo` and `hi` are null and `reason` is `too few groups`. Its counts are still given.
 
 The `counts` say how many points the night scored, how many are in cases, how many cases and groups there are, and every exclusion by reason.

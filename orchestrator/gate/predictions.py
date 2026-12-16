@@ -1,4 +1,4 @@
-"""The candidate's predictions, read as untrusted input (design §12.3, X22).
+"""The candidate's predictions, read as untrusted input (design §12.3, D7, X22).
 
 A candidate job runs a pull request's code with no secret and writes one Predictions document. This loader
 is the gate job's only door to it: a size cap, strict fields, the candidate commit equal to the head the

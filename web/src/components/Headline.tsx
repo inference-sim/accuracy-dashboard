@@ -1,6 +1,6 @@
 /**
  * The answer first (#23): the two numbers a visitor came for, large, with one line of context.
- * v1 and v2 compute them from the points; v3 publishes them (design §11.3, COV-11): the accuracy
+ * v1 and v2 compute them from the points; v3 publishes them (design §11.3, COV-11, COV-13): the accuracy
  * over every graded point, G1 to G4, and beside it each grade's share and own accuracy, every
  * figure with its point count, and "too few points" for a figure under the summary's minimum.
  */
