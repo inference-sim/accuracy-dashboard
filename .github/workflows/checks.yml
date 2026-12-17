@@ -185,7 +185,7 @@ jobs:
         with:
           path: ${{ runner.temp }}/blis-bin
           # The "1" is bumped by hand when the build command below changes.
-          key: blis-bin-1-${{ runner.os }}-${{ runner.arch }}-${{ steps.pins.outputs.sim_ref }}
+          key: blis-bin-2-${{ runner.os }}-${{ runner.arch }}-${{ steps.pins.outputs.sim_ref }}
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         if: steps.bin.outputs.cache-hit != 'true'
         with:
@@ -195,7 +195,7 @@ jobs:
         if: steps.bin.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP/sim" && GOFLAGS=-mod=mod go build -o blis main.go
+          cd "$RUNNER_TEMP/sim" && GOFLAGS=-mod=mod go build -o blis .
           # The tests read stack.json beside the binary, so the cached directory holds both.
           mkdir -p "$RUNNER_TEMP/blis-bin" && cp blis stack.json "$RUNNER_TEMP/blis-bin/"
       - name: Check out the blis-substrate ref that defines the point record, with harness_commit and router_differs (.github/stack-pins.env)

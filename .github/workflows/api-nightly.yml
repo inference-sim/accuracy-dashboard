@@ -287,7 +287,7 @@ jobs:
             else
               git clone -q --depth 1 --branch "$BLIS_TAG" https://github.com/inference-sim/inference-sim.git "$SIM"
             fi
-            ( cd "$SIM" && go build -o blis main.go )
+            ( cd "$SIM" && go build -o blis . )
             # Everything else the release runs is named by its stack.json (SIM-3, X8), so a new
             # release is scored with no change to this file: the blis-substrate commit (its
             # catalog/, registry/ and catalog/ledger) and the vLLM tag of the engine release.

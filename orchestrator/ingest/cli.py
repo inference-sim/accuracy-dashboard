@@ -307,7 +307,7 @@ def check_blis_inputs(blis: Path, catalog_release: str | None, registry_release:
     out = []
     sim = blis.parent
     if not blis.is_file():
-        out.append(f"--blis {blis} is not a file (build it: go build -o blis main.go in an inference-sim checkout)")
+        out.append(f"--blis {blis} is not a file (build it: go build -o blis . in an inference-sim checkout)")
     tag = _git(sim, "describe", "--tags", "--exact-match")
     if sim_build is None:
         if not tag:
