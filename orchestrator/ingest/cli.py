@@ -714,8 +714,7 @@ def cmd_nightly(a) -> int:
     # release mismatch (the list and the ledger are not one release's) and stops the night before
     # any fetch; the rest of this lane scores the InferenceX-source anchors.
     try:
-        by_source = {p.name[: -len(".jsonl.gz")]: ldg.read_unit_ids(p)
-                     for p in sorted((Path(a.ledger) / "units").glob("*.jsonl.gz"))}
+        by_source = ldg.read_all_source_unit_ids(Path(a.ledger))
     except (OSError, ValueError, KeyError) as e:
         _log(f"FATAL: the ledger is unreadable: {e}")
         return 2

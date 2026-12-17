@@ -118,6 +118,14 @@ def read_unit_ids(path: Path) -> set[str]:
     return {json.loads(line)["unit_id"] for line in raw.decode("utf-8").splitlines() if line.strip()}
 
 
+def read_all_source_unit_ids(ledger_dir: Path) -> dict[str, set[str]]:
+    """Each source's unit ids, keyed by source, from a checkout of catalog/ledger (every
+    units/<source>.jsonl.gz). Used to reconcile the multi-source published anchor list against the
+    ledger -- the list spans sources, so this reads all of them, not only InferenceX (ledger.load)."""
+    return {p.name[: -len(".jsonl.gz")]: read_unit_ids(p)
+            for p in sorted((Path(ledger_dir) / "units").glob("*.jsonl.gz"))}
+
+
 def read_units(path: Path) -> list[Unit]:
     raw = Path(path).read_bytes()
     if raw[:2] == b"\x1f\x8b":

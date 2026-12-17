@@ -75,6 +75,9 @@ DATA_READS = {
         "TEMPORARY until an inference-sim command prints the full unit list with identities "
         "(catalog/ledger/units) and the ingest report (catalog/ledger/reports); `blis ledger --list` "
         "prints only the published unit ids",
+    ("orchestrator/ingest/ledger.py", "read_all_source_unit_ids"):
+        "TEMPORARY with ledger.load, until `blis ledger --list` prints every source's unit ids: reads "
+        "catalog/ledger/units/*.jsonl.gz to reconcile the multi-source published anchor list against the ledger",
     ("orchestrator/ingest/configiq_score.py", "catalog_view"):
         "TEMPORARY until a command lists the catalog's models with their source repositories and whether each is a "
         "mixture of experts, and its hardware (see support.Catalog._claims): configiq.gates needs both for every unit "
