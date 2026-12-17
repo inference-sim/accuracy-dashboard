@@ -81,7 +81,7 @@ jobs:
           SIM="$RUNNER_TEMP/sim"
           git clone -q --filter=blob:none https://github.com/inference-sim/inference-sim.git "$SIM"
           git -C "$SIM" checkout -q "$SIM_REF"
-          ( cd "$SIM" && go build -o blis main.go )
+          ( cd "$SIM" && go build -o blis . )
           eval "$(python3 orchestrator/resolve_stack.py "$SIM")"
           FIELDS="$RUNNER_TEMP/fields.json"
           if [ "${substrate_embedded:-}" = true ]; then

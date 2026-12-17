@@ -179,7 +179,7 @@ echo "run.sh: inference-sim $sim at $got" >&2
 
 # The binary is built inside the checkout: cli.py reads the build's release, commit, stack.json
 # and go.mod from the directory the binary sits in.
-( cd "$src" && go mod download && go build -o "$src/blis" main.go )
+( cd "$src" && go mod download && go build -o "$src/blis" . )
 
 args=(score --pull "$pull" --out "$out" --blis "$src/blis" --units "$units"
       --sim-build "$sim" --harness-commit "$harness_commit" --catalog "$catalog" --registry "$registry"

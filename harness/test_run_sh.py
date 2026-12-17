@@ -167,7 +167,7 @@ def real_setup(tmp: Path, tag: str = "v0.16.0"):
     git("clone", "-q", "--bare", str(work), str(bare))
     bin_ = tmp / "bin"
     bin_.mkdir()
-    # `go mod download` does nothing; `go build -o OUT main.go` copies a fake blis script to OUT.
+    # `go mod download` does nothing; `go build -o OUT .` copies a fake blis script to OUT.
     # The stand-in `blis` is an ordinary file the fake go copies to the output path, so no quoting layer
     # sits between this test and the shell it runs: like v0.16.0 it answers `metrics` with the
     # unknown-command error and exits 1, and anything else with success.
