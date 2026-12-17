@@ -58,6 +58,13 @@ STAGED_ALIASES = {
         "SemiAnalysisAI/InferenceX at 6a4fe2a127: runners/launch_b200-dgxc.sh:19-20 sets MODEL_PATH=/lustre/fsw/models/dsr1-0528-fp8 "
         "for MODEL_PREFIX dsr1 at PRECISION fp8, and .github/configs/nvidia-master.yaml:1959 (dsr1-fp8-b200-sglang) binds "
         "prefix dsr1, precision fp8 to model deepseek-ai/DeepSeek-R1-0528"),
+    "dsv4-pro": (
+        "deepseek-ai/DeepSeek-V4-Pro",
+        "SemiAnalysisAI/InferenceX at ab567ca9: runners/launch_b300-nv.sh:287-291 pre-stages models under /data/models and sets "
+        "MODEL=/data/models/dsv4-pro for MODEL_PREFIX dsv4 (its dynamo-vllm branch, lines 28-40, lists /data/models/dsv4-pro, "
+        "/data/models/deepseek-v4-pro and /data/models/DeepSeek-V4-Pro as the same checkpoint), and "
+        ".github/configs/nvidia-master.yaml:2829 (dsv4-fp4-b300-vllm-mtp) binds prefix dsv4, precision fp4 to model "
+        "deepseek-ai/DeepSeek-V4-Pro. The directory names the base repository, not a quantisation (contrast the NVFP4 case)"),
 }
 
 
