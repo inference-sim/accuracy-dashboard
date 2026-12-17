@@ -108,6 +108,16 @@ def _strict(obj, keys: set, where: str, optional: frozenset = frozenset()) -> di
     return obj
 
 
+def read_unit_ids(path: Path) -> set[str]:
+    """Just the unit ids in a source's units file, without the identity check read_units does
+    (contract.point_id is inferencex-only). For cross-source use: the published anchor list spans
+    sources, so reconciling it against the ledger reads every source's units, not only this one's."""
+    raw = Path(path).read_bytes()
+    if raw[:2] == b"\x1f\x8b":
+        raw = gzip.decompress(raw)
+    return {json.loads(line)["unit_id"] for line in raw.decode("utf-8").splitlines() if line.strip()}
+
+
 def read_units(path: Path) -> list[Unit]:
     raw = Path(path).read_bytes()
     if raw[:2] == b"\x1f\x8b":
