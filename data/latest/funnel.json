@@ -274,7 +274,7 @@
    "left_out_rows": {},
    "no_outcome": {},
    "not_anchor": {
-    "not_in_the_anchor_list": 61983
+    "not_in_the_anchor_list": 62627
    },
    "not_recovered": {
     "dump_server_log_absent": 5032,
@@ -300,7 +300,7 @@
    "stages": {
     "in_scope": 8695,
     "recoverable": 1753,
-    "rows_held": 85325,
+    "rows_held": 85969,
     "scored": 5736,
     "units": 20364
    },
@@ -317,6 +317,6 @@
   "configiq": 0,
   "inferencex": 5736
  },
- "snapshot_id": "2026-12-16_blis-v0.26.0_ix-api-2026-12-16",
+ "snapshot_id": "2026-12-17_blis-v0.26.1_ix-api-2026-12-17",
  "training": {}
 }
