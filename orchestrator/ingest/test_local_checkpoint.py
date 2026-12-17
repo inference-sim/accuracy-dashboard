@@ -14,6 +14,7 @@ import test_score_e2e as e2e  # noqa: E402
 
 REPOS = {"deepseek-r1-0528": "deepseek-ai/DeepSeek-R1-0528", "glm-5-fp8": "zai-org/GLM-5-FP8", "glm-5-nvfp4": "nvidia/GLM-5-NVFP4",
          "qwen3.5-397b-a17b": "Qwen/Qwen3.5-397B-A17B", "qwen3.5-397b-a17b-nvfp4": "nvidia/Qwen3.5-397B-A17B-NVFP4",
+         "deepseek-v4-pro": "deepseek-ai/DeepSeek-V4-Pro",
          "twin-a": "org-a/Twin-70B", "twin-b": "org-b/Twin-70B"}
 
 
@@ -85,3 +86,17 @@ def test_a_staged_directory_bound_to_its_repository_by_the_runs_harness_resolves
     # A catalog without that repository is not given the guess.
     bare = e2e._catalog(tmp_path / "x", {}, {"h200": (8, None)}, {})
     assert bare.repo_of_local_path(path) is None
+
+
+def test_the_b300_dsv4_pro_staging_directory_resolves_to_deepseek_v4_pro_and_cites_the_binding(tmp_path):
+    # The b300 runner pre-stages DeepSeek-V4-Pro under /data/models and serves it by the abbreviated
+    # directory dsv4-pro, whose leaf matches no catalog repository; the harness binds it to the base
+    # repository (launch_b300-nv.sh + nvidia-master.yaml), so it resolves and the point cites that binding.
+    cat = catalog(tmp_path)
+    path = "/data/models/dsv4-pro"
+    c = decided(path, path)
+    cks = sc._checkpoints(c, None, cat)
+    sup = sp.check(cat, {"h200"}, checkpoints=cks, base_models={}, hardware="h200", spec_method=None)
+    assert sup.model == "deepseek-v4-pro"
+    sub = sc.staged_substitution(c, cat, sup.checkpoint)
+    assert "launch_b300-nv.sh" in sub["detail"] and "deepseek-ai/deepseek-v4-pro" in sub["detail"]
