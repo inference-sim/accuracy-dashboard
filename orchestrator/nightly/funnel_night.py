@@ -155,9 +155,14 @@ def main(argv=None) -> int:
     except Exception as e:  # noqa: BLE001 -- a bad configiq file leaves its row out; it never takes the InferenceX table with it
         configiq = None
         print(f"::warning title=configiq funnel left out::{a.configiq}: {type(e).__name__}: {e}")
+    # api-nightly passes the published anchor.yaml, which is multi-source; scope it to the InferenceX
+    # anchors (ledger.inferencex_anchors) so a configiq anchor does not raise in fn.inferencex and leave
+    # the Sources tab unpublished. This runs inside write()'s guard, so a dangling anchor is a warning,
+    # not a failed night -- the funnel is a view of the scoring, never part of it.
     reason = write(a.out, a.summary,
-                   lambda s: build(ldg.load(a.ledger), ldg.read_unit_set(a.anchor, role="anchor"), a.contract, s, configiq,
-                                   read_recoverable(a.recoverable, a.anchor)))
+                   lambda s: build(ldg.load(a.ledger),
+                                   ldg.inferencex_anchors(ldg.read_unit_set(a.anchor, role="anchor"), a.ledger),
+                                   a.contract, s, configiq, read_recoverable(a.recoverable, a.anchor)))
     if reason:
         print(f"::warning title=funnel.json not written::{reason}")
         print(f"funnel_night: not written ({reason})", file=sys.stderr)

@@ -171,3 +171,36 @@ def test_the_recoverable_stage_is_the_dump_probes_count_and_a_probe_of_another_a
     assert fnn.read_recoverable(_probe_dir(tmp_path / "other", "0" * 64, ids), listed) is None
     assert "places another anchor list" in capsys.readouterr().out
     assert fnn.read_recoverable(None, listed) is None and fnn.read_recoverable(tmp_path / "absent", listed) is None
+
+
+def test_main_scopes_a_multi_source_anchor_list_and_still_writes_the_sources_tab(tmp_path):
+    # api-nightly runs funnel_night.py with the published anchor.yaml, which is multi-source. A configiq
+    # anchor must not stop the InferenceX funnel -- on v0.26.2 it raised FunnelError, so write() turned it
+    # into the "funnel.json not written" warning and the Sources tab stayed unpublished. It is scoped out
+    # (left to the configiq row) and funnel.json is written with the InferenceX source alone.
+    import gzip
+    sys.path.insert(0, str(HERE.parent / "ingest"))
+    import ledger_fake
+    row = {"model": "m", "hardware": "h100", "precision": "fp8", "framework": "vllm", "benchmark_type": "single_turn",
+           "recipe_fingerprint": "rf-1", "conc": 1, "date": "2026-10-01", "id": "100001",
+           "run_url": "https://github.com/o/r/actions/runs/1/attempts/1"}
+    led = tmp_path / "led"
+    ledger_fake.write(led, [row])
+    ix = ledger_fake.point_id(row)
+    (led / "units" / "configiq.jsonl.gz").write_bytes(gzip.compress(
+        (json.dumps({"unit_id": "c" * 64}) + "\n").encode(), mtime=0))
+    anchor = tmp_path / "anchor.yaml"
+    anchor.write_text(json.dumps({"kind": "PublishedUnits", "role": "anchor", "partition_version": 1,
+                                  "seed_sha256": "0" * 64, "units": sorted([ix, "c" * 64])}))
+    contract = tmp_path / "contract"
+    contract.mkdir()
+    (contract / "fidelity.jsonl").write_text(json.dumps({"point_id": ix, "grade": "G4"}) + "\n")
+    summary = tmp_path / "summary.json"
+    summary.write_text(json.dumps({"snapshot_id": SNAP, "coverage": {"points": 1}}))
+    out = tmp_path / "funnel.json"
+    rc = fnn.main(["--ledger", str(led), "--anchor", str(anchor), "--contract", str(contract),
+                   "--summary", str(summary), "--out", str(out)])
+    assert rc == 0 and out.exists(), "funnel.json must be written; the configiq anchor must not stop the InferenceX funnel"
+    doc = fn.validate(json.loads(out.read_text()))
+    assert list(doc["funnels"]) == ["inferencex"]
+    assert doc["funnels"]["inferencex"]["stages"]["units"] == 1   # only the InferenceX anchor, not the configiq one
