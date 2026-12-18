@@ -173,3 +173,18 @@ def test_the_write_as_fallback_does_not_force_a_field_the_release_does_not_model
     s = {"draft_kv_pool": st.Setting(path="draft_kv_pool", value=True, source="resolved_config", requested=False)}
     c = st.decide(s, lst)
     assert "engine.draft_kv_pool" not in c.mapped and c.reasons == []
+
+
+def test_a_role_field_with_write_as_is_carried_by_its_role_not_the_engine_block():
+    # speculative_config.model (the drafter) is modelled with write_as {in: engine} but is a ROLE: it is
+    # carried as a served drafter, not an engine scalar. The write_as fallback must NOT place it in the
+    # engine block -- doing so does not read back and faults setting_differs on every spec-decoding point.
+    lst = fl.parse(json.dumps({"kind": "FieldList", "engine": {"kind": "vllm", "version": "0.35.0"}, "fields": [
+        {"name": "speculative_config.model", "source": "config", "status": "modelled", "evidence": {"traces": ["t"]},
+         "write_as": {"in": "engine", "path": "speculative_config.model"},
+         "value_classes": {"type": "enumerated", "covered": ["d"]}, "estimation": {"rule": "leave_unset"}}]}))
+    s = {"speculative_config.model": st.Setting(path="speculative_config.model", value="drafter-x", source="config", requested=True)}
+    c = st.decide(s, lst)
+    assert "engine.speculative_config.model" not in c.mapped          # not forced into the engine block
+    assert not any(r.startswith("setting_differs") for r in c.reasons)
+    assert c.roles.get("drafter") == "drafter-x"                      # carried as the drafter role

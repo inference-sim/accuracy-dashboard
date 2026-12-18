@@ -980,11 +980,14 @@ def decide(settings: dict[str, Setting], field_list, part: str | None = None, fa
         loc = location(path)
         if loc in MODELLED_ONLY and not ((field_list.lookup(path) or fl.Field("", "", "", {}, {})).status == fl.MODELLED):
             loc = None      # the engine block of an older release has no such key
-        if loc is None:
+        if loc is None and path not in ROLES:
             # The hardcoded LOCATIONS map has no slot: fall back to the field list's own write_as, so a
             # field the engine models but the map never learned of is written where the engine says, not
             # lost (inference-sim#3012). Gated on MODELLED, so a non-modelled field stays slotless (and a
-            # MODELLED_ONLY key just nulled for a non-modelling release is not re-introduced).
+            # MODELLED_ONLY key just nulled for a non-modelling release is not re-introduced). A field that
+            # plays a role (the drafter speculative_config.model, the model) is excluded: it is carried by
+            # its role, not written into the engine block -- the same exclusion the setting_differs branch
+            # below already makes -- so write_as must not place it there (it would not read back).
             fld = field_list.lookup(path)
             if fld is not None and fld.status == fl.MODELLED:
                 loc = write_as_location(fld, path)
