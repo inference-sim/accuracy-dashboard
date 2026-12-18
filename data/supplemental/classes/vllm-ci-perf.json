@@ -53,26 +53,26 @@
   },
   "G4": {
    "tpot": {
-    "mape": 43.767754849768274,
+    "mape": 44.6691381410261,
     "n": 236,
-    "signed_median": 43.770323376714316
+    "signed_median": 47.14382578236348
    },
    "tput": {
-    "mape": 27.75457618928827,
+    "mape": 27.323613704158454,
     "n": 236,
-    "signed_median": -16.86587147017669
+    "signed_median": -13.193523629811072
    },
    "ttft": {
-    "mape": 151.02663413121115,
+    "mape": 152.70155756192557,
     "n": 236,
-    "signed_median": -25.034395823573433
+    "signed_median": -26.148811596892095
    }
   }
  },
  "counts": {
   "failed": 0,
-  "points": 2683,
-  "refused": 2447,
+  "points": 2723,
+  "refused": 2487,
   "scored": 236,
   "withheld": 0
  },
@@ -86,7 +86,7 @@
   "G2": 0,
   "G3": 0,
   "G4": 236,
-  "G5": 2447
+  "G5": 2487
  },
  "id": "vllm-ci-perf",
  "interim": false,
@@ -94,23 +94,23 @@
  "label": "vLLM CI perf, prospective rows",
  "measured_dates": {
   "first": "2026-11-20",
-  "last": "2026-12-17"
+  "last": "2026-12-18"
  },
  "note": "Rows ci.vllm.ai/api/perf published after the ledger's last-fit cutoff, each joined to the perf-eval recipe in force on its date and simulated as vllm bench serve ran it: num_prompts requests at the fixed input and output lengths, max_concurrency in flight. A CI image is a main-branch build, so a scored row is G4.",
  "provenance": {
   "command": "orchestrator/nightly/prospective_night.py: vllm_ci_perf pull, prospective_score.py, build_classes.py derive-vllmci",
   "freeze_basis": "rows dated after the ledger's last-fit cutoff, revision.cutoff 2026-11-19 in sources.yaml",
   "heads": {
-   "blis": "v0.26.1",
-   "harness": "5ec84274e998673ac90213e77770e06f548d0463",
+   "blis": "v0.26.2",
+   "harness": "ea9b6b0013a853c71abdf2a0b0a4f7c5b30b51d6",
    "perf_eval": "a685abb587da83c01640e06256ac1c67a8054cc7"
   },
-  "pulled_at": "2026-12-17"
+  "pulled_at": "2026-12-18"
  },
  "refusals": [
   {
    "code": "field_not_modelled",
-   "points": 1251,
+   "points": 1255,
    "subject": "env.VLLM_ROCM_USE_AITER"
   },
   {
@@ -142,6 +142,11 @@
    "code": "value_not_recorded",
    "points": 66,
    "subject": "launch: no perf-eval recipe at 713ed1abba8c matches the row"
+  },
+  {
+   "code": "value_not_recorded",
+   "points": 54,
+   "subject": "launch: no perf-eval recipe at a685abb587da matches the row"
   },
   {
    "code": "field_not_in_release",
@@ -182,11 +187,6 @@
    "code": "value_not_recorded",
    "points": 18,
    "subject": "launch: no perf-eval recipe at 52459af67b69 matches the row"
-  },
-  {
-   "code": "value_not_recorded",
-   "points": 18,
-   "subject": "launch: no perf-eval recipe at a685abb587da matches the row"
   }
  ],
  "regret": {
@@ -266,12 +266,6 @@
    "kind": "coefficient_method",
    "points": 236,
    "subject": "cost-model-memory/cudagraph_capture_bytes_full_and_piecewise"
-  },
-  {
-   "detail": "",
-   "kind": "coefficient_method",
-   "points": 236,
-   "subject": "cost-model-primitives/engine_workspace_bytes"
   },
   {
    "detail": "",

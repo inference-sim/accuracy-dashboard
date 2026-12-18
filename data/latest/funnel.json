@@ -110,7 +110,7 @@
     {
      "reason": "value_not_recorded",
      "stage": "g5",
-     "units": 1791
+     "units": 1892
     },
     {
      "reason": "not_in_catalog",
@@ -120,22 +120,17 @@
     {
      "reason": "router_unsupported",
      "stage": "g5",
-     "units": 271
+     "units": 327
     },
     {
      "reason": "field_not_modelled",
      "stage": "g5",
-     "units": 260
+     "units": 273
     },
     {
      "reason": "field_not_in_release",
      "stage": "g5",
      "units": 184
-    },
-    {
-     "reason": "value_conflict",
-     "stage": "g5",
-     "units": 69
     },
     {
      "reason": "blis_refused",
@@ -145,7 +140,7 @@
     {
      "reason": "engine_unsupported",
      "stage": "g5",
-     "units": 6
+     "units": 7
     },
     {
      "reason": "measurement_contaminated",
@@ -164,14 +159,13 @@
    "failed": {},
    "g5": {
     "blis_refused": 7,
-    "engine_unsupported": 6,
+    "engine_unsupported": 7,
     "field_not_in_release": 184,
-    "field_not_modelled": 260,
+    "field_not_modelled": 273,
     "measurement_contaminated": 5,
     "not_in_catalog": 366,
-    "router_unsupported": 271,
-    "value_conflict": 69,
-    "value_not_recorded": 1791
+    "router_unsupported": 327,
+    "value_not_recorded": 1892
    },
    "lanes": {
     "other": {
@@ -184,8 +178,8 @@
      },
      "failed": {},
      "g5": {
-      "engine_unsupported": 6,
-      "router_unsupported": 2,
+      "engine_unsupported": 7,
+      "router_unsupported": 21,
       "value_not_recorded": 44
      },
      "no_outcome": {},
@@ -200,11 +194,11 @@
       "G4": 0
      },
      "stages": {
-      "in_scope": 52,
+      "in_scope": 72,
       "recoverable": 0,
       "rows_held": 0,
       "scored": 0,
-      "units": 5197
+      "units": 5217
      }
     },
     "sglang": {
@@ -216,8 +210,8 @@
       "field_not_in_release": 184,
       "field_not_modelled": 258,
       "not_in_catalog": 366,
-      "router_unsupported": 149,
-      "value_not_recorded": 1290
+      "router_unsupported": 166,
+      "value_not_recorded": 1377
      },
      "no_outcome": {},
      "provisional": {
@@ -231,11 +225,11 @@
       "G4": 971
      },
      "stages": {
-      "in_scope": 3218,
+      "in_scope": 3322,
       "recoverable": 614,
       "rows_held": 0,
       "scored": 971,
-      "units": 5403
+      "units": 5507
      }
     },
     "vllm": {
@@ -245,11 +239,10 @@
      "failed": {},
      "g5": {
       "blis_refused": 7,
-      "field_not_modelled": 2,
+      "field_not_modelled": 15,
       "measurement_contaminated": 5,
-      "router_unsupported": 120,
-      "value_conflict": 69,
-      "value_not_recorded": 457
+      "router_unsupported": 140,
+      "value_not_recorded": 471
      },
      "no_outcome": {},
      "provisional": {
@@ -260,21 +253,21 @@
       "G1": 0,
       "G2": 0,
       "G3": 0,
-      "G4": 4765
+      "G4": 4831
      },
      "stages": {
-      "in_scope": 5425,
+      "in_scope": 5469,
       "recoverable": 1139,
       "rows_held": 0,
-      "scored": 4765,
-      "units": 9764
+      "scored": 4831,
+      "units": 9808
      }
     }
    },
    "left_out_rows": {},
    "no_outcome": {},
    "not_anchor": {
-    "not_in_the_anchor_list": 62627
+    "not_in_the_anchor_list": 62459
    },
    "not_recovered": {
     "dump_server_log_absent": 5032,
@@ -294,15 +287,15 @@
     "G1": 0,
     "G2": 0,
     "G3": 0,
-    "G4": 5736
+    "G4": 5802
    },
    "source": "inferencex",
    "stages": {
-    "in_scope": 8695,
+    "in_scope": 8863,
     "recoverable": 1753,
     "rows_held": 85969,
-    "scored": 5736,
-    "units": 20364
+    "scored": 5802,
+    "units": 20532
    },
    "unresolved": {
     "unit_ids": [],
@@ -315,8 +308,8 @@
  "problems": [],
  "scored": {
   "configiq": 0,
-  "inferencex": 5736
+  "inferencex": 5802
  },
- "snapshot_id": "2026-12-17_blis-v0.26.1_ix-api-2026-12-17",
+ "snapshot_id": "2026-12-18_blis-v0.26.2_ix-api-2026-12-18",
  "training": {}
 }

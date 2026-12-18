@@ -1,6 +1,6 @@
 {
  "anchor_units": 20364,
- "checked_on": "2026-12-17",
+ "checked_on": "2026-12-18",
  "excluded": {
   "amd_or_tpu": 6524,
   "engine_unsupported:atom": 184,
@@ -10,7 +10,9 @@
   "engine_unsupported:trt": 4169
  },
  "format": "recoverable-1",
- "not_probed": {},
+ "not_probed": {
+  "not_in_dump": 168
+ },
  "not_recovered": {
   "dump_server_log_absent": 5032,
   "no_probe:agentic_traces": 552,
@@ -24,7 +26,7 @@
   "dump_server_log": 1753
  },
  "source": {
-  "anchor_list_sha256": "e9f9cf73853f77791120ae575dc548aaa966efab4ecb9b469794e9099c21709a",
+  "anchor_list_sha256": "21146c3ad2ceceac38f44af9303aba8edaa917f4a8627b03d2fe52bf44a06a94",
   "dump": "db-dump/2026-09-28",
   "ledger_revision": "db-dump/2026-09-28",
   "meaning": "A unit is recoverable when the dump's kept record of it is a single-turn vLLM or SGLang run on a modelled chip and the dump holds its server log (the same data the API serves at /server-log, which answers 404 for the rest). A unit the dump does not hold is the API's (not_in_dump) and is not probed here. Recoverable is a floor: a run whose inputs can be recovered another way (a job log, a recipe at the run's commit) is not counted.",
