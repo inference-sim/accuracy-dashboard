@@ -164,15 +164,32 @@ def test_a_nested_recorded_path_keeps_its_leaf_under_the_write_as_slot():
     assert c.mapped["engine.override_generation_config.max_new_tokens"][1] == 128
 
 
-def test_the_write_as_fallback_does_not_force_a_field_the_release_does_not_model():
-    # The fallback is gated on MODELLED: a resolved (not requested) value of a non-modelled field stays slotless,
-    # exactly as before -- write_as must not write a key the matching engine block would refuse.
-    f = [{"name": "draft_kv_pool", "source": "config", "status": "not_modelled", "evidence": {"issue": "x/y#1"},
-          "write_as": {"in": "engine", "path": "draft_kv_pool"}, "estimation": {"rule": "none"}}]
-    lst = fl.parse(json.dumps({"kind": "FieldList", "engine": {"kind": "vllm", "version": "0.35.0"}, "fields": f}))
-    s = {"draft_kv_pool": st.Setting(path="draft_kv_pool", value=True, source="resolved_config", requested=False)}
-    c = st.decide(s, lst)
-    assert "engine.draft_kv_pool" not in c.mapped and c.reasons == []
+def test_the_write_as_fallback_is_gated_on_modelled_not_merely_write_as():
+    # The fallback is gated on MODELLED. A REQUESTED proven_inert / inert_unproven field with write_as {in: engine}
+    # must NOT be written to the engine block -- the matching build refuses the key. requested=True reaches the
+    # fallback (a requested=False value stops earlier at resolved_not_stated whatever loc is, so it would not test
+    # the gate). Fails if the `status == MODELLED` gate is removed (the field is then written as engine.draft_kv_pool).
+    for status, ev in (("proven_inert", {"proof": "p"}), ("inert_unproven", {"note": "n"})):
+        f = [{"name": "draft_kv_pool", "source": "config", "status": status, "evidence": ev,
+              "write_as": {"in": "engine", "path": "draft_kv_pool"}, "estimation": {"rule": "none"}}]
+        lst = fl.parse(json.dumps({"kind": "FieldList", "engine": {"kind": "vllm", "version": "0.35.0"}, "fields": f}))
+        s = {"draft_kv_pool": st.Setting(path="draft_kv_pool", value=True, source="config", requested=True)}
+        c = st.decide(s, lst)
+        assert "engine.draft_kv_pool" not in c.mapped, status
+
+
+def test_the_write_as_fallback_only_handles_the_engine_placement():
+    # Only write_as {in: engine} is placed by the fallback. A modelled field whose write_as is pool.parallel / flag /
+    # derived / none (its scenario home, if any, is a LOCATIONS entry, not engine.<path>) must land nothing in
+    # engine.*. Fails if the `in == "engine"` check is removed (pool.parallel/flag are then mis-written as engine.<path>).
+    for wa in ({"in": "pool.parallel", "path": "tp"}, {"in": "flag", "path": "--c"},
+               {"in": "derived", "from": "pool.role"}, {"in": "none"}):
+        f = [{"name": "zzz_not_in_locations", "source": "config", "status": "modelled", "evidence": {"traces": ["t"]},
+              "write_as": wa, "estimation": {"rule": "none"}}]
+        lst = fl.parse(json.dumps({"kind": "FieldList", "engine": {"kind": "vllm", "version": "0.35.0"}, "fields": f}))
+        s = {"zzz_not_in_locations": st.Setting(path="zzz_not_in_locations", value=True, source="config", requested=True)}
+        c = st.decide(s, lst)
+        assert not any(k.startswith("engine.") for k in c.mapped), wa
 
 
 def test_a_role_field_with_write_as_is_carried_by_its_role_not_the_engine_block():

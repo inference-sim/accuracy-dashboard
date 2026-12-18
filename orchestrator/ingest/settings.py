@@ -988,6 +988,11 @@ def decide(settings: dict[str, Setting], field_list, part: str | None = None, fa
             # plays a role (the drafter speculative_config.model, the model) is excluded: it is carried by
             # its role, not written into the engine block -- the same exclusion the setting_differs branch
             # below already makes -- so write_as must not place it there (it would not read back).
+            # A modelled key the scoring build gates behind a build flag it is not run with (e.g. draft_kv_pool,
+            # which blis-vllm takes only under vllm_build pr-72024) is still written: the build then names it a
+            # blis_refused, a non-blocking G5 not-scored point, not a lost setting. That is strictly better than
+            # the setting_differs it replaces (COV-8 stops the night on a failed fault, never on a named refusal),
+            # and is the honest outcome -- the run used a setting this build does not take.
             fld = field_list.lookup(path)
             if fld is not None and fld.status == fl.MODELLED:
                 loc = write_as_location(fld, path)
