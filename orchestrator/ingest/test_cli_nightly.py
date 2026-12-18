@@ -396,18 +396,47 @@ def test_a_configiq_anchor_in_the_published_list_is_left_to_its_own_lane_not_rej
     assert fakes.pulled_only == [inferencex_anchor]
 
 
-def test_an_anchor_in_no_sources_units_still_stops_the_night(tmp_path, monkeypatch):
-    # A published anchor that is in no source's units file is a genuine release mismatch and stops
-    # the night (the all-source reconciliation, not just the inferencex ledger).
+def _write_configiq_source(ledger_dir: Path, unit_id: str):
+    import gzip
+    (ledger_dir / "units" / "configiq.jsonl.gz").write_bytes(gzip.compress(
+        (json.dumps({"unit_id": unit_id, "role_key": "0" * 64,
+                     "identity": {"source": "configiq", "model": "m"}, "measurements": []}) + "\n").encode(), mtime=0))
+
+
+def test_an_anchor_in_no_sources_units_stops_the_night_before_any_fetch(tmp_path, monkeypatch):
+    # A published anchor in no source's units file is a genuine release mismatch. The all-source
+    # reconciliation runs in cmd_nightly before any fetch -- neither api.pull nor cmd_pull is
+    # reached (on main the guard was inside pull_fn, after api.pull had listed the API, so making
+    # api.pull throw distinguishes the new pre-fetch check). A second source is present but does
+    # not hold the unit either, so this exercises the cross-source union, not just inferencex.
     import ledger as ldg
     rows = [_row("m", 1, "2026-10-01")]
     fakes = Fakes(rows)
-    fakes.anchors = [ledger_fake.point_id(rows[0]), "d" * 64]
+    fakes.anchors = sorted([ledger_fake.point_id(rows[0]), "d" * 64])
     _install(monkeypatch, fakes, [])
     fakes.ledger(tmp_path)
+    _write_configiq_source(tmp_path / "ledger", "c" * 64)   # a second source, not holding "d"
+    monkeypatch.setattr(api, "pull", lambda *a, **k: (_ for _ in ()).throw(AssertionError("fetched api")))
     monkeypatch.setattr(cli, "cmd_pull", lambda a: (_ for _ in ()).throw(AssertionError("pulled")))
     with pytest.raises(ldg.LedgerError, match=r"1 anchor units are not units of the ledger"):
         cli.cmd_nightly(_args(tmp_path))
+
+
+def test_an_anchor_list_with_no_inferencex_unit_stops_the_night(tmp_path, monkeypatch):
+    # The published list is reconciled, then scoped to this source. If every anchor belongs to
+    # another source the scoped set is empty, and the night must stop (COV-2), not exit 0 having
+    # scored nothing -- the empty published list is refused the same way.
+    rows = [_row("m", 1, "2026-10-01")]
+    fakes = Fakes(rows)
+    fakes.anchors = ["c" * 64]   # only a configiq unit
+    _install(monkeypatch, fakes, [])
+    fakes.ledger(tmp_path)
+    _write_configiq_source(tmp_path / "ledger", "c" * 64)
+    monkeypatch.setattr(cli, "cmd_pull", lambda a: (_ for _ in ()).throw(AssertionError("pulled")))
+    msgs: list = []
+    monkeypatch.setattr(cli, "_log", msgs.append)
+    assert cli.cmd_nightly(_args(tmp_path)) == 2
+    assert any("no inferencex unit" in m.lower() and "COV-2" in m for m in msgs), msgs
 
 
 def test_an_unpulled_anchor_is_g5_in_the_contract_without_a_simulation(tmp_path):

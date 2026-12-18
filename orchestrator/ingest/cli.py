@@ -724,6 +724,10 @@ def cmd_nightly(a) -> int:
         raise ldg.LedgerError(f"{len(dangling)} anchor units are not units of the ledger "
                               f"(first: {dangling[0]}); the anchor list and the ledger are not one release's")
     anchors &= by_source.get(contract.SOURCE, set())
+    if not anchors:
+        _log(f"FATAL: the published anchor list has no {contract.SOURCE} unit -- every anchor it lists "
+             f"belongs to another source, so this lane has nothing to score (COV-2)")
+        return 2
     # the --units file the harness scores names this source's anchors only (the dump lane, if any, trims it further)
     import yaml
     published_list = yaml.safe_load(anchor_path.read_text())
