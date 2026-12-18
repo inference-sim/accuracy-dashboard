@@ -609,6 +609,28 @@ def location(path: str) -> str | None:
     return None
 
 
+def write_as_location(field, path: str) -> str | None:
+    """The scenario slot the field list's own `write_as` gives a recorded path, when LOCATIONS has
+    none (inference-sim#3012). `location`'s hardcoded map drifts behind the engine, which already
+    declares where each field is written; this reads that declaration so a modelled engine field is
+    never a lost setting just because the map was not updated. Only the `engine` placement: a scenario
+    `engine.<write_as.path>` key, with a nested recorded path keeping its leaf as mapping levels
+    (`override_generation_config.max_new_tokens` -> `engine.override_generation_config.max_new_tokens`,
+    which `_set` writes as nested mappings, matching the engine's own struct). `engine.env` is already
+    covered by `location`'s `env.` branch; `pool.parallel`/`flag`/`derived`/`none` keep their explicit
+    LOCATIONS entry or have no slot, so this returns None and nothing changes for them."""
+    wa = getattr(field, "write_as", None)
+    if not wa or wa.get("in") != "engine" or not wa.get("path"):
+        return None
+    if path == field.name:
+        remainder = ""
+    elif path.startswith(field.name + "."):
+        remainder = path[len(field.name):]      # the nested leaf, with its leading dot
+    else:
+        return None                             # lookup gave a non-prefix field; leave it to LOCATIONS
+    return f"engine.{wa['path']}{remainder}"
+
+
 # Readings the harness derives that are not engine fields: the router a run was measured behind
 # (assess.router_reason grades it) and the per-rank offload figure vLLM prints (_write_offload
 # checks the written bytes against it).
@@ -958,6 +980,14 @@ def decide(settings: dict[str, Setting], field_list, part: str | None = None, fa
         loc = location(path)
         if loc in MODELLED_ONLY and not ((field_list.lookup(path) or fl.Field("", "", "", {}, {})).status == fl.MODELLED):
             loc = None      # the engine block of an older release has no such key
+        if loc is None:
+            # The hardcoded LOCATIONS map has no slot: fall back to the field list's own write_as, so a
+            # field the engine models but the map never learned of is written where the engine says, not
+            # lost (inference-sim#3012). Gated on MODELLED, so a non-modelled field stays slotless (and a
+            # MODELLED_ONLY key just nulled for a non-modelling release is not re-introduced).
+            fld = field_list.lookup(path)
+            if fld is not None and fld.status == fl.MODELLED:
+                loc = write_as_location(fld, path)
         if estimated is not None:
             # The field's estimation rule decides what the scenario states for it, not the run.
             d.args.append({**rec, "blis": None, "match": "approximated",

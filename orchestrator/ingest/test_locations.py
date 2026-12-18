@@ -125,3 +125,51 @@ def test_attention_backends_are_not_written_for_a_release_that_does_not_model_th
     c = backends_decided("not_modelled")
     assert "engine.attention_backend" not in c.mapped and "engine.attention_config_backend" not in c.mapped
     assert c.reasons == []
+
+
+# ---- the field list's write_as gives the slot when LOCATIONS has not learned the field (inference-sim#3012) ----
+WRITE_AS_FIELDS = ("cudagraph_capture_sizes", "draft_kv_pool", "enable_batch_sharded_sampling",
+                   "kv_cache_dtype_skip_layers", "tool_strict_level")
+
+
+def _modelled_with_write_as(names):
+    f = [{"name": n, "source": "config", "status": "modelled", "evidence": {"traces": ["t"]},
+          "write_as": {"in": "engine", "path": n}, "estimation": {"rule": "none"}} for n in sorted(names)]
+    return fl.parse(json.dumps({"kind": "FieldList", "engine": {"kind": "vllm", "version": "0.35.0"}, "fields": f}))
+
+
+def test_a_modelled_field_absent_from_locations_is_written_by_its_write_as_not_lost():
+    # The v0.26.2 fields are modelled with write_as {in: engine, path: <name>} but are not in the hardcoded
+    # LOCATIONS map; before the fallback each was setting_differs, which failed the whole night (COV-8).
+    s = {n: st.Setting(path=n, value=True, source="config", requested=True) for n in WRITE_AS_FIELDS}
+    c = st.decide(s, _modelled_with_write_as(WRITE_AS_FIELDS))
+    assert c.reasons == []
+    for n in WRITE_AS_FIELDS:
+        assert c.mapped[f"engine.{n}"][1] is True
+
+
+def test_a_nested_recorded_path_keeps_its_leaf_under_the_write_as_slot():
+    # override_generation_config.max_new_tokens has no exact field; lookup gives the ancestor, whose write_as
+    # path is override_generation_config. The leaf must survive as engine.override_generation_config.max_new_tokens
+    # (_set writes the dotted location as nested mappings, which the engine's GenerationOverride struct takes).
+    lst = fl.parse(json.dumps({"kind": "FieldList", "engine": {"kind": "vllm", "version": "0.35.0"}, "fields": [
+        {"name": "override_generation_config", "source": "config", "status": "modelled", "evidence": {"traces": ["t"]},
+         "write_as": {"in": "engine", "path": "override_generation_config"},
+         "value_classes": {"type": "enumerated", "values": ["max_new_tokens"], "covered": ["max_new_tokens"]},
+         "estimation": {"rule": "none"}}]}))
+    s = {"override_generation_config.max_new_tokens":
+         st.Setting(path="override_generation_config.max_new_tokens", value=128, source="config", requested=True)}
+    c = st.decide(s, lst)
+    assert c.reasons == []
+    assert c.mapped["engine.override_generation_config.max_new_tokens"][1] == 128
+
+
+def test_the_write_as_fallback_does_not_force_a_field_the_release_does_not_model():
+    # The fallback is gated on MODELLED: a resolved (not requested) value of a non-modelled field stays slotless,
+    # exactly as before -- write_as must not write a key the matching engine block would refuse.
+    f = [{"name": "draft_kv_pool", "source": "config", "status": "not_modelled", "evidence": {"issue": "x/y#1"},
+          "write_as": {"in": "engine", "path": "draft_kv_pool"}, "estimation": {"rule": "none"}}]
+    lst = fl.parse(json.dumps({"kind": "FieldList", "engine": {"kind": "vllm", "version": "0.35.0"}, "fields": f}))
+    s = {"draft_kv_pool": st.Setting(path="draft_kv_pool", value=True, source="resolved_config", requested=False)}
+    c = st.decide(s, lst)
+    assert "engine.draft_kv_pool" not in c.mapped and c.reasons == []
