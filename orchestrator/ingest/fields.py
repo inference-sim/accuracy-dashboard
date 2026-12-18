@@ -218,6 +218,11 @@ class Field:
     # The value classes the field's evidence covers (VLM-3, blis-vllm#102), as the object
     # _value_classes reads; None when the list states none for the field.
     value_classes: dict | None = None
+    # Where a scenario states the field (inference-sim#3012): {"in": placement, "path"/"from": ...}.
+    # Validated by _check_write_as; None when the list states none. settings.write_as_location() reads it
+    # (from decide(), when LOCATIONS has no slot) so a modelled field's scenario slot comes from the
+    # engine's own declaration, not a parallel hardcoded map.
+    write_as: dict | None = None
 
     @property
     def path(self) -> str:
@@ -395,7 +400,7 @@ def parse(data: bytes | str) -> FieldList:
             if status not in (MODELLED, PROVEN_INERT):
                 raise FieldsError(f"{where}.value_classes: only a modelled or proven-inert field has value classes")
             classes = _value_classes(f["value_classes"], f"{where}.value_classes", status)
-        fld = Field(name, source, status, ev, est, classes)
+        fld = Field(name, source, status, ev, est, classes, f.get("write_as"))
         fl.fields[fld.path] = fld
     return fl
 

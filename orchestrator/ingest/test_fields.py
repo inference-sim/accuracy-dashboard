@@ -111,8 +111,12 @@ def test_the_loader_takes_write_as_and_a_list_without_it():
     placed = [{"in": "engine", "path": "a"}, {"in": "engine.env", "path": "B"}, {"in": "pool.parallel", "path": "tp"},
               {"in": "flag", "path": "--c"}, {"in": "derived", "from": "pool.role"}, {"in": "none"}]
     fields = [dict(_field(f"f{i}", "modelled"), write_as=w) for i, w in enumerate(placed)]
-    assert sorted(fl.parse(json.dumps(_doc(*fields))).fields) == [f"f{i}" for i in range(len(placed))]
-    assert len(fl.parse(json.dumps(_doc(_field("a", "modelled")))).fields) == 1
+    parsed = fl.parse(json.dumps(_doc(*fields)))
+    assert sorted(parsed.fields) == [f"f{i}" for i in range(len(placed))]
+    # write_as is kept on the Field (not just validated) so settings.location reads the slot from it (inference-sim#3012)
+    assert [parsed.fields[f"f{i}"].write_as for i in range(len(placed))] == placed
+    bare = fl.parse(json.dumps(_doc(_field("a", "modelled"))))
+    assert len(bare.fields) == 1 and bare.fields["a"].write_as is None
 
 
 def test_the_loader_refuses_a_duplicate_key():
