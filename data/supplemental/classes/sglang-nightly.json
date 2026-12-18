@@ -101,7 +101,7 @@
   "command": "orchestrator/nightly/prospective_night.py: sglang_nightly pull, prospective_score.py, build_classes.py derive-sglangnightly",
   "freeze_basis": "rows of workflow runs after run 44540138654, the newest of the 52 sources.yaml pins, created 2026-11-19",
   "heads": {
-   "harness": "ea9b6b0013a853c71abdf2a0b0a4f7c5b30b51d6",
+   "harness": "e9cab597b2e0c6de2aa3185c865be2fbd5bd9d33",
    "workflow": "sgl-project/sglang actions workflow 206785642"
   },
   "pulled_at": "2026-12-18"

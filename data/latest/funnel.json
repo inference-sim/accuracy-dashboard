@@ -110,7 +110,7 @@
     {
      "reason": "value_not_recorded",
      "stage": "g5",
-     "units": 1892
+     "units": 1898
     },
     {
      "reason": "not_in_catalog",
@@ -120,7 +120,7 @@
     {
      "reason": "router_unsupported",
      "stage": "g5",
-     "units": 327
+     "units": 321
     },
     {
      "reason": "field_not_modelled",
@@ -164,8 +164,8 @@
     "field_not_modelled": 273,
     "measurement_contaminated": 5,
     "not_in_catalog": 366,
-    "router_unsupported": 327,
-    "value_not_recorded": 1892
+    "router_unsupported": 321,
+    "value_not_recorded": 1898
    },
    "lanes": {
     "other": {
@@ -210,8 +210,8 @@
       "field_not_in_release": 184,
       "field_not_modelled": 258,
       "not_in_catalog": 366,
-      "router_unsupported": 166,
-      "value_not_recorded": 1377
+      "router_unsupported": 160,
+      "value_not_recorded": 1383
      },
      "no_outcome": {},
      "provisional": {
