@@ -709,21 +709,17 @@ def cmd_nightly(a) -> int:
 
     # The published anchor list is multi-source (InferenceX plus configiq and the prospective
     # sources); this lane scores the InferenceX source only -- the others have their own lanes,
-    # which read the ledger directly, not anchor.yaml (score_configiq.py). Split the published
-    # list by the ledger's per-source unit files: an anchor in no source's units is a genuine
-    # release mismatch (the list and the ledger are not one release's) and stops the night before
-    # any fetch; the rest of this lane scores the InferenceX-source anchors.
+    # which read the ledger directly, not anchor.yaml (score_configiq.py). ledger.inferencex_anchors
+    # reconciles the list against the ledger's per-source unit files before any fetch: an anchor in
+    # no source's units raises (the list and the ledger are not one release's); the rest keeps the
+    # InferenceX anchors. A genuine read error is this night's, so it stops here.
     try:
-        by_source = ldg.read_all_source_unit_ids(Path(a.ledger))
+        anchors = ldg.inferencex_anchors(anchors, Path(a.ledger))
+    except ldg.LedgerError:
+        raise                                   # a dangling anchor: a release mismatch, not a read failure
     except (OSError, ValueError, KeyError) as e:
         _log(f"FATAL: the ledger is unreadable: {e}")
         return 2
-    all_units: set = set().union(*by_source.values()) if by_source else set()
-    dangling = sorted(anchors - all_units)
-    if dangling:
-        raise ldg.LedgerError(f"{len(dangling)} anchor units are not units of the ledger "
-                              f"(first: {dangling[0]}); the anchor list and the ledger are not one release's")
-    anchors &= by_source.get(contract.SOURCE, set())
     if not anchors:
         _log(f"FATAL: the published anchor list has no {contract.SOURCE} unit -- every anchor it lists "
              f"belongs to another source, so this lane has nothing to score (COV-2)")

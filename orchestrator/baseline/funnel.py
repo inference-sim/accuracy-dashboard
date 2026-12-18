@@ -380,7 +380,11 @@ def main(argv=None) -> int:
             lg = ldg.load(a.ledger)
             rec = [json.loads(x) for x in a.recoverable_units.read_text().splitlines() if x.strip()] \
                 if a.recoverable_units else None
-            funnels.append(inferencex(lg, ldg.read_unit_set(a.anchor, role="anchor"), rec, contract_outcomes(a.contract)))
+            # The published anchor list is multi-source; the InferenceX funnel scores its anchors and
+            # leaves the other sources to their own funnels (ledger.inferencex_anchors), so a configiq
+            # anchor neither stops this funnel nor is counted here.
+            anchor_ids = ldg.inferencex_anchors(ldg.read_unit_set(a.anchor, role="anchor"), a.ledger)
+            funnels.append(inferencex(lg, anchor_ids, rec, contract_outcomes(a.contract)))
         if a.ledger_yaml:
             ydoc = src.read_ledger_yaml(a.ledger_yaml)
             found, left_out = src.check_cut_points(ydoc), src.configiq_left_out(ydoc)

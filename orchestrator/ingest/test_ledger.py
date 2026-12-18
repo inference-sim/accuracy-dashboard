@@ -145,3 +145,32 @@ def test_a_unit_set_of_a_role_must_be_that_roles_published_list(tmp_path):
     plain.write_text("\n".join(ids) + "\n")
     with pytest.raises(ldg.LedgerError, match="not a published list"):
         ldg.read_unit_set(plain, role="anchor")
+
+
+def _sources(ledger_dir: Path, **by_source):
+    """Write units/<source>.jsonl.gz for each source=set-of-ids (only the unit_id read_unit_ids reads)."""
+    (ledger_dir / "units").mkdir(parents=True, exist_ok=True)
+    for source, ids in by_source.items():
+        (ledger_dir / "units" / f"{source}.jsonl.gz").write_bytes(gzip.compress(
+            "".join(json.dumps({"unit_id": i}) + "\n" for i in sorted(ids)).encode(), mtime=0))
+
+
+def test_inferencex_anchors_keeps_this_sources_and_leaves_the_other_sources_to_their_lanes(tmp_path):
+    ix1, ix2, cfg = "a" * 64, "b" * 64, "c" * 64
+    _sources(tmp_path, inferencex={ix1, ix2}, configiq={cfg})
+    # the published list spans both sources; the InferenceX lane keeps only its own
+    assert ldg.inferencex_anchors({ix1, ix2, cfg}, tmp_path) == {ix1, ix2}
+
+
+def test_inferencex_anchors_refuses_an_anchor_in_no_sources_units(tmp_path):
+    ix1, cfg, stray = "a" * 64, "c" * 64, "f" * 64
+    _sources(tmp_path, inferencex={ix1}, configiq={cfg})
+    with pytest.raises(ldg.LedgerError, match=r"1 anchor units are not units of the ledger.*not one release's"):
+        ldg.inferencex_anchors({ix1, cfg, stray}, tmp_path)
+
+
+def test_inferencex_anchors_is_empty_when_every_anchor_belongs_to_another_source(tmp_path):
+    cfg = "c" * 64
+    _sources(tmp_path, inferencex=set(), configiq={cfg})
+    # not an error here -- the caller (the nightly) refuses the empty set under COV-2
+    assert ldg.inferencex_anchors({cfg}, tmp_path) == set()

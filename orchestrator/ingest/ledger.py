@@ -126,6 +126,26 @@ def read_all_source_unit_ids(ledger_dir: Path) -> dict[str, set[str]]:
             for p in sorted((Path(ledger_dir) / "units").glob("*.jsonl.gz"))}
 
 
+def inferencex_anchors(anchors: set[str], ledger_dir: Path) -> set[str]:
+    """The InferenceX anchors of a multi-source published anchor list (design §10.2, §11.7).
+
+    The published list (published/anchor.yaml) spans sources -- InferenceX plus configiq and the
+    prospective sources -- but a lane that scores only InferenceX (the nightly API and dump lanes,
+    the InferenceX funnel) holds the InferenceX ledger alone (ledger.load), whose units are checked
+    against contract.point_id and so are InferenceX-only. Reconcile the whole list against every
+    source's unit files first: an anchor in no source's units is a genuine release mismatch (the
+    list and the ledger are not one release's) and raises; the rest keeps the InferenceX anchors,
+    leaving each other source's anchors to its own lane, which reads the ledger directly. The caller
+    decides what an empty result means (the nightly refuses it, COV-2; a funnel scores nothing)."""
+    by_source = read_all_source_unit_ids(Path(ledger_dir))
+    all_units: set = set().union(*by_source.values()) if by_source else set()
+    dangling = sorted(anchors - all_units)
+    if dangling:
+        raise LedgerError(f"{len(dangling)} anchor units are not units of the ledger "
+                          f"(first: {dangling[0]}); the anchor list and the ledger are not one release's")
+    return anchors & by_source.get(contract.SOURCE, set())
+
+
 def read_units(path: Path) -> list[Unit]:
     raw = Path(path).read_bytes()
     if raw[:2] == b"\x1f\x8b":
