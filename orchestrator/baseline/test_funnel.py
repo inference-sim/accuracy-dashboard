@@ -329,3 +329,31 @@ def _fixture_doc() -> dict:
 def test_the_web_fixture_is_what_funnel_py_writes():
     want = json.loads(json.dumps(_fixture_doc(), sort_keys=True))
     assert json.loads(FIXTURE.read_text()) == want, f"regenerate {FIXTURE} from _fixture_doc()"
+
+
+def test_a_configiq_anchor_in_the_published_list_does_not_break_the_inferencex_funnel(tmp_path):
+    # The published anchor list is multi-source. A configiq anchor (a unit of units/configiq.jsonl.gz)
+    # must not stop the InferenceX funnel the way a truly-missing unit does: it is left to the configiq
+    # funnel, and the InferenceX funnel scores its own anchor only.
+    import gzip
+    import ledger_fake
+    row = {"model": "m", "hardware": "h100", "precision": "fp8", "framework": "vllm", "benchmark_type": "single_turn",
+           "recipe_fingerprint": "rf-1", "conc": 1, "date": "2026-10-01", "id": "100001",
+           "run_url": "https://github.com/o/r/actions/runs/1/attempts/1"}
+    d = tmp_path / "ledger"
+    ledger_fake.write(d, [row])
+    ix = ledger_fake.point_id(row)
+    configiq = "c" * 64
+    (d / "units" / "configiq.jsonl.gz").write_bytes(gzip.compress(
+        (json.dumps({"unit_id": configiq}) + "\n").encode(), mtime=0))
+    anchor = tmp_path / "anchor.json"
+    anchor.write_text(json.dumps({"kind": "PublishedUnits", "role": "anchor", "partition_version": 1,
+                                  "seed_sha256": "0" * 64, "units": sorted([ix, configiq])}))
+    contract_dir = tmp_path / "contract"
+    contract_dir.mkdir()
+    out = tmp_path / "funnel.json"
+    rc = fn.main(["--ledger", str(d), "--anchor", str(anchor), "--contract", str(contract_dir), "--out", str(out)])
+    assert rc == 0, out.read_text() if out.exists() else "no output written"
+    doc = json.loads(out.read_text())
+    assert list(doc["funnels"]) == ["inferencex"]
+    assert doc["funnels"]["inferencex"]["stages"]["units"] == 1   # only the InferenceX anchor, not the configiq one

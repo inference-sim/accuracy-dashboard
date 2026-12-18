@@ -634,3 +634,81 @@ def test_a_log_that_prints_the_launchers_staging_directory_of_the_repository_the
     assert not dx.same_value("model_path", "deepseek-ai/DeepSeek-R1-0528", "/lustre/fsw/models/dsr1-0528-nvfp4-v2")
     assert not dx.same_value("model_path", "nvidia/DeepSeek-R1-0528-FP4-V2", "/lustre/fsw/models/some-other-dir")
     assert not dx.same_value("tp_size", 8, 4) and dx.same_value("tp_size", 8, 8)
+
+
+# ---------------------------------------------------------------- the CLI commands scope the multi-source anchor list
+def _dump_row(conc=1, md="2026-10-01"):
+    return {"model": "m", "hardware": "h100", "precision": "fp8", "framework": "vllm",
+            "benchmark_type": "single_turn", "recipe_fingerprint": f"rf-{conc}-{md}", "conc": conc, "date": md,
+            "id": str(conc * 100000 + int(md.replace("-", "")[2:])),
+            "run_url": f"https://github.com/o/r/actions/runs/{conc}{md.replace('-', '')}/attempts/1"}
+
+
+def _dump_ledger_and_anchor(tmp_path, *, extra_anchors):
+    """An InferenceX ledger (one unit), a configiq source holding one unit, and a published anchor list
+    naming the InferenceX unit plus `extra_anchors`. Returns (ledger_dir, anchor_file, inferencex_id)."""
+    import ledger_fake
+    row = _dump_row()
+    d = tmp_path / "ledger"
+    ledger_fake.write(d, [row])
+    ix = ledger_fake.point_id(row)
+    (d / "units" / "configiq.jsonl.gz").write_bytes(gzip.compress(
+        (json.dumps({"unit_id": "c" * 64}) + "\n").encode(), mtime=0))
+    anchor = tmp_path / "anchor.json"
+    anchor.write_text(json.dumps({"kind": "PublishedUnits", "role": "anchor", "partition_version": 1,
+                                  "seed_sha256": "0" * 64, "units": sorted({ix, *extra_anchors})}))
+    return d, anchor, ix
+
+
+class _StubSlice:
+    """Stands in for dx.Slice in the probe: records its anchors and places each as recoverable, no stream."""
+    def __init__(self, lg, anchors):
+        self.anchors = set(anchors)
+        self.probe_only = False
+        self.unit_status = {u: ("recoverable", "dump_server_log", {}) for u in anchors}
+
+    def stream(self, archive, tmp):
+        pass
+
+
+class _StubParts:
+    out = io.BytesIO(b"")
+
+    def __init__(self, *a, **k):
+        pass
+
+    def abort(self):
+        pass
+
+    def close(self):
+        pass
+
+
+def _stub_stream(monkeypatch):
+    monkeypatch.setattr(dx, "load_pin", lambda p: {"ref": "db-dump/x"})
+    monkeypatch.setattr(dx, "Slice", _StubSlice)
+    monkeypatch.setattr(dx, "PartStream", _StubParts)
+    monkeypatch.setattr(dx, "Archive", lambda out: out)
+
+
+def test_the_probe_scopes_the_multi_source_anchor_list_to_the_dumps_source(tmp_path, monkeypatch):
+    # The published list names a configiq anchor as well; the dump holds InferenceX runs, so the
+    # probe scores its anchor and leaves the configiq one to its lane -- it does not refuse the list.
+    d, anchor, ix = _dump_ledger_and_anchor(tmp_path, extra_anchors={"c" * 64})
+    _stub_stream(monkeypatch)
+    out = tmp_path / "probe"
+    a = types.SimpleNamespace(pin="pin", ledger=str(d), anchor=str(anchor), out=str(out), force=False,
+                              parts_dir=str(tmp_path), tmp=None, checked_on="2026-11-29", download=False)
+    assert dx.cmd_probe(a) == 0
+    placed = {json.loads(x)["unit_id"] for x in (out / dx.PROBE_UNITS).read_text().splitlines() if x.strip()}
+    assert placed == {ix}                       # only the InferenceX anchor; the configiq one was left to its lane
+
+
+def test_the_probe_refuses_an_anchor_in_no_source(tmp_path, monkeypatch):
+    # An anchor in neither source's units is a release mismatch -- the list and the ledger are not one
+    # release's -- and stops the command (rc 2 through main's handler), configiq present or not.
+    d, anchor, _ = _dump_ledger_and_anchor(tmp_path, extra_anchors={"c" * 64, "f" * 64})
+    _stub_stream(monkeypatch)
+    rc = dx.main(["probe", "--ledger", str(d), "--anchor", str(anchor), "--out", str(tmp_path / "p"),
+                  "--checked-on", "2026-11-29", "--parts-dir", str(tmp_path)])
+    assert rc == 2

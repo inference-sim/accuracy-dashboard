@@ -707,6 +707,29 @@ def cmd_nightly(a) -> int:
         _log(f"FATAL: {e}")
         return 2
 
+    # The published anchor list is multi-source (InferenceX plus configiq and the prospective
+    # sources); this lane scores the InferenceX source only -- the others have their own lanes,
+    # which read the ledger directly, not anchor.yaml (score_configiq.py). ledger.inferencex_anchors
+    # reconciles the list against the ledger's per-source unit files before any fetch: an anchor in
+    # no source's units raises (the list and the ledger are not one release's); the rest keeps the
+    # InferenceX anchors. A genuine read error is this night's, so it stops here.
+    try:
+        anchors = ldg.inferencex_anchors(anchors, Path(a.ledger))
+    except ldg.LedgerError:
+        raise                                   # a dangling anchor: a release mismatch, not a read failure
+    except (OSError, ValueError, KeyError) as e:
+        _log(f"FATAL: the ledger is unreadable: {e}")
+        return 2
+    if not anchors:
+        _log(f"FATAL: the published anchor list has no {contract.SOURCE} unit -- every anchor it lists "
+             f"belongs to another source, so this lane has nothing to score (COV-2)")
+        return 2
+    # the --units file the harness scores names this source's anchors only (the dump lane, if any, trims it further)
+    import yaml
+    published_list = yaml.safe_load(anchor_path.read_text())
+    published_list["units"] = sorted(anchors)
+    anchor_path.write_text(json.dumps(published_list))
+
     # The catalog is checked once, before any artifact is fetched: a catalog the build cannot read stops the
     # night here, not mid-score. A source repository several entries claim does not: each run is matched to the
     # entry its deployment is, and a run that matches none is G5 catalog_entry_ambiguous (support.Catalog.model).
@@ -728,13 +751,10 @@ def cmd_nightly(a) -> int:
         lg = ldg.load(Path(a.ledger))
         placed, differing = cv.place_all(p.rows, lg)
         listed = {x.point_id for x in placed.points}
-        # Every anchor unit is counted (COV-1): one the window's pull holds no row of, or whose row now differs from
-        # the ledger's record, is G5 with that reason, and the rest are scored. An anchor the ledger does not hold
-        # stops the night: the anchor list and the ledger are then not one release's.
-        unknown = sorted(u for u in anchors if u not in lg.units)
-        if unknown:
-            raise ldg.LedgerError(f"{len(unknown)} anchor units are not units of the ledger {lg.revision} "
-                                  f"(first: {unknown[0]}); the anchor list and the ledger are not one release's")
+        # Every anchor unit is counted (COV-1): one the window's pull holds no row of, or whose row
+        # now differs from the ledger's record, is G5 with that reason, and the rest are scored.
+        # (The published list is reconciled with the ledger in cmd_nightly, before any fetch, and
+        # scoped to this source's anchors, so every one is a unit of lg here.)
         # cmd_pull's prior-manifest guard never fires here (prior=None), so check the anchors instead: an
         # anchored slug losing its name means a partial map, and deferring it would make its scores G5 NOT_IN_FEED.
         unnamed_anchors = sorted(u for u in anchors if lg.units[u].identity.get("model") in p.unnamed_slugs)

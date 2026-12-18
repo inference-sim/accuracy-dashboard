@@ -1074,10 +1074,11 @@ def cmd_probe(a) -> int:
     recoverable.jsonl (one line per unit) into --out, unless it already holds this dump's, ledger's and anchor list's."""
     pin = load_pin(Path(a.pin))
     lg = ldg.load(Path(a.ledger))
-    anchors = ldg.read_unit_set(Path(a.anchor), "anchor")
-    unknown = sorted(anchors - set(lg.units))
-    if unknown:
-        raise DumpError(f"{len(unknown)} anchor units are not units of the ledger {lg.revision}, the first {unknown[0]}")
+    # The published anchor list is multi-source (ledger.inferencex_anchors); the dump holds the
+    # InferenceX runs, so this scores its anchors and leaves the other sources to their lanes. On a
+    # cache miss the extract is rebuilt from the list, so it must scope it, not refuse the configiq
+    # anchors as unknown; an anchor in no source still raises (a release mismatch).
+    anchors = ldg.inferencex_anchors(ldg.read_unit_set(Path(a.anchor), "anchor"), Path(a.ledger))
     out = Path(a.out)
     anchor_sha = hashlib.sha256(Path(a.anchor).read_bytes()).hexdigest()
     if not a.force and probe_is_current(out, pin, lg.revision, anchor_sha):
@@ -1112,10 +1113,11 @@ def cmd_extract(a) -> int:
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     lg = ldg.load(Path(a.ledger))
-    anchors = ldg.read_unit_set(Path(a.anchor), "anchor")
-    unknown = sorted(anchors - set(lg.units))
-    if unknown:
-        raise DumpError(f"{len(unknown)} anchor units are not units of the ledger {lg.revision}, the first {unknown[0]}")
+    # The published anchor list is multi-source (ledger.inferencex_anchors); the dump holds the
+    # InferenceX runs, so this scores its anchors and leaves the other sources to their lanes. On a
+    # cache miss the extract is rebuilt from the list, so it must scope it, not refuse the configiq
+    # anchors as unknown; an anchor in no source still raises (a release mismatch).
+    anchors = ldg.inferencex_anchors(ldg.read_unit_set(Path(a.anchor), "anchor"), Path(a.ledger))
     tmp = Path(a.tmp) if a.tmp else out.parent / (out.name + ".tmp")
     git_dir = Path(a.git_dir) if a.git_dir else tmp / "ix.git"
     if not git_dir.exists():

@@ -108,6 +108,44 @@ def _strict(obj, keys: set, where: str, optional: frozenset = frozenset()) -> di
     return obj
 
 
+def read_unit_ids(path: Path) -> set[str]:
+    """Just the unit ids in a source's units file, without the identity check read_units does
+    (contract.point_id is inferencex-only). For cross-source use: the published anchor list spans
+    sources, so reconciling it against the ledger reads every source's units, not only this one's."""
+    raw = Path(path).read_bytes()
+    if raw[:2] == b"\x1f\x8b":
+        raw = gzip.decompress(raw)
+    return {json.loads(line)["unit_id"] for line in raw.decode("utf-8").splitlines() if line.strip()}
+
+
+def read_all_source_unit_ids(ledger_dir: Path) -> dict[str, set[str]]:
+    """Each source's unit ids, keyed by source, from a checkout of catalog/ledger (every
+    units/<source>.jsonl.gz). Used to reconcile the multi-source published anchor list against the
+    ledger -- the list spans sources, so this reads all of them, not only InferenceX (ledger.load)."""
+    return {p.name[: -len(".jsonl.gz")]: read_unit_ids(p)
+            for p in sorted((Path(ledger_dir) / "units").glob("*.jsonl.gz"))}
+
+
+def inferencex_anchors(anchors: set[str], ledger_dir: Path) -> set[str]:
+    """The InferenceX anchors of a multi-source published anchor list (design §10.2, §11.7).
+
+    The published list (published/anchor.yaml) spans sources -- InferenceX plus configiq and the
+    prospective sources -- but a lane that scores only InferenceX (the nightly API and dump lanes,
+    the InferenceX funnel) holds the InferenceX ledger alone (ledger.load), whose units are checked
+    against contract.point_id and so are InferenceX-only. Reconcile the whole list against every
+    source's unit files first: an anchor in no source's units is a genuine release mismatch (the
+    list and the ledger are not one release's) and raises; the rest keeps the InferenceX anchors,
+    leaving each other source's anchors to its own lane, which reads the ledger directly. The caller
+    decides what an empty result means (the nightly refuses it, COV-2; a funnel scores nothing)."""
+    by_source = read_all_source_unit_ids(Path(ledger_dir))
+    all_units: set = set().union(*by_source.values()) if by_source else set()
+    dangling = sorted(anchors - all_units)
+    if dangling:
+        raise LedgerError(f"{len(dangling)} anchor units are not units of the ledger "
+                          f"(first: {dangling[0]}); the anchor list and the ledger are not one release's")
+    return anchors & by_source.get(contract.SOURCE, set())
+
+
 def read_units(path: Path) -> list[Unit]:
     raw = Path(path).read_bytes()
     if raw[:2] == b"\x1f\x8b":
