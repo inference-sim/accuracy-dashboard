@@ -137,7 +137,9 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     try:
         lg = ldg.load(a.ledger)
-        ids = ldg.read_unit_set(a.anchor, role="anchor")
+        # The published anchor list is multi-source; score the InferenceX anchors (ledger.inferencex_anchors)
+        # and leave the other sources to their lanes. A dangling anchor still raises (caught below).
+        ids = ldg.inferencex_anchors(ldg.read_unit_set(a.anchor, role="anchor"), a.ledger)
         doc, per_unit = build(lg.units, ids, api.http_fetch, ledger_revision=lg.revision,
                               anchor_sha256=hashlib.sha256(a.anchor.read_bytes()).hexdigest(), today=a.today,
                               workers=a.workers)

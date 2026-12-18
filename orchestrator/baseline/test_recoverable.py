@@ -208,3 +208,20 @@ def test_the_report_refuses_a_count_that_does_not_add_up():
     bad["anchor_units"] += 1
     with pytest.raises(mb.BaselineError, match="do not add up"):
         _report(recoverable=bad)
+
+
+def test_a_configiq_anchor_in_the_published_list_is_left_to_its_lane_not_refused(tmp_path, monkeypatch):
+    # The published anchor list is multi-source; recoverable scores the InferenceX anchors and leaves a
+    # configiq anchor to its lane, rather than refusing the whole list as it did on v0.26.2.
+    import gzip
+    d, pub = _ledger(tmp_path, [_row(1)])
+    (d / "units" / "configiq.jsonl.gz").write_bytes(gzip.compress(
+        (json.dumps({"unit_id": "c" * 64}) + "\n").encode(), mtime=0))
+    doc = json.loads(pub.read_text())
+    doc["units"] = sorted(doc["units"] + ["c" * 64])
+    pub.write_text(json.dumps(doc))
+    monkeypatch.setattr(api, "http_fetch", Api({"1": {"serverLog": LOG}}))
+    out = tmp_path / "o.json"
+    assert rc.main(["--ledger", str(d), "--anchor", str(pub), "--today", "2026-11-19", "--out", str(out),
+                    "--workers", "1"]) == 0
+    assert json.loads(out.read_text())["anchor_units"] == 1   # only the InferenceX anchor, not the configiq one
