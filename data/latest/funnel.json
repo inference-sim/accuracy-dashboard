@@ -110,17 +110,17 @@
     {
      "reason": "value_not_recorded",
      "stage": "g5",
-     "units": 1898
+     "units": 1905
     },
     {
-     "reason": "not_in_catalog",
+     "reason": "field_not_in_release",
      "stage": "g5",
-     "units": 366
+     "units": 534
     },
     {
      "reason": "router_unsupported",
      "stage": "g5",
-     "units": 321
+     "units": 314
     },
     {
      "reason": "field_not_modelled",
@@ -128,9 +128,9 @@
      "units": 273
     },
     {
-     "reason": "field_not_in_release",
+     "reason": "not_in_catalog",
      "stage": "g5",
-     "units": 184
+     "units": 16
     },
     {
      "reason": "blis_refused",
@@ -160,12 +160,12 @@
    "g5": {
     "blis_refused": 7,
     "engine_unsupported": 7,
-    "field_not_in_release": 184,
+    "field_not_in_release": 534,
     "field_not_modelled": 273,
     "measurement_contaminated": 5,
-    "not_in_catalog": 366,
-    "router_unsupported": 321,
-    "value_not_recorded": 1898
+    "not_in_catalog": 16,
+    "router_unsupported": 314,
+    "value_not_recorded": 1905
    },
    "lanes": {
     "other": {
@@ -207,11 +207,11 @@
      },
      "failed": {},
      "g5": {
-      "field_not_in_release": 184,
+      "field_not_in_release": 534,
       "field_not_modelled": 258,
-      "not_in_catalog": 366,
-      "router_unsupported": 160,
-      "value_not_recorded": 1383
+      "not_in_catalog": 16,
+      "router_unsupported": 153,
+      "value_not_recorded": 1390
      },
      "no_outcome": {},
      "provisional": {
@@ -310,6 +310,6 @@
   "configiq": 0,
   "inferencex": 5802
  },
- "snapshot_id": "2026-12-18_blis-v0.26.2_ix-api-2026-12-18",
+ "snapshot_id": "2026-12-19_blis-v0.26.3_ix-api-2026-12-19",
  "training": {}
 }
