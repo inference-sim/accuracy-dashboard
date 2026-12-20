@@ -1,7 +1,7 @@
 {
   "ingest": "api",
   "blis_tag": "v0.26.3",
-  "snapshot_id": "2026-12-19_blis-v0.26.3_ix-api-2026-12-19",
+  "snapshot_id": "2026-12-20_blis-v0.26.3_ix-api-2026-12-20",
   "point_count": 13747,
   "point_ids": [
     "000bb6e40a1db18d2a5568eb433a35bdf1e634586581cf6aa5cdca400b41904c",
