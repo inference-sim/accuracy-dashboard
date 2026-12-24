@@ -575,69 +575,79 @@ jobs:
               --configiq-sources "$RUNNER_TEMP/dump-substrate/catalog/ledger/sources.yaml" \
               || echo "::warning title=funnel.json not written::funnel_night.py exited $?"
           fi
-      # The support levels (design COV-14) of every catalog chip and engine for the release the night scored, beside the summary:
-      # inference-sim main's `ledger support-inputs` gives each chip's prices, calibration, stewardship and release grids; a release
-      # grid that closed is scored once against R and R-1 (COV-9, data/supplemental/steward/<grid>.json, committed); levels.py
-      # decides each level from them and the summary's independent points, and writes the findings stewardship-nightly.yml opens
-      # refresh items for. Each grid's judgment (ReleaseGridJudgment) is uploaded for a maintainer to commit to inference-sim's
-      # registry/gates/steward/release/. A failure leaves no support.json beside this night's summary and never fails the night.
+      # The support levels (design COV-14) of every catalog chip and engine for the release the night scored, beside the summary.
+      # inference-sim main's `ledger support-inputs` gives each chip's prices, calibration, stewardship and grids. Every closed
+      # release grid with no paired supplement yet is scored once against the release it judges and the one before it (COV-9);
+      # every closed candidate grid with no lanes yet is scored once by the release with and without the candidate's values
+      # (VAL-6), into data/supplemental/steward/. levels.py then writes support.json and each release grid's judgment; inference-
+      # sim's release and gate-steward jobs fetch the judgments and lanes at a pinned commit of this repository. The step reads
+      # only public data (inference-sim and its stewardship-state branch) and needs no secret. A failure keeps last night's
+      # support.json, so a carried level survives it, and never fails the night.
       - name: Build the support levels (support.json) of the scored release
-        if: needs.resolve.outputs.blis_tag != '' && inputs.sim_commit == ''
+        if: inputs.sim_commit == ''
         continue-on-error: true
-        timeout-minutes: 120
+        timeout-minutes: 180
         env:
           GH_TOKEN: ${{ github.token }}
-          GITHUB_REPOSITORY: inference-sim/inference-sim
-          TAG: ${{ needs.resolve.outputs.blis_tag }}
+          TAGS: ${{ needs.resolve.outputs.blis_tags }}
         run: |
           set -euo pipefail
-          S="$RUNNER_TEMP/steward"; rm -rf "$S"; mkdir -p "$S"
-          [ -f data/latest/support.json ] && mv data/latest/support.json "$S/previous.json"
           [ -f data/latest/summary.json ] || exit 0
+          S="$RUNNER_TEMP/steward"; rm -rf "$S"; mkdir -p "$S/b"
+          TAG="${TAGS##* }"   # the last release the Score step scored: the one data/latest/summary.json holds
           M="$S/main"
           git clone -q https://github.com/inference-sim/inference-sim.git "$M"
-          ( cd "$M/substrate" && go build -o "$S/ledger" ./ledger/cmd/ledger && ./ledger/stewardship-times.sh > "$S/times.json" )
-          PREV=$(gh api --paginate "repos/inference-sim/inference-sim/releases?per_page=100" \
+          ( cd "$M/substrate" && go build -o "$S/ledger" ./ledger/cmd/ledger \
+              && GITHUB_REPOSITORY=inference-sim/inference-sim ./ledger/stewardship-times.sh > "$S/times.json" )
+          gh api --paginate "repos/inference-sim/inference-sim/releases?per_page=100" \
             --jq '.[] | select(.draft == false and .prerelease == false and (.tag_name | test("^v[0-9]+[.][0-9]+[.][0-9]+$"))) | .tag_name' \
-            | sort -V | awk -v t="$TAG" '$0 == t {print p; exit} {p = $0}')
+            | sort -V > "$S/releases"
+          prev_of() { awk -v t="$1" '$0 == t {print p; exit} {p = $0}' "$S/releases"; }
+          build() {   # one release's checkout and binary, once
+            [ -x "$S/b/$1/blis" ] || { git -C "$M" worktree add -q --detach "$S/b/$1" "$1" && ( cd "$S/b/$1" && go build -o blis . ); }
+          }
+          ver() { jq -r --arg k "$2" '.engines[] | select(.kind == $k) | .version' "$S/b/$1/stack.json"; }
+          commit() { git -C "$M" rev-parse "$1^{commit}"; }
+          PREV=$(prev_of "$TAG")
           [ -n "$PREV" ] || { echo "::warning title=support.json not written::$TAG has no earlier release"; exit 0; }
-          for side in R:"$TAG" P:"$PREV"; do
-            git -C "$M" worktree add -q --detach "$S/${side%%:*}" "${side#*:}"
-            ( cd "$S/${side%%:*}" && go build -o blis . )
-          done
-          COMMIT=$(git -C "$S/R" rev-parse HEAD)
-          LOWERED=()
-          for e in vllm sglang; do
-            git -C "$M" diff --quiet "$PREV" "$TAG" -- "engines/$e" || LOWERED+=(-lowered "$e")
-          done
-          ( cd "$M/substrate" && "$S/ledger" support-inputs -release "$COMMIT" -registry "$S/R/substrate/registry" \
-              -previous "$S/P/substrate/registry" "${LOWERED[@]}" -times "$S/times.json" -out "$S/inputs.json" catalog/ledger )
-          SUP=data/supplemental/steward; mkdir -p "$SUP"
-          jq -r --arg c "$COMMIT" '.chips[] | .engine as $e | .release_grids[] | select(.closed and .judges == $c) | "\(.grid)\t\($e)"' \
-            "$S/inputs.json" | while IFS=$'\t' read -r grid engine; do
+          ( cd "$M/substrate" && "$S/ledger" support-inputs -repo "$M" -release "$TAG" -previous "$PREV" \
+              -times "$S/times.json" -out "$S/inputs.json" catalog/ledger )
+          SUP=data/supplemental/steward; mkdir -p "$SUP/lanes" "$SUP/judgments"
+          jq -r '.chips[] | .engine as $e | .release_grids[] | select(.closed) | "\(.grid)\t\(.judges)\t\($e)"' "$S/inputs.json" \
+            | while IFS=$'\t' read -r grid rel engine; do
             [ -f "$SUP/$grid.json" ] && continue
-            ver() { jq -r --arg k "$engine" '.engines[] | select(.kind == $k) | .version' "$S/$1/stack.json"; }
+            pre=$(prev_of "$rel")
+            [ -n "$pre" ] || { echo "::warning::grid $grid judges $rel, which has no earlier release to pair it with"; continue; }
+            build "$rel"; build "$pre"
             python3 orchestrator/steward/supplement.py score --inputs "$S/inputs.json" --grid "$grid" \
-              --release "$TAG=$COMMIT" --previous "$PREV=$(git -C "$S/P" rev-parse HEAD)" \
-              --blis "$S/R/blis" --catalog "$S/R/substrate/catalog" --registry "$S/R/substrate/registry" --engine-release "$(ver R)" \
-              --previous-blis "$S/P/blis" --previous-catalog "$S/P/substrate/catalog" --previous-registry "$S/P/substrate/registry" \
-              --previous-engine-release "$(ver P)" --out "$SUP" --work "$S/work-$grid"
+              --release "$rel=$(commit "$rel")" --previous "$pre=$(commit "$pre")" \
+              --blis "$S/b/$rel/blis" --catalog "$S/b/$rel/substrate/catalog" --registry "$S/b/$rel/substrate/registry" \
+              --engine-release "$(ver "$rel" "$engine")" --previous-blis "$S/b/$pre/blis" \
+              --previous-catalog "$S/b/$pre/substrate/catalog" --previous-registry "$S/b/$pre/substrate/registry" \
+              --previous-engine-release "$(ver "$pre" "$engine")" --out "$SUP" --work "$S/work-$grid"
+          done
+          build "$TAG"
+          jq -r '.chips[] | .engine as $e | .candidate_grids[] | select(.closed) | "\(.candidate)\t\(.set)\t\($e)"' "$S/inputs.json" \
+            | while IFS=$'\t' read -r cand set engine; do
+            [ -f "$SUP/lanes/$cand.json" ] && continue
+            reg="$S/registry-$cand"; rm -rf "$reg"; cp -R "$S/b/$TAG/substrate/registry" "$reg"
+            cp "$M/substrate/registry/gates/steward/sets/$cand.yaml" "$reg/coefficients/$set.yaml"
+            python3 orchestrator/steward/candidate.py score --inputs "$S/inputs.json" --candidate "$cand" --release "$TAG=$(commit "$TAG")" \
+              --blis "$S/b/$TAG/blis" --catalog "$S/b/$TAG/substrate/catalog" --registry "$S/b/$TAG/substrate/registry" \
+              --candidate-registry "$reg" --engine-release "$(ver "$TAG" "$engine")" --out "$SUP/lanes" --work "$S/work-$cand"
           done
           REFRESH=()
           if git -C "$M" fetch -q origin stewardship-state && git -C "$M" show FETCH_HEAD:refresh.json > "$S/refresh.json"; then
             REFRESH=(--refresh "$S/refresh.json")
           fi
           PREVIOUS=()
-          [ -f "$S/previous.json" ] && PREVIOUS=(--previous "$S/previous.json")
+          if [ -f data/latest/support.json ]; then cp data/latest/support.json "$S/previous.json"; PREVIOUS=(--previous "$S/previous.json"); fi
           python3 orchestrator/steward/levels.py build --inputs "$S/inputs.json" --summary data/latest/summary.json \
-            --release "$TAG=$COMMIT" --supplements "$SUP" "${REFRESH[@]}" "${PREVIOUS[@]}" \
-            --out data/latest/support.json --judgments "$S/judgments"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
-        with:
-          name: release-grid-judgments
-          path: ${{ runner.temp }}/steward/judgments
-          if-no-files-found: ignore
+            --release "$TAG=$(commit "$TAG")" --supplements "$SUP" "${REFRESH[@]}" "${PREVIOUS[@]}" \
+            --out "$S/support.json" --judgments "$S/judgments"
+          # Only a whole run replaces last night's file and judgments.
+          cp "$S/support.json" data/latest/support.json
+          if compgen -G "$S/judgments/*.json" > /dev/null; then cp "$S"/judgments/*.json "$SUP/judgments/"; fi
       - name: Package the published data for the publish job
         run: tar -czf data.tgz -C data . 2>/dev/null || tar -czf data.tgz --files-from /dev/null
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

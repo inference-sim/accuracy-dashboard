@@ -93,12 +93,11 @@ def simulate(unit: dict, data: dict, chip: str, engine: str, build: dict, work: 
             "error_pct": {m: None if p[m] is None else round((p[m] - meas[m]) / meas[m] * 100, 4) for m in meas}}
 
 
-def score_grid(grid: dict, chip: str, engine: str, release: dict, previous: dict, work: Path, fetcher=None, sim=simulate) -> dict:
-    """The supplement of one closed release grid: every prospective anchor unit scored by both builds."""
-    if not grid["closed"]:
-        raise ValueError(f"grid {grid['grid']}: its deadline has not passed; the supplement scores it after (COV-9)")
-    units = []
-    for u in grid["units"]:
+def score_units(units: list[dict], chip: str, engine: str, sides: dict[str, dict], work: Path, fetcher=None, sim=simulate) -> list[dict]:
+    """Every unit scored by each named build. A unit whose file differs from its pin or measured another configuration is
+    not scored, and a failed replay leaves its side null: either way the unit counts as a missing point (D12)."""
+    out = []
+    for u in units:
         row = {k: u[k] for k in ("unit_id", "role_key", "configuration")}
         try:
             data = fetch(u["url"], u["sha256"], fetcher)
@@ -106,14 +105,25 @@ def score_grid(grid: dict, chip: str, engine: str, release: dict, previous: dict
                 raise ValueError("the file measured another configuration than its attempt's")
         except (OSError, ValueError, jsonschema.ValidationError) as e:
             row["not_scored"] = str(e).splitlines()[0][:300]
-            units.append(row)
+            out.append(row)
             continue
-        for side, build in (("release", release), ("previous", previous)):
+        for side, build in sides.items():
             s = sim(u, data, chip, engine, build, work)
             row[side] = None if "failed" in s else s
             if "failed" in s:
                 row[f"{side}_failed"] = s["failed"]
-        units.append(row)
+        out.append(row)
+    return out
+
+
+def score_grid(grid: dict, chip: str, engine: str, release: dict, previous: dict, work: Path, fetcher=None, sim=simulate) -> dict:
+    """The supplement of one closed release grid: every prospective anchor unit scored by the release it judges and by the
+    release before it."""
+    if not grid["closed"]:
+        raise ValueError(f"grid {grid['grid']}: its deadline has not passed; the supplement scores it after (COV-9)")
+    if release["tag"] != grid["judges"]:
+        raise ValueError(f"grid {grid['grid']} judges {grid['judges']}, not {release['tag']}")
+    units = score_units(grid["units"], chip, engine, {"release": release, "previous": previous}, work, fetcher, sim)
     side = lambda b: {k: b[k] for k in ("tag", "commit")}  # noqa: E731
     return {"format": 1, "grid": grid["grid"], "chip": chip, "engine": engine, "release": side(release), "previous": side(previous),
             "units": units, "missing": grid["missing"]}

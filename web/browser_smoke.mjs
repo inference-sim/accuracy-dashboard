@@ -57,7 +57,8 @@ const bad4xx = [] // non-index URLs that returned >=400
 const consoleErrors = [] // collected, judged at the end (avoids a console/response ordering race)
 // data/latest/overview.json is optional the same way: a site without it opens Details with a notice (#252), which the Overview
 // check below accepts; the fallback is also forced further down, so it stays covered when the staged data has the file.
-const isOptionalIndex = (u) => /(index|overview)\.json(\?|$)/.test(u)
+// data/latest/support.json is optional too: a site that publishes no support levels shows no section.
+const isOptionalIndex = (u) => /(index|overview|support)\.json(\?|$)/.test(u)
 page.on('response', (r) => {
   if (r.status() >= 400 && !isOptionalIndex(r.url())) bad4xx.push(`${r.status()} ${r.url()}`)
 })

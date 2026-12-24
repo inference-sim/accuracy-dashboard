@@ -172,6 +172,7 @@ python3 orchestrator/ingest/contract.py orchestrator/ingest/testdata/contract/ru
 
 # Run by the `simulator` job, which builds the pinned simulator (they fail, not skip, without one).
 SIMULATOR = [
+    "orchestrator/steward/test_stack_e2e.py",
     "orchestrator/ingest/test_inferencex_client_sim.py",
     "orchestrator/ingest/test_score_real_blis.py",
     "orchestrator/ingest/test_pointrecord.py",

@@ -30,6 +30,9 @@ export interface SupportLevel {
   prices_changed: string[]
   independent: SupportBand
   band: SupportBand | null
+  /** A release grid's missing configurations; a candidate grid's only as a count, since its configurations are held (COV-7). */
+  release_grids: { grid: string; judges: string; closed: boolean; missing: Record<string, unknown>[] }[]
+  candidate_grids: { grid: string; closed: boolean; missing: number }[]
 }
 export interface SupportDoc {
   format: typeof SUPPORT_FORMAT

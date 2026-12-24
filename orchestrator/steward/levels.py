@@ -9,13 +9,14 @@ rendered by the site (inference-sim#3199, decision 5). Its inputs:
                   since the release before, and its release grids with their prospective anchor units and missing points;
   summary.json    the night's scores of the release: the independent anchor points;
   supplements     the paired supplement of each closed release grid (supplement.py): its units scored by the release it
-                  judges and by the release before it;
-  refresh.json    each open refresh item's window (inference-sim's stewardship-nightly.yml);
+                  judges and by the release before that one;
+  refresh.json    each refresh item's window, by chip and engine (inference-sim's stewardship-nightly.yml);
   the previous support.json, whose levels a release that moved no price carries.
 
 A level is the highest of priced, calibrated, steward-checked and validated whose condition holds. Independent anchor units
-that reach min_points role keys set it whatever the stewarded band shows. Without them, a release grid that judges the
-release sets it; one with a missing point, or a lane worse than the release before it beyond d, shows a regression and caps
+that reach min_points role keys set it whatever the stewarded band shows. Without them, the chip's latest closed release
+grid whose release priced the chip as this release does sets it, naming that grid's release; one with a missing point (a
+unit not scored or not replayed is one), or a lane worse than the release before it beyond d, shows a regression and caps
 it at calibrated. Without either, a release that moved no price on the chip carries the level of the release before it,
 with the release that level judged; one that moved them publishes no level above calibrated. A refresh item open past its
 window stops the stewarded evidence counting, and the level says so.
@@ -24,7 +25,7 @@ The stewarded band is published per chip beside the headline and never in it: no
 (check_headline). In every aggregate of the band a missing point counts at 100 percent error, or at its lane's largest
 error if that is larger (D12).
 
-    python3 orchestrator/steward/levels.py build --inputs F --summary F --release TAG [--supplements DIR]
+    python3 orchestrator/steward/levels.py build --inputs F --summary F --release TAG=COMMIT [--supplements DIR]
         [--refresh F] [--previous F] --out support.json --judgments DIR
 """
 from __future__ import annotations
@@ -111,15 +112,15 @@ def disagree(a: dict, b: dict, margin: float) -> list[str]:
     return out
 
 
-def lane_worse(units: list[dict], margin: float, label: str) -> list[str]:
-    """The metrics on which the release is worse than the release before it beyond d on the grid's lane (VAL-6): the
-    one-sided 95% BCa bound over role keys of (release error - previous error) lies above d, Holm-corrected over the
-    metrics. A grid of min_points role keys is one lane: its lanes merge to the chip and engine (VAL-6 Lane)."""
+def lane_worse(units: list[dict], margin: float, label: str, new: str = "release", old: str = "previous") -> list[str]:
+    """The metrics on which side `new` is worse than side `old` beyond d on the grid's lane (VAL-6): the one-sided 95% BCa
+    bound over role keys of (new error - old error) lies above d, Holm-corrected over the metrics. A grid of min_points role
+    keys is one lane: its lanes merge to the chip and engine (VAL-6 Lane)."""
     ms, ps = [], []
     for m in METRICS:
         diffs: dict[str, list[float]] = {}
         for u in units:
-            r, p = (u.get("release") or {}).get("error_pct", {}), (u.get("previous") or {}).get("error_pct", {})
+            r, p = (u.get(new) or {}).get("error_pct", {}), (u.get(old) or {}).get("error_pct", {})
             if r.get(m) is not None and p.get(m) is not None:
                 diffs.setdefault(u["role_key"], []).append(abs(r[m]) - abs(p[m]))
         if len(diffs) < 2:
@@ -168,14 +169,35 @@ def _lane(c: dict) -> tuple:
     return (c["model"], json.dumps({k: c[k] for k in ("tp", "pp", "dp", "expert_parallel")}, sort_keys=True))
 
 
-def grid_points(grid: dict, supplement: dict | None, side: str) -> tuple[list[dict], list[dict]]:
-    """A release grid's scored points by one side of its supplement ("release" or "previous"), and its missing points."""
-    scored = []
-    for u in (supplement or {}).get("units", []):
-        s = u.get(side)
-        if s:
+def lane(chip: str, engine: str) -> str:
+    """The one lane a grid's units merge to (VAL-6 Lane)."""
+    return f"chip={chip} engine={engine}"
+
+
+def grid_points(units: list[dict], missing: list[dict], sides: tuple[str, str]) -> tuple[list[dict], list[dict]]:
+    """A grid's points scored on side sides[0], and its missing points: the drawn configurations with no valid measured
+    attempt, and every unit not scored or not replayed on either side, which is never dropped (D12)."""
+    scored, gone = [], [{"role_key": m["role_key"], "lane": _lane(m["configuration"])} for m in missing]
+    for u in units:
+        if all(u.get(s) for s in sides):
+            s = u[sides[0]]
             scored.append({"role_key": u["role_key"], "lane": _lane(u["configuration"]), "grade": s["grade"], "error_pct": s["error_pct"]})
-    return scored, [{"role_key": m["role_key"], "lane": _lane(m["configuration"])} for m in grid["missing"]]
+        else:
+            gone.append({"role_key": u["role_key"], "lane": _lane(u["configuration"])})
+    return scored, gone
+
+
+def _index(grid: str) -> int:
+    return int(grid.rsplit("-", 1)[1])
+
+
+def judge(c: dict, g: dict, sup: dict, margin: float) -> dict:
+    """A closed release grid's ReleaseGridJudgment (D12): its release against the release before it on the grid's lane,
+    which a missing point makes worse."""
+    _, missing = grid_points(sup["units"], g["missing"], ("release", "previous"))
+    worse = lane_worse(sup["units"], margin, g["grid"])
+    return {"kind": "ReleaseGridJudgment", "grid": g["grid"], "release": sup["release"]["tag"], "previous": sup["previous"]["tag"],
+            "missing": len(missing), "lanes": [{"lane": lane(c["chip"], c["engine"]), "worse": bool(worse) or bool(missing)}]}
 
 
 def entry(c: dict, *, release: dict, inputs: dict, points: list[dict], supplements: dict, lapsed: bool, prior: dict | None) -> dict:
@@ -185,28 +207,30 @@ def entry(c: dict, *, release: dict, inputs: dict, points: list[dict], supplemen
     base = "calibrated" if c["priced"] and c["calibrated"]["holds"] else "priced"
     # check_headline has refused any stewarded point, so every summary point on the chip is independent.
     ind = band([p for p in points if p["chip"] == c["chip"] and p["engine"] == c["engine"]], [], mp, f"{label}/independent")
-    grids = [g for g in c["release_grids"] if g["judges"] == release["commit"] and g["closed"] and g["grid"] in supplements]
-    stw_pts, stw_missing, judgments, findings = [], [], [], []
-    for g in grids:
-        pts, missing = grid_points(g, supplements[g["grid"]], "release")
-        stw_pts += pts
-        stw_missing += missing
-        worse = lane_worse(supplements[g["grid"]]["units"], margin, g["grid"])
-        judgments.append({"kind": "ReleaseGridJudgment", "grid": g["grid"], "release": release["commit"],
-                          "previous": supplements[g["grid"]]["previous"]["commit"], "missing": len(missing),
-                          "lanes": [{"lane": f"chip={c['chip']} engine={c['engine']}", "worse": bool(worse) or bool(missing)}]})
-    stw = band(stw_pts, stw_missing, mp, f"{label}/stewarded") if grids else None
-    regressed = [j for j in judgments if any(l["worse"] for l in j["lanes"])]
+    scored = sorted((g for g in c["release_grids"] if g["closed"] and g["grid"] in supplements), key=lambda g: _index(g["grid"]))
+    judgments = [judge(c, g, supplements[g["grid"]], margin) for g in scored]
+    # The evidence is the latest closed grid whose release priced the chip as this release does.
+    current = [(g, j) for g, j in zip(scored, judgments) if not g["prices_changed_since"]][-1:]
+    stw, findings = None, []
+    if current:
+        g, j = current[0]
+        pts, missing = grid_points(supplements[g["grid"]]["units"], g["missing"], ("release", "previous"))
+        stw = band(pts, missing, mp, f"{label}/stewarded")
+        regressed = any(l["worse"] for l in j["lanes"])
     out = {"chip": c["chip"], "engine": c["engine"], "calibrated": c["calibrated"], "stewarded": c["steward"] is not None,
-           "refresh_lapsed": lapsed, "prices_changed": c["prices_changed"], "independent": ind, "band": stw}
-    clean = stw is not None and not regressed and not lapsed  # a missing point is a regression
+           "refresh_lapsed": lapsed, "prices_changed": c["prices_changed"], "independent": ind, "band": stw,
+           "release_grids": [{"grid": g["grid"], "judges": g["judges"], "closed": g["closed"],
+                              "missing": [m["configuration"] for m in g["missing"]]} for g in c["release_grids"]],
+           "candidate_grids": [{"grid": g["grid"], "closed": g["closed"], "missing": g["missing"]} for g in c["candidate_grids"]]}
     if ind["role_keys"] >= mp:
         lvl, judged, evidence = ("validated" if within(ind, bound) else base), release, "independent"
         why = "independent anchor units reach min_points and set the level"
     elif stw is not None:
-        lvl, judged, evidence = ("steward-checked" if clean and within(stw, bound) else base), release, "stewarded"
+        clean = not regressed and not lapsed  # a missing point is a regression
+        ok = clean and within(stw, bound)
+        lvl, judged, evidence = ("steward-checked", supplements[g["grid"]]["release"], "stewarded") if ok else (base, release, "stewarded")
         why = ("a release grid with a missing point, or a lane worse than the release before it beyond d, shows a regression"
-               if stw_missing or regressed else "a refresh item is open past its window" if lapsed else "the stewarded band")
+               if regressed else "a refresh item is open past its window" if lapsed else f"the stewarded band of grid {g['grid']}")
     elif prior and not c["prices_changed"] and LEVELS.index(prior["level"]) > LEVELS.index(base) \
             and not (lapsed and prior["evidence"] == "stewarded"):
         lvl, judged, evidence = prior["level"], prior["judged"], prior["evidence"]
@@ -217,10 +241,11 @@ def entry(c: dict, *, release: dict, inputs: dict, points: list[dict], supplemen
                if c["prices_changed"] else "no anchor unit judges the release's prices")
     out.update(level=lvl, judged=judged, evidence=evidence, reason=why, judgments=judgments)
     if c["steward"]:
-        for j in regressed:
-            findings.append({"chip": c["chip"], "engine": c["engine"], "trigger": "lane_regression",
-                             "detail": f"release grid {j['grid']}: {j['missing']} missing point(s); worse lanes: "
-                                       f"{[l['lane'] for l in j['lanes'] if l['worse']]}"})
+        if current and regressed:
+            upgrade = c["engine_upgraded"] and g["judges"] == release["tag"]
+            findings.append({"chip": c["chip"], "engine": c["engine"], "trigger": "engine_upgrade" if upgrade else "lane_regression",
+                             "detail": f"release grid {j['grid']} ({j['release']} against {j['previous']}): {j['missing']} missing "
+                                       f"point(s); worse lanes: {[l['lane'] for l in j['lanes'] if l['worse']]}"})
         if stw is not None and ind["role_keys"] >= mp and (ms := disagree(ind, stw, margin)):
             findings.append({"chip": c["chip"], "engine": c["engine"], "trigger": "disagreement",
                              "detail": f"independent and stewarded bands lie apart beyond the margin on {', '.join(ms)}"})
@@ -241,12 +266,18 @@ def required(inputs: dict, points: list[dict]) -> dict:
 
 
 def build(inputs: dict, summary: dict, release: dict, supplements: dict, refresh: list[dict], previous: dict | None) -> dict:
+    scored = (summary.get("provenance") or {}).get("blis") or {}
+    if (inputs["release"], inputs["commit"]) != (release["tag"], release["commit"]) or scored.get("release") != release["tag"] \
+            or scored.get("commit_sha", release["commit"]) != release["commit"]:
+        raise ValueError(f"release {release['tag']}={release['commit']} is not the release the summary scored "
+                         f"({scored.get('release')}={scored.get('commit_sha')}) and the support inputs name "
+                         f"({inputs['release']}={inputs['commit']})")
     stewarded = {s for c in inputs["chips"] for s in c["stewarded_sources"]}
     problems = check_headline(summary, stewarded)
     if problems:
         raise ValueError("; ".join(problems))
     points = summary_points(summary)
-    lapsed = {i["chip"] for i in refresh if i["lapsed"]}
+    lapsed = {(i["chip"], i["engine"]) for i in refresh if i["lapsed"]}
     prev = {(e["chip"], e["engine"]): e for e in (previous or {}).get("levels", [])}
     levels, findings = [], []
     for c in inputs["chips"]:
@@ -254,7 +285,7 @@ def build(inputs: dict, summary: dict, release: dict, supplements: dict, refresh
         prior = None
         if p is not None:
             prior = p.get("prior") if previous["release"] == release else {k: p[k] for k in ("level", "judged", "evidence")}
-        e, f = entry(c, release=release, inputs=inputs, points=points, supplements=supplements, lapsed=c["chip"] in lapsed, prior=prior)
+        e, f = entry(c, release=release, inputs=inputs, points=points, supplements=supplements, lapsed=(c["chip"], c["engine"]) in lapsed, prior=prior)
         e["prior"] = prior
         levels.append(e)
         findings += f
@@ -286,7 +317,7 @@ def main(argv=None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     for e in doc["levels"]:
         for j in e["judgments"]:
-            (out / f"{j['grid']}.yaml").write_text(json.dumps(j, indent=1, sort_keys=True) + "\n")
+            (out / f"{j['grid']}.json").write_text(json.dumps(j, indent=1, sort_keys=True) + "\n")
     return 0
 
 

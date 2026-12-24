@@ -111,21 +111,8 @@ def test_a_pass_returns_aggregates_and_records_one_evaluation(tmp_path, fake, mo
     comment = (w.out / "comment.md").read_text()
     assert comment.startswith("<!-- whole-run-gate partition=1 preregistration=row-99-example -->")
     assert rep["preregistration_sha256"] == pr.digest(w.prereg)
-
-
-def test_the_steward_lanes_are_the_reports_lanes_and_an_unjudged_lane_has_not_passed(tmp_path, fake, monkeypatch, capsys):
-    w = World(tmp_path, fake, cand=lambda u: 1.05 if H100(u) else 1.10)
-    assert w.run(monkeypatch, capsys)[0] == 0
-    rep = w.report()
-    out = tmp_path / "lanes.yaml"
-    assert gate.main(["steward-lanes", "--report", str(w.out / "report.json"), "--out", str(out)]) == 0
-    doc = json.loads(out.read_text())
-    assert doc["kind"] == "StewardLanes" and doc["candidate"] == rep["candidate"]
-    assert doc["lanes"] == [{"lane": l["name"], "passed": l["passes"] is True} for l in rep["lanes"]]
-    rep["lanes"][0]["passes"] = None
-    (w.out / "report.json").write_text(json.dumps(rep))
-    assert gate.main(["steward-lanes", "--report", str(w.out / "report.json"), "--out", str(out)]) == 0
-    assert json.loads(out.read_text())["lanes"][0]["passed"] is False
+    assert rep["stewarded_unjudged"] == [{"chip": "example-npu", "reason": rd.H5_REASON}]   # h100 has held units here
+    assert f"- example-npu: {rd.H5_REASON}" in comment
 
 
 def test_the_one_evaluation_is_spent_and_a_second_request_is_refused(tmp_path, fake, monkeypatch, capsys):

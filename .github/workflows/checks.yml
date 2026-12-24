@@ -186,8 +186,8 @@ jobs:
           path: ${{ runner.temp }}/blis-bin
           # The "1" is bumped by hand when the build command below changes.
           key: blis-bin-2-${{ runner.os }}-${{ runner.arch }}-${{ steps.pins.outputs.sim_ref }}
+      # Always: the cross-repository stewardship test runs `go test` in the checkout even when the binary is cached.
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
-        if: steps.bin.outputs.cache-hit != 'true'
         with:
           go-version-file: ${{ runner.temp }}/sim/go.mod
           cache-dependency-path: ${{ runner.temp }}/sim/go.sum

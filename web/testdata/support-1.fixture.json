@@ -29,6 +29,7 @@
     "holds": false,
     "reason": "fixture"
    },
+   "candidate_grids": [],
    "chip": "example-npu",
    "engine": "vllm",
    "evidence": "stewarded",
@@ -56,15 +57,23 @@
       }
      ],
      "missing": 0,
-     "previous": "0000000000000000000000000000000000000000",
-     "release": "89abcdef0123456789abcdef0123456789abcdef"
+     "previous": "v1.0.0",
+     "release": "v1.1.0"
     }
    ],
    "level": "steward-checked",
    "prices_changed": [],
    "prior": null,
-   "reason": "the stewarded band",
+   "reason": "the stewarded band of grid example-npu-vllm-1",
    "refresh_lapsed": false,
+   "release_grids": [
+    {
+     "closed": true,
+     "grid": "example-npu-vllm-1",
+     "judges": "v1.1.0",
+     "missing": []
+    }
+   ],
    "stewarded": true
   },
   {
@@ -73,6 +82,7 @@
     "holds": false,
     "reason": "fixture"
    },
+   "candidate_grids": [],
    "chip": "h100",
    "engine": "vllm",
    "evidence": "independent",
@@ -107,6 +117,7 @@
    "prior": null,
    "reason": "independent anchor units reach min_points and set the level",
    "refresh_lapsed": false,
+   "release_grids": [],
    "stewarded": false
   }
  ],

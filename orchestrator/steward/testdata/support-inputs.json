@@ -1,6 +1,8 @@
 {
   "kind": "SupportInputs",
-  "release": "89abcdef0123456789abcdef0123456789abcdef",
+  "release": "v1.1.0",
+  "commit": "89abcdef0123456789abcdef0123456789abcdef",
+  "previous": "v1.0.0",
   "min_points": 10,
   "margin_pct": 0,
   "error_bound_pct": 20,
@@ -28,14 +30,16 @@
       "steward_landed": [
         "cost-model-example/example_step_overhead"
       ],
+      "engine_upgraded": false,
       "release_grids": [
         {
           "grid": "example-npu-vllm-1",
-          "judges": "89abcdef0123456789abcdef0123456789abcdef",
+          "judges": "v1.1.0",
           "drawn_at": "2027-01-04T00:00:00Z",
           "deadline": "2027-03-05T00:00:00Z",
           "resolved": true,
           "closed": true,
+          "prices_changed_since": [],
           "missing": [
             {
               "role_key": "c090995e25334065a0b5dedfe7f66d3bbaa1fe1410e2da1dbbe13b3eee599209",
@@ -209,7 +213,8 @@
             }
           ]
         }
-      ]
+      ],
+      "candidate_grids": []
     },
     {
       "chip": "h100",
@@ -223,7 +228,9 @@
       "stewarded_sources": [],
       "prices_changed": [],
       "steward_landed": [],
-      "release_grids": []
+      "engine_upgraded": false,
+      "release_grids": [],
+      "candidate_grids": []
     }
   ]
 }

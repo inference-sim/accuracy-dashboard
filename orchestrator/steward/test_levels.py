@@ -16,38 +16,41 @@ import pytest
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import candidate as cd  # noqa: E402
 import levels as lv  # noqa: E402
 import supplement as su  # noqa: E402
 
 SCHEMA = json.loads((HERE.parent.parent / "schemas" / "support.v1.json").read_text())
 E2E = json.loads((HERE / "testdata" / "support-inputs.json").read_text())
-R = {"tag": "v1.1.0", "commit": E2E["release"]}
+R = {"tag": "v1.1.0", "commit": E2E["commit"]}
 R0 = {"tag": "v1.0.0", "commit": "0" * 40}
+R00 = {"tag": "v0.9.0", "commit": "9" * 40}
 
 
 def config(i: int) -> dict:
     return {"model": "tiny-llm", "tp": 1, "pp": 1, "dp": i + 1, "expert_parallel": False, "workload": "chatbot", "concurrency": 1}
 
 
-def chip(*, steward=True, calibrated=False, grids=(), changed=(), landed=()) -> dict:
+def chip(*, steward=True, calibrated=False, grids=(), changed=(), landed=(), upgraded=False, candidates=()) -> dict:
     return {"chip": "example-npu", "engine": "vllm", "priced": True, "calibrated": {"holds": calibrated, "reason": "fixture"},
             "steward": {"organization": "Example Accelerators", "team": "example-accelerators/stewards", "refresh_window_releases": 1,
                         "active": True} if steward else None,
             "stewarded_sources": ["example-npu-data"] if steward else [], "prices_changed": list(changed),
-            "steward_landed": list(landed), "release_grids": list(grids)}
+            "steward_landed": list(landed), "engine_upgraded": upgraded, "release_grids": list(grids),
+            "candidate_grids": list(candidates)}
 
 
-def grid(n_units: int, n_missing: int = 0, gid="example-npu-vllm-1") -> dict:
-    return {"grid": gid, "judges": R["commit"], "drawn_at": "2027-01-04T00:00:00Z", "deadline": "2027-03-05T00:00:00Z",
-            "resolved": True, "closed": True,
+def grid(n_units: int, n_missing: int = 0, gid="example-npu-vllm-1", judges=R, since=()) -> dict:
+    return {"grid": gid, "judges": judges["tag"], "drawn_at": "2027-01-04T00:00:00Z", "deadline": "2027-03-05T00:00:00Z",
+            "resolved": True, "closed": True, "prices_changed_since": list(since),
             "missing": [{"role_key": f"m{i}", "configuration": config(100 + i)} for i in range(n_missing)],
             "units": [{"unit_id": f"u{i}", "role_key": f"k{i}", "configuration": config(i), "url": f"https://data.example.com/{i}.json",
                        "sha256": "0" * 64} for i in range(n_units)]}
 
 
-def supplement(g: dict, release_err: float, previous_err: float | None = None) -> dict:
+def supplement(g: dict, release_err: float, previous_err: float | None = None, release=R, previous=R0) -> dict:
     side = lambda e, i: {"grade": "G4", "error_pct": {"ttft": e + 0.1 * i, "tpot": -(e + 0.1 * i)}}  # noqa: E731
-    return {"grid": g["grid"], "release": R, "previous": R0, "missing": g["missing"],
+    return {"grid": g["grid"], "release": release, "previous": previous, "missing": g["missing"],
             "units": [{**{k: u[k] for k in ("unit_id", "role_key", "configuration")}, "release": side(release_err, i),
                        "previous": side(release_err if previous_err is None else previous_err, i)} for i, u in enumerate(g["units"])]}
 
@@ -57,11 +60,11 @@ def summary(points: list[tuple[str, str, float, str]]) -> dict:
     rows = [{"level": "point", "identity": {"hardware": c, "framework": "vllm", "source": s, "model": "m", "precision": "fp8",
                                             "benchmark_type": "single_turn", "configuration_hash": str(i)},
              "fidelity": {"grade": g}, "error_pct": {"ttft": e, "tpot": -e}} for i, (c, s, e, g) in enumerate(points)]
-    return {"matrix": [{"level": "model", "model": "tiny-llm", "rows": [{"level": "topology", "label": "dp1 · ep1 · pp1 · tp1 · fp8", "rows": rows}]}]}
+    return {"provenance": {"blis": {"release": R["tag"], "commit_sha": R["commit"]}}, "matrix": [{"level": "model", "model": "tiny-llm", "rows": [{"level": "topology", "label": "dp1 · ep1 · pp1 · tp1 · fp8", "rows": rows}]}]}
 
 
 def inputs(*chips) -> dict:
-    return {"kind": "SupportInputs", "release": R["commit"], "min_points": 10, "margin_pct": 0, "error_bound_pct": 20, "chips": list(chips)}
+    return {"kind": "SupportInputs", "release": R["tag"], "commit": R["commit"], "previous": R0["tag"], "min_points": 10, "margin_pct": 0, "error_bound_pct": 20, "chips": list(chips)}
 
 
 def one(c, *, points=(), sups=None, refresh=(), previous=None) -> tuple[dict, dict]:
@@ -236,3 +239,132 @@ def test_the_web_fixture_is_what_levels_py_writes():
     want = json.loads(json.dumps(_web_doc(), sort_keys=True))
     jsonschema.validate(want, SCHEMA)
     assert json.loads(WEB_FIXTURE.read_text()) == want, f"regenerate {WEB_FIXTURE} from _web_doc()"
+
+
+def test_a_unit_not_scored_or_not_replayed_is_a_missing_point_never_dropped():
+    g = grid(10)
+    s = supplement(g, 5)
+    s["units"][0] = {k: s["units"][0][k] for k in ("unit_id", "role_key", "configuration")} | {"not_scored": "hash"}
+    s["units"][1]["previous"] = None
+    e, doc = one(chip(calibrated=True, grids=[g]), sups={g["grid"]: s})
+    assert e["band"]["missing"] == 2 and e["band"]["points"] == 8 and e["band"]["role_keys"] == 10
+    assert e["level"] == "calibrated" and e["judgments"][0]["missing"] == 2 and e["judgments"][0]["lanes"][0]["worse"]
+    assert [f["trigger"] for f in doc["findings"]] == ["lane_regression"]
+
+
+def test_a_lapse_is_keyed_by_chip_and_engine():
+    g = grid(10)
+    other = [{"number": 1, "chip": "example-npu", "engine": "sglang", "trigger": "fit_available", "lapsed": True}]
+    e, _ = one(chip(grids=[g]), sups={g["grid"]: supplement(g, 5)}, refresh=other)
+    assert e["level"] == "steward-checked" and not e["refresh_lapsed"]
+
+
+def test_the_latest_closed_grid_with_no_price_moved_since_judges_and_names_its_release():
+    old = grid(10, gid="example-npu-vllm-1", judges=R0)
+    moved = grid(10, gid="example-npu-vllm-2", judges=R0, since=["cost-model-example/x"])
+    sups = {old["grid"]: supplement(old, 5, release=R0, previous=R00), moved["grid"]: supplement(moved, 5, release=R0, previous=R00)}
+    e, _ = one(chip(grids=[old, moved]), sups=sups)
+    assert (e["level"], e["judged"]) == ("steward-checked", R0) and "example-npu-vllm-1" in e["reason"]
+    assert [j["grid"] for j in e["judgments"]] == ["example-npu-vllm-1", "example-npu-vllm-2"]
+    assert e["judgments"][0]["release"] == R0["tag"] and e["judgments"][0]["previous"] == R00["tag"]
+    bad = supplement(moved, 40, previous_err=2, release=R0, previous=R00)
+    e, _ = one(chip(grids=[old, moved]), sups={**sups, moved["grid"]: bad})
+    assert e["level"] == "steward-checked"                 # a grid whose release priced the chip otherwise is no evidence
+    e, _ = one(chip(grids=[old, {**moved, "prices_changed_since": []}]), sups={**sups, moved["grid"]: bad})
+    assert e["level"] == "priced"                          # the latest one is
+
+
+def test_the_release_must_be_the_one_the_summary_scored():
+    s = summary([])
+    s["provenance"]["blis"]["release"] = "v0.9.0"
+    with pytest.raises(ValueError, match="not the release the summary scored"):
+        lv.build(inputs(chip()), s, R, {}, [], None)
+    with pytest.raises(ValueError, match="not the release the summary scored"):
+        lv.build(inputs(chip()), summary([]), R0 | {"commit": R["commit"]}, {}, [], None)
+
+
+def test_a_candidate_grid_publishes_its_missing_points_only_as_a_count():
+    rel, cand = grid(10, n_missing=1), grid(10, gid="example-npu-vllm-2")
+    cand_in = {"grid": cand["grid"], "candidate": "example-npu-fit-1", "set": "cost-model-example", "closed": True,
+               "missing": 2, "units": cand["units"]}
+    e, doc = one(chip(grids=[rel], candidates=[cand_in]), sups={rel["grid"]: supplement(rel, 5)})
+    assert e["candidate_grids"] == [{"grid": cand["grid"], "closed": True, "missing": 2}]
+    assert e["release_grids"][0]["missing"] == [rel["missing"][0]["configuration"]]
+    text = json.dumps(doc)
+    assert all(json.dumps(u["configuration"]) not in text for u in cand["units"][1:])   # unit 0's configuration is the release grid's too
+    assert "example-npu-fit-1" not in text
+
+
+def test_an_engine_upgrade_that_makes_a_lane_worse_is_its_own_trigger():
+    g = grid(10)
+    sups = {g["grid"]: supplement(g, 15, previous_err=2)}
+    _, doc = one(chip(grids=[g], upgraded=True), sups=sups)
+    assert [f["trigger"] for f in doc["findings"]] == ["engine_upgrade"]
+    _, doc = one(chip(grids=[g]), sups=sups)
+    assert [f["trigger"] for f in doc["findings"]] == ["lane_regression"]
+    old = grid(10, judges=R0)
+    _, doc = one(chip(grids=[old], upgraded=True), sups={old["grid"]: supplement(old, 15, previous_err=2, release=R0, previous=R00)})
+    assert [f["trigger"] for f in doc["findings"]] == ["lane_regression"]   # the upgrade is this release's; the grid judged another
+
+
+def _candidate_world(n=10, missing=0):
+    g = grid(n, gid="example-npu-vllm-2")
+    files = {}
+    for u in g["units"]:
+        raw = json.dumps({"kind": "StewardshipMeasurement", "configuration": u["configuration"],
+                          "requests": [{"input_tokens": 8, "output_tokens": 4}], "ttft_mean_ms": 10.0, "tpot_mean_ms": 2.0}).encode()
+        u["sha256"] = hashlib.sha256(raw).hexdigest()
+        files[u["url"]] = raw
+    cg = {"grid": g["grid"], "candidate": "example-npu-fit-1", "set": "cost-model-example", "closed": True, "missing": missing,
+          "units": g["units"]}
+    return inputs(chip(candidates=[cg])), cg, files
+
+
+def _sim(errors):
+    def sim(unit, data, chip_, engine, build, work):
+        e = errors(build["tag"], int(unit["unit_id"][1:]))
+        return {"failed": "replay"} if e is None else {"grade": "G4", "error_pct": {"ttft": e, "tpot": e}}
+    return sim
+
+
+def test_the_steward_lanes_judge_the_candidate_against_the_base_on_its_grid():
+    base, cand = {"tag": "v1.1.0"}, {"tag": "v1.1.0+example-npu-fit-1"}
+    run = lambda ins, f, errors: cd.score(ins, "example-npu-fit-1", base, cand, Path("/x"), f.__getitem__, _sim(errors))  # noqa: E731
+    ins, cg, files = _candidate_world()
+    doc = run(ins, files, lambda tag, i: 5.0 + 0.1 * i)
+    assert doc == {"kind": "StewardLanes", "candidate": "example-npu-fit-1",
+                   "lanes": [{"lane": "chip=example-npu engine=vllm", "passed": True}]}
+    assert not run(ins, files, lambda tag, i: (30.0 if "+" in tag else 2.0) + 0.1 * i)["lanes"][0]["passed"]
+    assert not run(ins, files, lambda tag, i: None if ("+" in tag and i == 0) else 5.0 + 0.1 * i)["lanes"][0]["passed"]
+    assert not run(ins, {**files, cg["units"][0]["url"]: b"{}"}, lambda tag, i: 5.0 + 0.1 * i)["lanes"][0]["passed"]
+    ins2, _, files2 = _candidate_world(missing=1)
+    assert not run(ins2, files2, lambda tag, i: 5.0 + 0.1 * i)["lanes"][0]["passed"]
+    ins["chips"][0]["candidate_grids"][0]["closed"] = False
+    with pytest.raises(ValueError, match="deadline"):
+        run(ins, files, lambda tag, i: 5.0)
+
+
+def test_the_e2e_driver_writes_what_the_nightly_writes(tmp_path):
+    sys.path.insert(0, str(HERE / "testdata"))
+    import e2e_driver
+    ins, cg, files = _candidate_world()
+    rel = grid(10)
+    for u in rel["units"]:
+        u["sha256"], u["url"] = cg["units"][int(u["unit_id"][1:])]["sha256"], cg["units"][int(u["unit_id"][1:])]["url"]
+    ins["chips"][0]["release_grids"] = [rel]
+    data = {}
+    for url, raw in files.items():
+        p = tmp_path / f"{hashlib.sha256(url.encode()).hexdigest()}.json"
+        p.write_bytes(raw)
+        data[url] = str(p)
+    (tmp_path / "inputs.json").write_text(json.dumps(ins))
+    (tmp_path / "data.json").write_text(json.dumps(data))
+    out = tmp_path / "out"
+    assert e2e_driver.main(["--inputs", str(tmp_path / "inputs.json"), "--data", str(tmp_path / "data.json"),
+                            "--release", f"{R['tag']}={R['commit']}", "--out", str(out)]) == 0
+    lanes = json.loads((out / "lanes" / "example-npu-fit-1.json").read_text())
+    assert lanes["candidate"] == "example-npu-fit-1" and lanes["lanes"][0]["passed"]
+    j = json.loads((out / "judgments" / f"{rel['grid']}.json").read_text())
+    assert (j["release"], j["previous"], j["lanes"][0]["worse"]) == (R["tag"], R0["tag"], False)
+    support = json.loads((out / "support.json").read_text())
+    assert support["levels"][0]["level"] == "steward-checked" and support["levels"][0]["band"]["role_keys"] == 10

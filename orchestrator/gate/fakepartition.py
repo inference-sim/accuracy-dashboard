@@ -85,6 +85,9 @@ def build(directory: Path, keys: dict | None = None, legacy_every: int = 0) -> F
     (d / "units" / "inferencex.jsonl.gz").write_bytes(
         gzip.compress("".join(json.dumps(u, sort_keys=True) + "\n" for u in lines).encode(), mtime=0))
     (d / "ledger.yaml").write_text(CUTS % SEED_SHA)
+    # Two stewarded chips: h100, which also has InferenceX held units, and example-npu, which has none (H5).
+    (d / "sources.yaml").write_text("kind: LedgerSources\nsources:\n  - id: inferencex\n"
+                                    "  - id: h100-data\n    stewarded: {chip: h100}\n  - id: example-npu-data\n    stewarded: {chip: example-npu}\n")
     legacy = {}
     if legacy_every:
         i = 0

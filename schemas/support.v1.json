@@ -2,7 +2,7 @@
     "$schema": "http://json-schema.org/draft-07/schema#",
     "$id": "https://inference-sim.github.io/accuracy-dashboard/schemas/support.v1.json",
     "title": "support.json v1",
-    "description": "The support level of every catalog chip and engine for one scored release, and each chip's stewarded band, written by orchestrator/steward/levels.py (design COV-14, COV-11, D12, T-V4). Every level names the release whose prices it judged, its evidence and the calibrated condition. The band is published beside the headline and never in it; every figure shows its point and role-key counts and its 95% interval, and is \"too few points\" under min_points role keys (COV-13). `findings` are the refresh triggers the night found on stewarded chips (LIF-9); `required` is the RequiredConfigurations input of inference-sim's catalog check.",
+    "description": "The support level of every catalog chip and engine for one scored release, and each chip's stewarded band, written by orchestrator/steward/levels.py (design COV-14, COV-11, D12, T-V4). Every level names the release whose prices it judged, its evidence and the calibrated condition. The band is published beside the headline and never in it; every figure shows its point and role-key counts and its 95% interval, and is \"too few points\" under min_points role keys (COV-13). Each release grid lists its missing configurations; a candidate grid publishes its missing points only as a count, since its configurations are held (COV-7). `findings` are the refresh triggers the night found on stewarded chips (LIF-9); `required` is the RequiredConfigurations input of inference-sim's catalog check.",
     "type": "object",
     "additionalProperties": false,
     "required": ["format", "release", "min_points", "error_bound_pct", "margin_pct", "levels", "findings", "required"],
@@ -42,7 +42,7 @@
             "items": {
                 "type": "object", "additionalProperties": false,
                 "required": ["chip", "engine", "level", "judged", "evidence", "reason", "calibrated", "stewarded", "refresh_lapsed",
-                             "prices_changed", "independent", "band", "judgments", "prior"],
+                             "prices_changed", "independent", "band", "release_grids", "candidate_grids", "judgments", "prior"],
                 "properties": {
                     "chip": {"type": "string"},
                     "engine": {"type": "string"},
@@ -57,6 +57,13 @@
                     "prices_changed": {"type": "array", "items": {"type": "string"}},
                     "independent": {"$ref": "#/definitions/band"},
                     "band": {"oneOf": [{"type": "null"}, {"$ref": "#/definitions/band"}]},
+                    "release_grids": {"type": "array", "items": {
+                        "type": "object", "additionalProperties": false, "required": ["grid", "judges", "closed", "missing"],
+                        "properties": {"grid": {"type": "string"}, "judges": {"type": "string"}, "closed": {"type": "boolean"},
+                                       "missing": {"type": "array", "items": {"type": "object"}}}}},
+                    "candidate_grids": {"type": "array", "items": {
+                        "type": "object", "additionalProperties": false, "required": ["grid", "closed", "missing"],
+                        "properties": {"grid": {"type": "string"}, "closed": {"type": "boolean"}, "missing": {"type": "integer", "minimum": 0}}}},
                     "judgments": {"type": "array", "items": {"type": "object"}},
                     "prior": {"oneOf": [{"type": "null"}, {
                         "type": "object", "additionalProperties": false, "required": ["level", "judged", "evidence"],
@@ -69,7 +76,7 @@
             "type": "array",
             "items": {"type": "object", "additionalProperties": false, "required": ["chip", "engine", "trigger", "detail"],
                       "properties": {"chip": {"type": "string"}, "engine": {"type": "string"},
-                                     "trigger": {"enum": ["lane_regression", "disagreement", "prices_moved"]}, "detail": {"type": "string"}}}
+                                     "trigger": {"enum": ["lane_regression", "engine_upgrade", "disagreement", "prices_moved"]}, "detail": {"type": "string"}}}
         },
         "required": {
             "type": "object", "additionalProperties": false, "required": ["kind", "requirements"],

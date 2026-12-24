@@ -14,7 +14,6 @@
     gate.py handed-units --ledger D --out F      every unit that is not a published fit or anchor (what a candidate run scores)
     gate.py build-measured ...                  the measured table from a contract and the ledger's units
     gate.py evaluate ...                        the gate job: roles, aggregates, report, comment, ledger record
-    gate.py steward-lanes --report F --out F    a report's lanes as the StewardLanes document `ledger steward-gate -lanes` reads
 
 `evaluate` is the only command that reads the seed. It reads it from the environment variable named by
 --seed-env (the value is never an argument), prints only text the guard has cleared, and writes only
@@ -79,6 +78,7 @@ def render_comment(report: dict) -> str:
         L += ["Unjudged on the target lanes (a maintainer decides, VAL-6 Reach):", ""]
         L += [f"- {json.dumps(t, sort_keys=True)}" for t in report["target_unjudged"]]
         L.append("")
+    L += [f"- {s['chip']}: {s['reason']}" for s in report["stewarded_unjudged"]]
     L.append(f"Lanes with fewer than {report['min_points']} role keys after merging are unjudged: {report['unjudged_lanes']}.")
     nb = report["not_blind"]
     L += ["", f"Not blind ({len(nb['lanes'])} lanes, {nb['unjudged_lanes']} unjudged): {nb['note']}"]
@@ -299,7 +299,8 @@ def cmd_evaluate(a) -> int:
         cand = pd_.load(a.candidate_predictions, a.candidate, want)
         if base.harness != cand.harness:
             raise pd_.PredictionsError("the base and the candidate ran under different harnesses; the same scenario seeds and replications are required")
-        report = rd.reduce_report(pre, [{"unit_id": u.unit_id, "role_key": u.role_key} for u in units], assigned, measured, base, cand)
+        report = rd.reduce_report(pre, [{"unit_id": u.unit_id, "role_key": u.role_key, "chip": u.identity["hardware"]} for u in units],
+                                  assigned, measured, base, cand, stewarded=partition.load_stewarded_chips(ledger))
         report = {"kind": "WholeRunGateReport", "partition_version": cfg.partition_version, "preregistration": pre["id"],
                   "preregistration_sha256": pr.digest(pre), "base": a.base, "candidate": a.candidate, "harness": cand.harness,
                   "evaluation": n, "budget": bud["partitions"][str(cfg.partition_version)]["budget"], **report,
@@ -318,17 +319,6 @@ def cmd_evaluate(a) -> int:
     (out / "ledger.json").write_text(budget.dumps(nxt))
     print(g.scrub(f"{report['verdict']}: evaluation {n} of {report['budget']} for {pre['id']}; "
                   f"{sum(len(l['results']) for l in report['lanes'])} tests over {len(report['lanes'])} lanes"))
-    return 0
-
-
-def cmd_steward_lanes(a) -> int:
-    rep = json.loads(Path(a.report).read_text())
-    if rep.get("kind") != "WholeRunGateReport" or not rep.get("lanes"):
-        raise SystemExit("refused: not a whole-run gate report with lanes")
-    # An unjudged lane (passes is None) has not passed: a stewarded value lands only on lanes that pass (VAL-6).
-    lanes = [{"lane": l["name"], "passed": l["passes"] is True} for l in rep["lanes"]]
-    doc = {"kind": "StewardLanes", "candidate": rep["candidate"], "lanes": lanes}
-    Path(a.out).write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n")   # JSON is YAML; the ledger reads it strictly
     return 0
 
 
@@ -361,8 +351,6 @@ def main(argv=None) -> int:
     p.add_argument("--base-predictions", required=True); p.add_argument("--candidate-predictions", required=True)
     p.add_argument("--base", required=True); p.add_argument("--candidate", required=True); p.add_argument("--run-id", required=True, type=int)
     p.add_argument("--seed-env", default="LEDGER_SEED"); p.add_argument("--out", required=True); p.set_defaults(f=cmd_evaluate)
-    p = sub.add_parser("steward-lanes"); p.add_argument("--report", required=True); p.add_argument("--out", required=True)
-    p.set_defaults(f=cmd_steward_lanes)
     a = ap.parse_args(argv)
     try:
         return a.f(a)
