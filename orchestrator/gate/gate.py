@@ -14,6 +14,7 @@
     gate.py handed-units --ledger D --out F      every unit that is not a published fit or anchor (what a candidate run scores)
     gate.py build-measured ...                  the measured table from a contract and the ledger's units
     gate.py evaluate ...                        the gate job: roles, aggregates, report, comment, ledger record
+    gate.py steward-lanes --report F --out F    a report's lanes as the StewardLanes document `ledger steward-gate -lanes` reads
 
 `evaluate` is the only command that reads the seed. It reads it from the environment variable named by
 --seed-env (the value is never an argument), prints only text the guard has cleared, and writes only
@@ -320,6 +321,17 @@ def cmd_evaluate(a) -> int:
     return 0
 
 
+def cmd_steward_lanes(a) -> int:
+    rep = json.loads(Path(a.report).read_text())
+    if rep.get("kind") != "WholeRunGateReport" or not rep.get("lanes"):
+        raise SystemExit("refused: not a whole-run gate report with lanes")
+    # An unjudged lane (passes is None) has not passed: a stewarded value lands only on lanes that pass (VAL-6).
+    lanes = [{"lane": l["name"], "passed": l["passes"] is True} for l in rep["lanes"]]
+    doc = {"kind": "StewardLanes", "candidate": rep["candidate"], "lanes": lanes}
+    Path(a.out).write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n")   # JSON is YAML; the ledger reads it strictly
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -349,6 +361,8 @@ def main(argv=None) -> int:
     p.add_argument("--base-predictions", required=True); p.add_argument("--candidate-predictions", required=True)
     p.add_argument("--base", required=True); p.add_argument("--candidate", required=True); p.add_argument("--run-id", required=True, type=int)
     p.add_argument("--seed-env", default="LEDGER_SEED"); p.add_argument("--out", required=True); p.set_defaults(f=cmd_evaluate)
+    p = sub.add_parser("steward-lanes"); p.add_argument("--report", required=True); p.add_argument("--out", required=True)
+    p.set_defaults(f=cmd_steward_lanes)
     a = ap.parse_args(argv)
     try:
         return a.f(a)

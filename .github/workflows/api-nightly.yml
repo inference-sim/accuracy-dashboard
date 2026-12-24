@@ -575,6 +575,69 @@ jobs:
               --configiq-sources "$RUNNER_TEMP/dump-substrate/catalog/ledger/sources.yaml" \
               || echo "::warning title=funnel.json not written::funnel_night.py exited $?"
           fi
+      # The support levels (design COV-14) of every catalog chip and engine for the release the night scored, beside the summary:
+      # inference-sim main's `ledger support-inputs` gives each chip's prices, calibration, stewardship and release grids; a release
+      # grid that closed is scored once against R and R-1 (COV-9, data/supplemental/steward/<grid>.json, committed); levels.py
+      # decides each level from them and the summary's independent points, and writes the findings stewardship-nightly.yml opens
+      # refresh items for. Each grid's judgment (ReleaseGridJudgment) is uploaded for a maintainer to commit to inference-sim's
+      # registry/gates/steward/release/. A failure leaves no support.json beside this night's summary and never fails the night.
+      - name: Build the support levels (support.json) of the scored release
+        if: needs.resolve.outputs.blis_tag != '' && inputs.sim_commit == ''
+        continue-on-error: true
+        timeout-minutes: 120
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: inference-sim/inference-sim
+          TAG: ${{ needs.resolve.outputs.blis_tag }}
+        run: |
+          set -euo pipefail
+          S="$RUNNER_TEMP/steward"; rm -rf "$S"; mkdir -p "$S"
+          [ -f data/latest/support.json ] && mv data/latest/support.json "$S/previous.json"
+          [ -f data/latest/summary.json ] || exit 0
+          M="$S/main"
+          git clone -q https://github.com/inference-sim/inference-sim.git "$M"
+          ( cd "$M/substrate" && go build -o "$S/ledger" ./ledger/cmd/ledger && ./ledger/stewardship-times.sh > "$S/times.json" )
+          PREV=$(gh api --paginate "repos/inference-sim/inference-sim/releases?per_page=100" \
+            --jq '.[] | select(.draft == false and .prerelease == false and (.tag_name | test("^v[0-9]+[.][0-9]+[.][0-9]+$"))) | .tag_name' \
+            | sort -V | awk -v t="$TAG" '$0 == t {print p; exit} {p = $0}')
+          [ -n "$PREV" ] || { echo "::warning title=support.json not written::$TAG has no earlier release"; exit 0; }
+          for side in R:"$TAG" P:"$PREV"; do
+            git -C "$M" worktree add -q --detach "$S/${side%%:*}" "${side#*:}"
+            ( cd "$S/${side%%:*}" && go build -o blis . )
+          done
+          COMMIT=$(git -C "$S/R" rev-parse HEAD)
+          LOWERED=()
+          for e in vllm sglang; do
+            git -C "$M" diff --quiet "$PREV" "$TAG" -- "engines/$e" || LOWERED+=(-lowered "$e")
+          done
+          ( cd "$M/substrate" && "$S/ledger" support-inputs -release "$COMMIT" -registry "$S/R/substrate/registry" \
+              -previous "$S/P/substrate/registry" "${LOWERED[@]}" -times "$S/times.json" -out "$S/inputs.json" catalog/ledger )
+          SUP=data/supplemental/steward; mkdir -p "$SUP"
+          jq -r --arg c "$COMMIT" '.chips[] | .engine as $e | .release_grids[] | select(.closed and .judges == $c) | "\(.grid)\t\($e)"' \
+            "$S/inputs.json" | while IFS=$'\t' read -r grid engine; do
+            [ -f "$SUP/$grid.json" ] && continue
+            ver() { jq -r --arg k "$engine" '.engines[] | select(.kind == $k) | .version' "$S/$1/stack.json"; }
+            python3 orchestrator/steward/supplement.py score --inputs "$S/inputs.json" --grid "$grid" \
+              --release "$TAG=$COMMIT" --previous "$PREV=$(git -C "$S/P" rev-parse HEAD)" \
+              --blis "$S/R/blis" --catalog "$S/R/substrate/catalog" --registry "$S/R/substrate/registry" --engine-release "$(ver R)" \
+              --previous-blis "$S/P/blis" --previous-catalog "$S/P/substrate/catalog" --previous-registry "$S/P/substrate/registry" \
+              --previous-engine-release "$(ver P)" --out "$SUP" --work "$S/work-$grid"
+          done
+          REFRESH=()
+          if git -C "$M" fetch -q origin stewardship-state && git -C "$M" show FETCH_HEAD:refresh.json > "$S/refresh.json"; then
+            REFRESH=(--refresh "$S/refresh.json")
+          fi
+          PREVIOUS=()
+          [ -f "$S/previous.json" ] && PREVIOUS=(--previous "$S/previous.json")
+          python3 orchestrator/steward/levels.py build --inputs "$S/inputs.json" --summary data/latest/summary.json \
+            --release "$TAG=$COMMIT" --supplements "$SUP" "${REFRESH[@]}" "${PREVIOUS[@]}" \
+            --out data/latest/support.json --judgments "$S/judgments"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: release-grid-judgments
+          path: ${{ runner.temp }}/steward/judgments
+          if-no-files-found: ignore
       - name: Package the published data for the publish job
         run: tar -czf data.tgz -C data . 2>/dev/null || tar -czf data.tgz --files-from /dev/null
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
