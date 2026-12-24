@@ -610,8 +610,15 @@ jobs:
           commit() { git -C "$M" rev-parse "$1^{commit}"; }
           PREV=$(prev_of "$TAG")
           [ -n "$PREV" ] || { echo "::warning title=support.json not written::$TAG has no earlier release"; exit 0; }
+          # A branch absent (ls-remote exits 2) is no record yet; any other failure fails the step.
+          branch() {
+            local rc=0
+            git -C "$M" ls-remote -q --exit-code origin "refs/heads/$1" > /dev/null || rc=$?
+            [ "$rc" = 2 ] && return 1
+            [ "$rc" = 0 ] && git -C "$M" fetch -q origin "$1" || { echo "::error::cannot read the $1 branch"; exit 1; }
+          }
           # The draws record holds every grid drawn (D12); with no record yet nothing is drawn.
-          if git -C "$M" fetch -q origin stewardship-draws; then git -C "$M" show FETCH_HEAD:draws.yaml > "$S/draws.yaml"; fi
+          if branch stewardship-draws; then git -C "$M" show FETCH_HEAD:draws.yaml > "$S/draws.yaml"; fi
           # The refresh items say whose steward lapsed two windows and is inactive (LIF-9).
           gh issue list --repo inference-sim/inference-sim --label steward-refresh --state all --limit 1000 \
             --json number,state,body,createdAt,closedAt > "$S/issues.json"
@@ -640,17 +647,19 @@ jobs:
               --previous-engine-release "$(ver "$pre" "$engine")" --out "$SUP" --work "$S/work-$grid"
           done
           build "$TAG"
-          jq -r '.chips[] | .engine as $e | .candidate_grids[] | select(.closed) | "\(.candidate)\t\(.set)\t\($e)"' "$S/inputs.json" \
-            | while IFS=$'\t' read -r cand set engine; do
+          # candidate.py scores the release's registry with only the chip's entries of the candidate's set its values.
+          jq -r '.chips[] | .engine as $e | .candidate_grids[] | select(.closed) | "\(.candidate)\t\($e)"' "$S/inputs.json" \
+            | while IFS=$'\t' read -r cand engine; do
             [ -f "$SUP/lanes/$cand.json" ] && continue
-            reg="$S/registry-$cand"; rm -rf "$reg"; cp -R "$S/b/$TAG/substrate/registry" "$reg"
-            cp "$M/substrate/registry/gates/steward/sets/$cand.yaml" "$reg/coefficients/$set.yaml"
+            rm -rf "$S/work-$cand"
             python3 orchestrator/steward/candidate.py score --inputs "$S/inputs.json" --candidate "$cand" --release "$TAG=$(commit "$TAG")" \
               --blis "$S/b/$TAG/blis" --catalog "$S/b/$TAG/substrate/catalog" --registry "$S/b/$TAG/substrate/registry" \
-              --candidate-registry "$reg" --engine-release "$(ver "$TAG" "$engine")" --out "$SUP/lanes" --work "$S/work-$cand"
+              --candidate-set "$M/substrate/registry/gates/steward/sets/$cand.yaml" --ledger "$S/ledger" \
+              --engine-release "$(ver "$TAG" "$engine")" --out "$SUP/lanes" --work "$S/work-$cand"
           done
           REFRESH=()
-          if git -C "$M" fetch -q origin stewardship-state && git -C "$M" show FETCH_HEAD:refresh.json > "$S/refresh.json"; then
+          if branch stewardship-state; then
+            git -C "$M" show FETCH_HEAD:refresh.json > "$S/refresh.json"
             REFRESH=(--refresh "$S/refresh.json")
           fi
           PREVIOUS=()

@@ -220,7 +220,7 @@ def test_the_judgments_are_what_inference_sims_carry_forward_reads():
     g = grid(10, n_missing=1)
     e, _ = one(chip(grids=[g]), sups={g["grid"]: supplement(g, 5)})
     j = copy.deepcopy(e["judgments"][0])
-    assert set(j) == {"kind", "grid", "release", "previous", "missing", "lanes"} and j["kind"] == "ReleaseGridJudgment"
+    assert set(j) == {"kind", "grid", "release", "previous", "missing", "not_scored", "lanes"} and j["kind"] == "ReleaseGridJudgment"
     assert set(j["lanes"][0]) == {"lane", "worse"}
 
 
@@ -248,7 +248,8 @@ def test_a_unit_not_scored_or_not_replayed_is_a_missing_point_never_dropped():
     s["units"][1]["previous"] = None
     e, doc = one(chip(calibrated=True, grids=[g]), sups={g["grid"]: s})
     assert e["band"]["missing"] == 2 and e["band"]["points"] == 8 and e["band"]["role_keys"] == 10
-    assert e["level"] == "calibrated" and e["judgments"][0]["missing"] == 2 and e["judgments"][0]["lanes"][0]["worse"]
+    j = e["judgments"][0]
+    assert e["level"] == "calibrated" and (j["missing"], j["not_scored"]) == (0, 2) and j["lanes"][0]["worse"]
     assert [f["trigger"] for f in doc["findings"]] == ["lane_regression"]
 
 
@@ -257,6 +258,9 @@ def test_a_lapse_is_keyed_by_chip_and_engine():
     other = [{"number": 1, "chip": "example-npu", "engine": "sglang", "trigger": "fit_available", "lapsed": True}]
     e, _ = one(chip(grids=[g]), sups={g["grid"]: supplement(g, 5)}, refresh=other)
     assert e["level"] == "steward-checked" and not e["refresh_lapsed"]
+    record = [{"number": 2, "chip": "example-npu", "engine": "", "trigger": "team_missing", "lapsed": True}]
+    e, _ = one(chip(grids=[g]), sups={g["grid"]: supplement(g, 5)}, refresh=record)
+    assert e["level"] == "priced" and e["refresh_lapsed"]   # a record-level item lapses every engine of the chip
 
 
 def test_the_latest_closed_grid_with_no_price_moved_since_judges_and_names_its_release():
@@ -307,6 +311,9 @@ def test_an_engine_upgrade_that_makes_a_lane_worse_is_its_own_trigger():
     assert [f["trigger"] for f in doc["findings"]] == ["lane_regression"]   # the upgrade is this release's; the grid judged another
 
 
+VALUES = "a" * 64
+
+
 def _candidate_world(n=10, missing=0):
     g = grid(n, gid="example-npu-vllm-2")
     files = {}
@@ -315,7 +322,7 @@ def _candidate_world(n=10, missing=0):
                           "requests": [{"input_tokens": 8, "output_tokens": 4}], "ttft_mean_ms": 10.0, "tpot_mean_ms": 2.0}).encode()
         u["sha256"] = hashlib.sha256(raw).hexdigest()
         files[u["url"]] = raw
-    cg = {"grid": g["grid"], "candidate": "example-npu-fit-1", "set": "cost-model-example", "closed": True, "missing": missing,
+    cg = {"grid": g["grid"], "candidate": "example-npu-fit-1", "set": "cost-model-example", "values_sha256": VALUES, "closed": True, "missing": missing,
           "units": g["units"]}
     return inputs(chip(candidates=[cg])), cg, files
 
@@ -327,21 +334,26 @@ def _sim(errors):
     return sim
 
 
-def test_the_steward_lanes_judge_the_candidate_against_the_base_on_its_grid():
+def test_the_steward_lanes_pass_only_a_candidate_that_improves_on_its_target_lane():
     base, cand = {"tag": "v1.1.0"}, {"tag": "v1.1.0+example-npu-fit-1"}
-    run = lambda ins, f, errors: cd.score(ins, "example-npu-fit-1", base, cand, Path("/x"), f.__getitem__, _sim(errors))  # noqa: E731
+    run = lambda ins, f, errors, values=VALUES: cd.score(ins, "example-npu-fit-1", base, cand, values, Path("/x"), f.__getitem__,  # noqa: E731
+                                                         _sim(errors))
     ins, cg, files = _candidate_world()
-    doc = run(ins, files, lambda tag, i: 5.0 + 0.1 * i)
-    assert doc == {"kind": "StewardLanes", "candidate": "example-npu-fit-1",
+    better = lambda tag, i: (3.0 if "+" in tag else 5.0) + 0.1 * i  # noqa: E731
+    doc = run(ins, files, better)
+    assert doc == {"kind": "StewardLanes", "candidate": "example-npu-fit-1", "values_sha256": VALUES,
                    "lanes": [{"lane": "chip=example-npu engine=vllm", "passed": True}]}
+    assert not run(ins, files, lambda tag, i: 5.0 + 0.1 * i)["lanes"][0]["passed"]   # not worse, but no better (VAL-6 Criteria)
     assert not run(ins, files, lambda tag, i: (30.0 if "+" in tag else 2.0) + 0.1 * i)["lanes"][0]["passed"]
-    assert not run(ins, files, lambda tag, i: None if ("+" in tag and i == 0) else 5.0 + 0.1 * i)["lanes"][0]["passed"]
-    assert not run(ins, {**files, cg["units"][0]["url"]: b"{}"}, lambda tag, i: 5.0 + 0.1 * i)["lanes"][0]["passed"]
+    assert not run(ins, files, lambda tag, i: None if ("+" in tag and i == 0) else better(tag, i))["lanes"][0]["passed"]
+    assert not run(ins, {**files, cg["units"][0]["url"]: b"{}"}, better)["lanes"][0]["passed"]
     ins2, _, files2 = _candidate_world(missing=1)
-    assert not run(ins2, files2, lambda tag, i: 5.0 + 0.1 * i)["lanes"][0]["passed"]
+    assert not run(ins2, files2, better)["lanes"][0]["passed"]
+    with pytest.raises(ValueError, match="pre-registered"):
+        run(ins, files, better, values="b" * 64)
     ins["chips"][0]["candidate_grids"][0]["closed"] = False
     with pytest.raises(ValueError, match="deadline"):
-        run(ins, files, lambda tag, i: 5.0)
+        run(ins, files, better)
 
 
 def test_the_e2e_driver_writes_what_the_nightly_writes(tmp_path):

@@ -112,23 +112,37 @@ def disagree(a: dict, b: dict, margin: float) -> list[str]:
     return out
 
 
-def lane_worse(units: list[dict], margin: float, label: str, new: str = "release", old: str = "previous") -> list[str]:
-    """The metrics on which side `new` is worse than side `old` beyond d on the grid's lane (VAL-6): the one-sided 95% BCa
-    bound over role keys of (new error - old error) lies above d, Holm-corrected over the metrics. A grid of min_points role
-    keys is one lane: its lanes merge to the chip and engine (VAL-6 Lane)."""
-    ms, ps = [], []
+def _lane_diffs(units: list[dict], new: str, old: str) -> list[tuple[str, np.ndarray]]:
+    """Each metric judged on the grid's lane and its differences (new error - old error), one per role key: the key's mean
+    over its units. A metric with fewer than two such keys is unjudged (VAL-6 Reach)."""
+    out = []
     for m in METRICS:
         diffs: dict[str, list[float]] = {}
         for u in units:
             r, p = (u.get(new) or {}).get("error_pct", {}), (u.get(old) or {}).get("error_pct", {})
             if r.get(m) is not None and p.get(m) is not None:
                 diffs.setdefault(u["role_key"], []).append(abs(r[m]) - abs(p[m]))
-        if len(diffs) < 2:
-            continue
-        d = np.array([np.mean(v) for _, v in sorted(diffs.items())])
-        ms.append(m)
-        ps.append(stats.analyse(-d, -margin, stats.rng_for(label, m))["p"])
-    return [m for m, rejected in zip(ms, stats.holm(ps)) if rejected]
+        if len(diffs) >= 2:
+            out.append((m, np.array([np.mean(v) for _, v in sorted(diffs.items())])))
+    return out
+
+
+def lane_worse(units: list[dict], margin: float, label: str, new: str = "release", old: str = "previous") -> list[str]:
+    """The metrics on which side `new` is worse than side `old` beyond d on the grid's lane (VAL-6): the one-sided 95% BCa
+    bound over role keys of (new error - old error) lies above d, Holm-corrected over the metrics. A grid of min_points role
+    keys is one lane: its lanes merge to the chip and engine (VAL-6 Lane)."""
+    ds = _lane_diffs(units, new, old)
+    ps = [stats.analyse(-d, -margin, stats.rng_for(label, m))["p"] for m, d in ds]
+    return [m for (m, _), rejected in zip(ds, stats.holm(ps)) if rejected]
+
+
+def lane_improved(units: list[dict], label: str, new: str, old: str) -> bool:
+    """Whether side `new` improves on side `old` on the grid's lane, its target (VAL-6 Criteria): on every metric judged, the
+    one-sided 95% BCa upper bound over role keys of (new error - old error) lies below zero, Holm-corrected over the metrics.
+    A lane with no judged metric has not improved."""
+    ds = _lane_diffs(units, new, old)
+    ps = [stats.analyse(d, 0.0, stats.rng_for(label, m))["p"] for m, d in ds]
+    return bool(ps) and all(stats.holm(ps))
 
 
 def _layout(label: str) -> dict:
@@ -193,11 +207,13 @@ def _index(grid: str) -> int:
 
 def judge(c: dict, g: dict, sup: dict, margin: float) -> dict:
     """A closed release grid's ReleaseGridJudgment (D12): its release against the release before it on the grid's lane,
-    which a missing point makes worse."""
-    _, missing = grid_points(sup["units"], g["missing"], ("release", "previous"))
+    which a missing point, or a unit not scored or not replayed, makes worse. `missing` counts the drawn configurations with
+    no valid measured attempt, which the intake also counts; `not_scored` the units the scoring lost."""
+    _, gone = grid_points(sup["units"], g["missing"], ("release", "previous"))
     worse = lane_worse(sup["units"], margin, g["grid"])
     return {"kind": "ReleaseGridJudgment", "grid": g["grid"], "release": sup["release"]["tag"], "previous": sup["previous"]["tag"],
-            "missing": len(missing), "lanes": [{"lane": lane(c["chip"], c["engine"]), "worse": bool(worse) or bool(missing)}]}
+            "missing": len(g["missing"]), "not_scored": len(gone) - len(g["missing"]),
+            "lanes": [{"lane": lane(c["chip"], c["engine"]), "worse": bool(worse) or bool(gone)}]}
 
 
 def entry(c: dict, *, release: dict, inputs: dict, points: list[dict], supplements: dict, lapsed: bool, prior: dict | None) -> dict:
@@ -277,7 +293,7 @@ def build(inputs: dict, summary: dict, release: dict, supplements: dict, refresh
     if problems:
         raise ValueError("; ".join(problems))
     points = summary_points(summary)
-    lapsed = {(i["chip"], i["engine"]) for i in refresh if i["lapsed"]}
+    lapsed = {(i["chip"], i["engine"]) for i in refresh if i["lapsed"]}   # engine "": a record-level item, every engine's
     prev = {(e["chip"], e["engine"]): e for e in (previous or {}).get("levels", [])}
     levels, findings = [], []
     for c in inputs["chips"]:
@@ -285,7 +301,7 @@ def build(inputs: dict, summary: dict, release: dict, supplements: dict, refresh
         prior = None
         if p is not None:
             prior = p.get("prior") if previous["release"] == release else {k: p[k] for k in ("level", "judged", "evidence")}
-        e, f = entry(c, release=release, inputs=inputs, points=points, supplements=supplements, lapsed=(c["chip"], c["engine"]) in lapsed, prior=prior)
+        e, f = entry(c, release=release, inputs=inputs, points=points, supplements=supplements, lapsed=bool({(c["chip"], c["engine"]), (c["chip"], "")} & lapsed), prior=prior)
         e["prior"] = prior
         levels.append(e)
         findings += f
