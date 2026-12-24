@@ -610,8 +610,21 @@ jobs:
           commit() { git -C "$M" rev-parse "$1^{commit}"; }
           PREV=$(prev_of "$TAG")
           [ -n "$PREV" ] || { echo "::warning title=support.json not written::$TAG has no earlier release"; exit 0; }
-          ( cd "$M/substrate" && "$S/ledger" support-inputs -repo "$M" -release "$TAG" -previous "$PREV" \
-              -times "$S/times.json" -out "$S/inputs.json" catalog/ledger )
+          # The draws record holds every grid drawn (D12); with no record yet nothing is drawn.
+          if git -C "$M" fetch -q origin stewardship-draws; then git -C "$M" show FETCH_HEAD:draws.yaml > "$S/draws.yaml"; fi
+          # The refresh items say whose steward lapsed two windows and is inactive (LIF-9).
+          gh issue list --repo inference-sim/inference-sim --label steward-refresh --state all --limit 1000 \
+            --json number,state,body,createdAt,closedAt > "$S/issues.json"
+          # The engines whose lowering changed from each earlier release to this one: the substrate
+          # reads no engine file, so the caller states it.
+          LOWERED=()
+          while read -r r; do
+            [ "$r" = "$TAG" ] && break
+            es=$(for e in vllm sglang; do git -C "$M" diff --quiet "$r" "$TAG" -- "engines/$e" || echo "$e"; done | paste -sd, -)
+            if [ -n "$es" ]; then LOWERED+=(-lowered "$r=$es"); fi
+          done < "$S/releases"
+          ( cd "$M/substrate" && "$S/ledger" support-inputs -repo "$M" -release "$TAG=$(commit "$TAG")" -previous "$PREV" \
+              "${LOWERED[@]}" -draws "$S/draws.yaml" -issues "$S/issues.json" -times "$S/times.json" -out "$S/inputs.json" catalog/ledger )
           SUP=data/supplemental/steward; mkdir -p "$SUP/lanes" "$SUP/judgments"
           jq -r '.chips[] | .engine as $e | .release_grids[] | select(.closed) | "\(.grid)\t\(.judges)\t\($e)"' "$S/inputs.json" \
             | while IFS=$'\t' read -r grid rel engine; do
