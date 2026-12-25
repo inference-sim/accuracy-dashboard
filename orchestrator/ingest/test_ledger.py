@@ -169,6 +169,18 @@ def test_inferencex_anchors_refuses_an_anchor_in_no_sources_units(tmp_path):
         ldg.inferencex_anchors({ix1, cfg, stray}, tmp_path)
 
 
+def test_inferencex_anchors_accepts_the_stewarded_units_the_release_lists_and_keeps_none_of_them(tmp_path):
+    ix1, stw = "a" * 64, "d" * 64
+    _sources(tmp_path, inferencex={ix1})
+    with pytest.raises(ldg.LedgerError, match="not units of the ledger"):
+        ldg.inferencex_anchors({ix1, stw}, tmp_path)
+    (tmp_path / "published").mkdir()
+    (tmp_path / "published" / "stewarded.yaml").write_text(
+        f"kind: PublishedStewardedUnits\npartition_version: 1\nseed_sha256: {'0' * 64}\nsources:\n  example-npu-data: [{stw}]\n")
+    assert ldg.inferencex_anchors({ix1, stw}, tmp_path) == {ix1}       # a stewarded unit is never an InferenceX anchor
+    assert ldg.read_all_source_unit_ids(tmp_path)["example-npu-data"] == {stw}
+
+
 def test_inferencex_anchors_is_empty_when_every_anchor_belongs_to_another_source(tmp_path):
     cfg = "c" * 64
     _sources(tmp_path, inferencex=set(), configiq={cfg})

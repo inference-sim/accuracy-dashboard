@@ -575,6 +575,101 @@ jobs:
               --configiq-sources "$RUNNER_TEMP/dump-substrate/catalog/ledger/sources.yaml" \
               || echo "::warning title=funnel.json not written::funnel_night.py exited $?"
           fi
+      # The support levels (design COV-14) of every catalog chip and engine for the release the night scored, beside the summary.
+      # inference-sim main's `ledger support-inputs` gives each chip's prices, calibration, stewardship and grids. Every closed
+      # release grid with no paired supplement yet is scored once against the release it judges and the one before it (COV-9);
+      # every closed candidate grid with no lanes yet is scored once by the release with and without the candidate's values
+      # (VAL-6), into data/supplemental/steward/. levels.py then writes support.json and each release grid's judgment; inference-
+      # sim's release and gate-steward jobs fetch the judgments and lanes at a pinned commit of this repository. The step reads
+      # only public data (inference-sim and its stewardship-state branch) and needs no secret. A failure keeps last night's
+      # support.json, so a carried level survives it, and never fails the night.
+      - name: Build the support levels (support.json) of the scored release
+        if: inputs.sim_commit == ''
+        continue-on-error: true
+        timeout-minutes: 180
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAGS: ${{ needs.resolve.outputs.blis_tags }}
+        run: |
+          set -euo pipefail
+          [ -f data/latest/summary.json ] || exit 0
+          S="$RUNNER_TEMP/steward"; rm -rf "$S"; mkdir -p "$S/b"
+          TAG="${TAGS##* }"   # the last release the Score step scored: the one data/latest/summary.json holds
+          M="$S/main"
+          git clone -q https://github.com/inference-sim/inference-sim.git "$M"
+          ( cd "$M/substrate" && go build -o "$S/ledger" ./ledger/cmd/ledger \
+              && GITHUB_REPOSITORY=inference-sim/inference-sim ./ledger/stewardship-times.sh > "$S/times.json" )
+          gh api --paginate "repos/inference-sim/inference-sim/releases?per_page=100" \
+            --jq '.[] | select(.draft == false and .prerelease == false and (.tag_name | test("^v[0-9]+[.][0-9]+[.][0-9]+$"))) | .tag_name' \
+            | sort -V > "$S/releases"
+          prev_of() { awk -v t="$1" '$0 == t {print p; exit} {p = $0}' "$S/releases"; }
+          build() {   # one release's checkout and binary, once
+            [ -x "$S/b/$1/blis" ] || { git -C "$M" worktree add -q --detach "$S/b/$1" "$1" && ( cd "$S/b/$1" && go build -o blis . ); }
+          }
+          ver() { jq -r --arg k "$2" '.engines[] | select(.kind == $k) | .version' "$S/b/$1/stack.json"; }
+          commit() { git -C "$M" rev-parse "$1^{commit}"; }
+          PREV=$(prev_of "$TAG")
+          [ -n "$PREV" ] || { echo "::warning title=support.json not written::$TAG has no earlier release"; exit 0; }
+          # A branch absent (ls-remote exits 2) is no record yet; any other failure fails the step.
+          branch() {
+            local rc=0
+            git -C "$M" ls-remote -q --exit-code origin "refs/heads/$1" > /dev/null || rc=$?
+            [ "$rc" = 2 ] && return 1
+            [ "$rc" = 0 ] && git -C "$M" fetch -q origin "$1" || { echo "::error::cannot read the $1 branch"; exit 1; }
+          }
+          # The draws record holds every grid drawn (D12); with no record yet nothing is drawn.
+          if branch stewardship-draws; then git -C "$M" show FETCH_HEAD:draws.yaml > "$S/draws.yaml"; fi
+          # The refresh items say whose steward lapsed two windows and is inactive (LIF-9).
+          gh issue list --repo inference-sim/inference-sim --label steward-refresh --state all --limit 1000 \
+            --json number,state,body,createdAt,closedAt > "$S/issues.json"
+          # The engines whose lowering changed from each earlier release to this one: the substrate
+          # reads no engine file, so the caller states it.
+          LOWERED=()
+          while read -r r; do
+            [ "$r" = "$TAG" ] && break
+            es=$(for e in vllm sglang; do git -C "$M" diff --quiet "$r" "$TAG" -- "engines/$e" || echo "$e"; done | paste -sd, -)
+            if [ -n "$es" ]; then LOWERED+=(-lowered "$r=$es"); fi
+          done < "$S/releases"
+          ( cd "$M/substrate" && "$S/ledger" support-inputs -repo "$M" -release "$TAG=$(commit "$TAG")" -previous "$PREV" \
+              "${LOWERED[@]}" -draws "$S/draws.yaml" -issues "$S/issues.json" -times "$S/times.json" -out "$S/inputs.json" catalog/ledger )
+          SUP=data/supplemental/steward; mkdir -p "$SUP/lanes" "$SUP/judgments"
+          jq -r '.chips[] | .engine as $e | .release_grids[] | select(.closed) | "\(.grid)\t\(.judges)\t\($e)"' "$S/inputs.json" \
+            | while IFS=$'\t' read -r grid rel engine; do
+            [ -f "$SUP/$grid.json" ] && continue
+            pre=$(prev_of "$rel")
+            [ -n "$pre" ] || { echo "::warning::grid $grid judges $rel, which has no earlier release to pair it with"; continue; }
+            build "$rel"; build "$pre"
+            python3 orchestrator/steward/supplement.py score --inputs "$S/inputs.json" --grid "$grid" \
+              --release "$rel=$(commit "$rel")" --previous "$pre=$(commit "$pre")" \
+              --blis "$S/b/$rel/blis" --catalog "$S/b/$rel/substrate/catalog" --registry "$S/b/$rel/substrate/registry" \
+              --engine-release "$(ver "$rel" "$engine")" --previous-blis "$S/b/$pre/blis" \
+              --previous-catalog "$S/b/$pre/substrate/catalog" --previous-registry "$S/b/$pre/substrate/registry" \
+              --previous-engine-release "$(ver "$pre" "$engine")" --out "$SUP" --work "$S/work-$grid"
+          done
+          build "$TAG"
+          # candidate.py scores the release's registry with only the chip's entries of the candidate's set its values.
+          jq -r '.chips[] | .engine as $e | .candidate_grids[] | select(.closed) | "\(.candidate)\t\($e)"' "$S/inputs.json" \
+            | while IFS=$'\t' read -r cand engine; do
+            [ -f "$SUP/lanes/$cand.json" ] && continue
+            rm -rf "$S/work-$cand"
+            python3 orchestrator/steward/candidate.py score --inputs "$S/inputs.json" --candidate "$cand" --release "$TAG=$(commit "$TAG")" \
+              --blis "$S/b/$TAG/blis" --catalog "$S/b/$TAG/substrate/catalog" --registry "$S/b/$TAG/substrate/registry" \
+              --candidate-set "$M/substrate/registry/gates/steward/sets/$cand.yaml" --ledger "$S/ledger" \
+              --engine-release "$(ver "$TAG" "$engine")" --out "$SUP/lanes" --work "$S/work-$cand"
+          done
+          REFRESH=()
+          if branch stewardship-state; then
+            git -C "$M" show FETCH_HEAD:refresh.json > "$S/refresh.json"
+            REFRESH=(--refresh "$S/refresh.json")
+          fi
+          PREVIOUS=()
+          if [ -f data/latest/support.json ]; then cp data/latest/support.json "$S/previous.json"; PREVIOUS=(--previous "$S/previous.json"); fi
+          python3 orchestrator/steward/levels.py build --inputs "$S/inputs.json" --summary data/latest/summary.json \
+            --release "$TAG=$(commit "$TAG")" --supplements "$SUP" "${REFRESH[@]}" "${PREVIOUS[@]}" \
+            --out "$S/support.json" --judgments "$S/judgments"
+          # Only a whole run replaces last night's file and judgments.
+          cp "$S/support.json" data/latest/support.json
+          if compgen -G "$S/judgments/*.json" > /dev/null; then cp "$S"/judgments/*.json "$SUP/judgments/"; fi
       - name: Package the published data for the publish job
         run: tar -czf data.tgz -C data . 2>/dev/null || tar -czf data.tgz --files-from /dev/null
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

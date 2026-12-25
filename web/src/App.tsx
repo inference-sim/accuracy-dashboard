@@ -4,7 +4,7 @@
  * a filter never shows a stale aggregate (B3). State (selected row, tier, filters) lives in
  * the URL hash for deep-linking (route.ts).
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { flattenPoints, aggregatePair, hasTput, latestPerConfig, type FlatPoint } from './aggregate'
 import { fetchOverview, OverviewNotPublished, shouldFetchOverview, type OverviewDoc } from './overview'
 import { OverviewPage } from './components/OverviewPage'
@@ -23,6 +23,8 @@ import { Sources } from './components/Sources'
 import { FunnelNotPublished, fetchFunnel, shouldFetchFunnel, type FunnelDoc } from './sources'
 import { fetchClasses, shouldFetchClasses, type ClassesDoc } from './classes'
 import { Term } from './components/Term'
+import { Support } from './components/Support'
+import { fetchSupport, shouldFetchSupport, type SupportDoc } from './support'
 import { GRADE_LABELS, inGrade } from './gradeFilter'
 import { formatCount } from './format'
 import type { RunIndex, RunRef } from './load'
@@ -55,6 +57,8 @@ export function App({
   overview = null,
   overviewError = null,
   overviewNotPublished = false,
+  support = null,
+  supportError = null,
 }: {
   summary: Summary | null
   /** The second run's snapshot for the A-vs-B compare view; null = single-run mode. */
@@ -75,6 +79,9 @@ export function App({
   overviewError?: string | null
   /** Test seam: overview.json was not published, as the browser learns when its fetch answers 404 (#252). */
   overviewNotPublished?: boolean
+  /** Test seam: the support levels (support.json). In the browser they are fetched when Details opens. */
+  support?: SupportDoc | null
+  supportError?: string | null
 }) {
   const [startRoute] = useState<RouteState>(() => parseRoute(hasWindow ? window.location.hash : (initialHash ?? '')))
   const [route, setRoute] = useState<RouteState>(() =>
@@ -93,6 +100,8 @@ export function App({
   const [overviewDoc, setOverviewDoc] = useState<OverviewDoc | null>(overview)
   const [overviewFail, setOverviewFail] = useState<string | null>(overviewError)
   const [overviewMissing, setOverviewMissing] = useState(overviewNotPublished)
+  const [supportDoc, setSupportDoc] = useState<SupportDoc | null>(support)
+  const [supportFail, setSupportFail] = useState<string | null>(supportError)
   // Set when the Overview's data turned out not to be published and the page moved to Details instead (#252).
   const [overviewFellBack, setOverviewFellBack] = useState(overviewNotPublished)
 
@@ -131,6 +140,18 @@ export function App({
       live = false
     }
   }, [route.view, funnelDoc, funnelFail])
+
+  // The support levels load when Details opens, once; a site that publishes none shows no section.
+  useEffect(() => {
+    if (!shouldFetchSupport(route.view, supportDoc, supportFail, hasWindow)) return
+    let live = true
+    fetchSupport()
+      .then((doc) => live && (doc ? setSupportDoc(doc) : setSupportFail(''))) // '' marks a site with none as read
+      .catch((e: Error) => live && setSupportFail(e.message))
+    return () => {
+      live = false
+    }
+  }, [route.view, supportDoc, supportFail])
 
   // The Overview's data loads when its tab opens, once; it needs nothing else, so the Overview never waits for summary.json.
   useEffect(() => {
@@ -274,6 +295,7 @@ export function App({
           setSort={setSort}
           expanded={expanded}
           setExpanded={setExpanded}
+          support={<Support doc={supportDoc} error={supportFail || null} />}
         />
       </ErrorBoundary>
     </Shell>
@@ -310,6 +332,7 @@ function Overview({
   setSort,
   expanded,
   setExpanded,
+  support,
 }: {
   summary: Summary
   route: RouteState
@@ -318,6 +341,7 @@ function Overview({
   setSort: (s: SortSpec | null) => void
   expanded: Set<string>
   setExpanded: (s: Set<string>) => void
+  support: ReactNode
 }) {
   // The single-run view is the live view: for each config (deployment × concurrency) it shows
   // only the newest measurement (Discussion #15, Decided). Older measurements stay in the snapshot
@@ -418,6 +442,8 @@ function Overview({
         split={summary.schema_version === 2 ? headlineSplit : null}
         graded={summary.headline ? gateHeadline(summary.headline, headlinePoints, summary.min_points ?? MIN_ROLE_KEYS) : null}
       />
+
+      {support}
 
       {summary.decisions && <DecisionGrades d={summary.decisions} />}
 

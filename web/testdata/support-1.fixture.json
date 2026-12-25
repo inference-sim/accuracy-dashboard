@@ -1,0 +1,135 @@
+{
+ "error_bound_pct": 20,
+ "findings": [],
+ "format": 1,
+ "levels": [
+  {
+   "band": {
+    "metrics": {
+     "tpot": {
+      "ci95": [
+       5.2,
+       5.7
+      ],
+      "median": 5.45
+     },
+     "ttft": {
+      "ci95": [
+       5.2,
+       5.7
+      ],
+      "median": 5.45
+     }
+    },
+    "missing": 0,
+    "points": 10,
+    "role_keys": 10
+   },
+   "calibrated": {
+    "holds": false,
+    "reason": "fixture"
+   },
+   "candidate_grids": [],
+   "chip": "example-npu",
+   "engine": "vllm",
+   "evidence": "stewarded",
+   "independent": {
+    "metrics": {
+     "tpot": "too few points",
+     "ttft": "too few points"
+    },
+    "missing": 0,
+    "points": 0,
+    "role_keys": 0
+   },
+   "judged": {
+    "commit": "89abcdef0123456789abcdef0123456789abcdef",
+    "tag": "v1.1.0"
+   },
+   "judgments": [
+    {
+     "grid": "example-npu-vllm-1",
+     "kind": "ReleaseGridJudgment",
+     "lanes": [
+      {
+       "lane": "chip=example-npu engine=vllm",
+       "worse": false
+      }
+     ],
+     "missing": 0,
+     "not_scored": 0,
+     "previous": "v1.0.0",
+     "release": "v1.1.0"
+    }
+   ],
+   "level": "steward-checked",
+   "prices_changed": [],
+   "prior": null,
+   "reason": "the stewarded band of grid example-npu-vllm-1",
+   "refresh_lapsed": false,
+   "release_grids": [
+    {
+     "closed": true,
+     "grid": "example-npu-vllm-1",
+     "judges": "v1.1.0",
+     "missing": []
+    }
+   ],
+   "stewarded": true
+  },
+  {
+   "band": null,
+   "calibrated": {
+    "holds": false,
+    "reason": "fixture"
+   },
+   "candidate_grids": [],
+   "chip": "h100",
+   "engine": "vllm",
+   "evidence": "independent",
+   "independent": {
+    "metrics": {
+     "tpot": {
+      "ci95": [
+       5.02,
+       5.07
+      ],
+      "median": 5.045
+     },
+     "ttft": {
+      "ci95": [
+       5.02,
+       5.07
+      ],
+      "median": 5.045
+     }
+    },
+    "missing": 0,
+    "points": 10,
+    "role_keys": 10
+   },
+   "judged": {
+    "commit": "89abcdef0123456789abcdef0123456789abcdef",
+    "tag": "v1.1.0"
+   },
+   "judgments": [],
+   "level": "validated",
+   "prices_changed": [],
+   "prior": null,
+   "reason": "independent anchor units reach min_points and set the level",
+   "refresh_lapsed": false,
+   "release_grids": [],
+   "stewarded": false
+  }
+ ],
+ "margin_pct": 0,
+ "min_points": 10,
+ "release": {
+  "commit": "89abcdef0123456789abcdef0123456789abcdef",
+  "tag": "v1.1.0"
+ },
+ "required": {
+  "kind": "RequiredConfigurations",
+  "requirements": []
+ }
+}

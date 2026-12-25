@@ -1,0 +1,236 @@
+{
+  "kind": "SupportInputs",
+  "release": "v1.1.0",
+  "commit": "89abcdef0123456789abcdef0123456789abcdef",
+  "previous": "v1.0.0",
+  "min_points": 10,
+  "margin_pct": 0,
+  "error_bound_pct": 20,
+  "chips": [
+    {
+      "chip": "example-npu",
+      "engine": "vllm",
+      "priced": true,
+      "calibrated": {
+        "holds": false,
+        "reason": "no conformance scenario's run is given for the chip and engine, so the method test is not evaluated"
+      },
+      "steward": {
+        "organization": "Example Accelerators",
+        "team": "example-accelerators/stewards",
+        "refresh_window_releases": 1,
+        "active": true
+      },
+      "stewarded_sources": [
+        "example-npu-data"
+      ],
+      "prices_changed": [
+        "cost-model-example/example_step_overhead"
+      ],
+      "steward_landed": [
+        "cost-model-example/example_step_overhead"
+      ],
+      "engine_upgraded": false,
+      "release_grids": [
+        {
+          "grid": "example-npu-vllm-1",
+          "judges": "v1.1.0",
+          "drawn_at": "2027-01-04T00:00:00Z",
+          "deadline": "2027-03-05T00:00:00Z",
+          "resolved": true,
+          "closed": true,
+          "prices_changed_since": [],
+          "missing": [
+            {
+              "role_key": "c090995e25334065a0b5dedfe7f66d3bbaa1fe1410e2da1dbbe13b3eee599209",
+              "configuration": {
+                "model": "tiny-llm",
+                "tp": 1,
+                "pp": 1,
+                "dp": 40,
+                "expert_parallel": false,
+                "workload": "chatbot",
+                "concurrency": 8
+              }
+            },
+            {
+              "role_key": "712547df60bf9780a46ce474b03c8c1b00c29596e402ad9dd8eb309c5c7eb9e6",
+              "configuration": {
+                "model": "tiny-llm",
+                "tp": 1,
+                "pp": 1,
+                "dp": 49,
+                "expert_parallel": false,
+                "workload": "chatbot",
+                "concurrency": 8
+              }
+            },
+            {
+              "role_key": "50ccf87b79db66be53af4b548f132fae01c8952574e39c6bca5007d1a820b42b",
+              "configuration": {
+                "model": "tiny-llm",
+                "tp": 1,
+                "pp": 1,
+                "dp": 50,
+                "expert_parallel": false,
+                "workload": "chatbot",
+                "concurrency": 1
+              }
+            },
+            {
+              "role_key": "864f76f3c0686720f63e00d72977ccb613e3aa836450e8a4e5a99ab58eedeca6",
+              "configuration": {
+                "model": "tiny-llm",
+                "tp": 1,
+                "pp": 1,
+                "dp": 54,
+                "expert_parallel": false,
+                "workload": "chatbot",
+                "concurrency": 1
+              }
+            }
+          ],
+          "units": [
+            {
+              "unit_id": "ba092ceb24cc02b900803d108ea31471e590ec3614f97af805f48a491296b688",
+              "role_key": "fb62dddaeae63b80169f2717f39c1299f853e7d20a53780649b3233ad3ba3b98",
+              "configuration": {
+                "model": "tiny-llm",
+                "tp": 1,
+                "pp": 1,
+                "dp": 7,
+                "expert_parallel": false,
+                "workload": "chatbot",
+                "concurrency": 8
+              },
+              "url": "https://data.example.com/npu/example-npu-vllm-1/first.json",
+              "sha256": "40342b0457831b85c4138c3352826da3eb5559984d90fc2f3f5b9353c4417666"
+            },
+            {
+              "unit_id": "fe0df7d846cc3262e8acef34867dcf83a10edccf569ed3cb2b88e567fe8f7e19",
+              "role_key": "b177f298cbc46a2ce42d35a12f5906b2a91dc38f439aecea53c7bf00ed944088",
+              "configuration": {
+                "model": "tiny-llm",
+                "tp": 1,
+                "pp": 1,
+                "dp": 29,
+                "expert_parallel": false,
+                "workload": "chatbot",
+                "concurrency": 8
+              },
+              "url": "https://data.example.com/npu/example-npu-vllm-1/first.json",
+              "sha256": "d28fe5431b9faa4fa0c314584d479dbf6a2e8212c59fec8be819a2f1a5abc5fe"
+            },
+            {
+              "unit_id": "85bfd9bb9c9f86c77aa29ee5f4b4637c7d6670810a360c9d4fadd972346c9098",
+              "role_key": "129e581db60207eefd510fbb1363b0c83450e1fb6fda6df70653d209b2a80865",
+              "configuration": {
+                "model": "tiny-llm",
+                "tp": 1,
+                "pp": 1,
+                "dp": 56,
+                "expert_parallel": false,
+                "workload": "chatbot",
+                "concurrency": 8
+              },
+              "url": "https://data.example.com/npu/example-npu-vllm-1/first.json",
+              "sha256": "53eae5ac13eca335a397ca75a3fcfe32e1f8f89162de337ecb62375684ac31be"
+            },
+            {
+              "unit_id": "6c07564b6df81f2ed9661dff4dbbd3852baa435269eace269084346128870348",
+              "role_key": "b89e21755b99e21994d7c2ce9f1e1fef3caf648341166faa158d153af8e64710",
+              "configuration": {
+                "model": "tiny-llm",
+                "tp": 2,
+                "pp": 1,
+                "dp": 31,
+                "expert_parallel": false,
+                "workload": "chatbot",
+                "concurrency": 1
+              },
+              "url": "https://data.example.com/npu/example-npu-vllm-1/first.json",
+              "sha256": "16301e7a525a1c03b6f468545941499e66d28e6f144ead11cf32ceb04e45bb37"
+            },
+            {
+              "unit_id": "1afd53b27193cd2248efbdb1d926206a95818402ba5d19c249e995cb973a7622",
+              "role_key": "f3a975f71d73d8ed9e3a3b90cebc480acdabc2e94c7c17e74dd40050af29292b",
+              "configuration": {
+                "model": "tiny-llm",
+                "tp": 2,
+                "pp": 1,
+                "dp": 32,
+                "expert_parallel": false,
+                "workload": "chatbot",
+                "concurrency": 8
+              },
+              "url": "https://data.example.com/npu/example-npu-vllm-1/first.json",
+              "sha256": "c99c52360b6cc3e4c42a73d05721489e091bbfa93dbdba899d5800e90eabaae3"
+            },
+            {
+              "unit_id": "5e173f9064b2892c5efca8692f9ec2a57c6dbae9dfafa7dab03d6743d49bd387",
+              "role_key": "35fa5bf0aac095a18dc535b7eb102254822d92d1f547c1cf4e40a5c50843335d",
+              "configuration": {
+                "model": "tiny-llm",
+                "tp": 2,
+                "pp": 1,
+                "dp": 59,
+                "expert_parallel": false,
+                "workload": "chatbot",
+                "concurrency": 1
+              },
+              "url": "https://data.example.com/npu/example-npu-vllm-1/first.json",
+              "sha256": "c2ffec556b6e4e725091f96ee8e92569e370a6c9e47961a53c5fb4f98cc999f1"
+            },
+            {
+              "unit_id": "71626aed9d821c00cd473d4a200b936fc03cd755bd32b6c73919fdd747fb92a8",
+              "role_key": "129e581db60207eefd510fbb1363b0c83450e1fb6fda6df70653d209b2a80865",
+              "configuration": {
+                "model": "tiny-llm",
+                "tp": 1,
+                "pp": 1,
+                "dp": 56,
+                "expert_parallel": false,
+                "workload": "chatbot",
+                "concurrency": 8
+              },
+              "url": "https://data.example.com/npu/example-npu-vllm-1/first.json",
+              "sha256": "a74c2bb44b045a3468c4273a311fbb11438c229c09cfbc4c37ccd20114517750"
+            },
+            {
+              "unit_id": "b0186c9c306bfb48c4080ef1718ed3846ecb446b3ec35f96da12b8f8ed65edd3",
+              "role_key": "129e581db60207eefd510fbb1363b0c83450e1fb6fda6df70653d209b2a80865",
+              "configuration": {
+                "model": "tiny-llm",
+                "tp": 1,
+                "pp": 1,
+                "dp": 56,
+                "expert_parallel": false,
+                "workload": "chatbot",
+                "concurrency": 8
+              },
+              "url": "https://data.example.com/npu/example-npu-vllm-1/first.json",
+              "sha256": "3090711276c48118e2bb6e2227df94a6e84a54208d49ae47e65dd1518132dd69"
+            }
+          ]
+        }
+      ],
+      "candidate_grids": []
+    },
+    {
+      "chip": "h100",
+      "engine": "vllm",
+      "priced": true,
+      "calibrated": {
+        "holds": false,
+        "reason": "no conformance scenario's run is given for the chip and engine, so the method test is not evaluated"
+      },
+      "steward": null,
+      "stewarded_sources": [],
+      "prices_changed": [],
+      "steward_landed": [],
+      "engine_upgraded": false,
+      "release_grids": [],
+      "candidate_grids": []
+    }
+  ]
+}

@@ -64,6 +64,8 @@ DATA_READS = {
         "TEMPORARY with partition.load_config: reads catalog/ledger/units, the units the roles are drawn over",
     ("orchestrator/gate/partition.py", "load_published"):
         "TEMPORARY with partition.load_config: reads the published fit and anchor lists, which a measured table may not hold",
+    ("orchestrator/gate/partition.py", "load_stewarded_chips"):
+        "TEMPORARY with partition.load_config: reads sources.yaml, the chips whose held units are stewarded (H5)",
     ("orchestrator/gate/partition.py", "load_legacy_sides"):
         "TEMPORARY with partition.load_config: reads legacy-map.yaml, the old side of a unit whose role is not blind",
     ("orchestrator/gate/binding.py", "check_side"):
