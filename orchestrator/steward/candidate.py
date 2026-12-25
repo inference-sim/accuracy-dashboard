@@ -49,7 +49,8 @@ def registry(ledger: str, release: Path, set_file: str, c: dict, g: dict, dest: 
     """The candidate's registry at dest: a copy of the release's, whose set `ledger candidate-set` makes hold the candidate's
     values in place of the chip's entries; and the hash of the values it then holds, which is the pre-registered one."""
     shutil.copytree(release, dest)
-    values = subprocess.run([ledger, "candidate-set", "-chip", c["chip"], "-values", g["values_sha256"], "-registry", str(dest), set_file],
+    values = subprocess.run([ledger, "candidate-set", "-chip", c["chip"], "-set", g["set"], "-values", g["values_sha256"],
+                             "-registry", str(dest), set_file],
                             check=True, capture_output=True, text=True).stdout.strip()
     if values != g["values_sha256"]:
         raise ValueError(f"{g['candidate']}: the candidate's registry holds values hashing to {values}, not the pre-registered "
