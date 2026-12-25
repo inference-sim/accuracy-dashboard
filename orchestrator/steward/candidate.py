@@ -2,7 +2,7 @@
 """The steward gate's lanes (design VAL-6, D12): once a candidate grid's deadline has passed, its units are scored by the
 release's build twice, once with the release's registry (the base) and once with the candidate's registry (the candidate):
 the release's, in which only the chip's entries of the candidate's coefficient set are the candidate's pre-registered values
-(`ledger candidate-set`), whose hash is checked again (`ledger candidate-hash`). The candidate passes the lane, its target,
+(`ledger candidate-set`, which prints the hash of the values it wrote, checked here against the pre-registration). The candidate passes the lane, its target,
 only if it improves on the base there (VAL-6 Criteria): on every metric, the one-sided 95% BCa upper bound of (candidate
 error - base error) over role keys lies below zero, Holm-corrected over the metrics. A missing point, or a unit not scored
 or not replayed, fails every lane. The criterion is held-out error alone: the units carry mean latencies, from which the
@@ -46,14 +46,11 @@ def grid_of(inputs: dict, candidate: str) -> tuple[dict, dict]:
 
 
 def registry(ledger: str, release: Path, set_file: str, c: dict, g: dict, dest: Path) -> str:
-    """The candidate's registry at dest: the release's, with the candidate's values in place of the chip's entries of its set,
-    and the hash of the values it holds, which is the pre-registered one."""
+    """The candidate's registry at dest: a copy of the release's, whose set `ledger candidate-set` makes hold the candidate's
+    values in place of the chip's entries; and the hash of the values it then holds, which is the pre-registered one."""
     shutil.copytree(release, dest)
-    path = dest / "coefficients" / f"{g['set']}.yaml"
-    run = lambda *a: subprocess.run([ledger, *a], check=True, capture_output=True).stdout  # noqa: E731
-    path.write_bytes(run("candidate-set", "-chip", c["chip"], "-values", g["values_sha256"],
-                         str(release / "coefficients" / f"{g['set']}.yaml"), set_file))
-    values = run("candidate-hash", "-chip", c["chip"], str(path)).decode().strip()
+    values = subprocess.run([ledger, "candidate-set", "-chip", c["chip"], "-values", g["values_sha256"], "-registry", str(dest), set_file],
+                            check=True, capture_output=True, text=True).stdout.strip()
     if values != g["values_sha256"]:
         raise ValueError(f"{g['candidate']}: the candidate's registry holds values hashing to {values}, not the pre-registered "
                          f"{g['values_sha256']} (D12)")
@@ -83,11 +80,12 @@ def main(argv=None) -> int:
         raise SystemExit(f"{out} exists: a candidate grid is judged once (D12)")
     inputs, work = json.loads(Path(a.inputs).read_text()), Path(a.work)
     c, g = grid_of(inputs, a.candidate)
-    values = registry(a.ledger, Path(a.registry), a.candidate_set, c, g, work / "registry")
+    reg = work / "candidate-registry"
+    values = registry(a.ledger, Path(a.registry), a.candidate_set, c, g, reg)
     tag, _, commit = a.release.partition("=")
     build = {"tag": tag, "commit": commit, "blis": a.blis, "catalog": a.catalog, "engine_release": a.engine_release}
     doc = score(inputs, a.candidate, build | {"registry": a.registry},
-                build | {"tag": f"{tag}+{a.candidate}", "registry": str(work / "registry")}, values, work)
+                build | {"tag": f"{tag}+{a.candidate}", "registry": str(reg)}, values, work)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
     return 0
