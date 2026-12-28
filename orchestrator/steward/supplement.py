@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import subprocess
 import sys
@@ -54,7 +55,7 @@ class Retry(RuntimeError):
 
 def fetch(url: str, sha256: str, fetcher=None) -> dict:
     """The steward's measurement file at url, refused unless it is an https URL, the host serves it, and it hashes to its pin
-    and meets the schema; Retry on a network failure."""
+    and meets the schema; Retry on a network failure, in the request or the read."""
     if not url.startswith("https://"):
         raise ValueError(f"{url} is not an https URL")
     try:
@@ -63,8 +64,8 @@ def fetch(url: str, sha256: str, fetcher=None) -> dict:
         if e.code < 500:
             raise ValueError(f"{url}: HTTP {e.code}") from e
         raise Retry(f"{url}: HTTP {e.code}") from e
-    except (urllib.error.URLError, TimeoutError) as e:
-        raise Retry(f"{url}: {e}") from e
+    except (OSError, http.client.HTTPException) as e:  # a refused, dropped, reset or timed-out connection, or a cut-short body
+        raise Retry(f"{url}: {type(e).__name__}: {e}") from e
     got = hashlib.sha256(raw).hexdigest()
     if got != sha256:
         raise ValueError(f"{url} hashes to {got}, not to its pin {sha256}")

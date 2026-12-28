@@ -9,9 +9,14 @@ import copy
 from datetime import datetime, timezone
 import hashlib
 import json
+import socket
+import socketserver
+import struct
 import subprocess
 import sys
+import threading
 import urllib.error
+import urllib.request
 from pathlib import Path
 
 import jsonschema
@@ -278,15 +283,46 @@ def test_the_supplement_scores_each_unit_against_both_releases_by_their_own_buil
             raise urllib.error.HTTPError(url, code, "x", {}, None)
         return f
     assert "HTTP 404" in su.score_units(g["units"][:1], "example-npu", "vllm", {}, Path("."), fetcher=http(404))[0]["not_scored"]
-    for fetcher in (http(503), lambda url: (_ for _ in ()).throw(urllib.error.URLError("name resolution failed")),
-                    lambda url: (_ for _ in ()).throw(TimeoutError("timed out"))):
-        with pytest.raises(su.Retry):
-            su.score_grid(g, "example-npu", "vllm", *builds, Path("."), fetcher=fetcher, sim=sim, now=datetime(2027, 3, 11, 23, tzinfo=timezone.utc))
-        # RETRY_DAYS (7) after the deadline (2027-03-05), a host that still fails leaves its units not scored, so the grid is judged.
-        late = su.score_grid(g, "example-npu", "vllm", *builds, Path("."), fetcher=fetcher, sim=sim, now=datetime(2027, 3, 12, tzinfo=timezone.utc))
-        assert all("not_scored" in u for u in late["units"]), late["units"]
+    with misbehaving_host() as host:
+        # A real local host that drops the connection, resets it, or cuts the body short, read as fetch reads a file.
+        real = [lambda url, m=m: urllib.request.urlopen(f"{host}/{m}", timeout=10).read() for m in ("drop", "reset", "short")]
+        fetchers = [http(503), lambda url: (_ for _ in ()).throw(urllib.error.URLError("name resolution failed")),
+                    lambda url: (_ for _ in ()).throw(TimeoutError("timed out")), *real]
+        for fetcher in fetchers:
+            _retry_cut_over(g, builds, sim, fetcher)
     text = su.scenario(config(0) | {"tp": 4}, "example-npu", "vllm", {"gpus_per_node": 8}, 4096)
     assert "hardware: example-npu" in text and "tp: 4" in text and "max_model_len: 4096" in text and "gpus_per_node" not in text
+
+
+def _retry_cut_over(g, builds, sim, fetcher):
+    """Within RETRY_DAYS of the deadline a host failure leaves the grid for the next night; after, its units are not scored."""
+    with pytest.raises(su.Retry):
+        su.score_grid(g, "example-npu", "vllm", *builds, Path("."), fetcher=fetcher, sim=sim, now=datetime(2027, 3, 11, 23, tzinfo=timezone.utc))
+    # RETRY_DAYS (7) after the deadline (2027-03-05), a host that still fails leaves its units not scored, so the grid is judged.
+    late = su.score_grid(g, "example-npu", "vllm", *builds, Path("."), fetcher=fetcher, sim=sim, now=datetime(2027, 3, 12, tzinfo=timezone.utc))
+    assert all("not_scored" in u for u in late["units"]), late["units"]
+
+
+class _Host(socketserver.BaseRequestHandler):
+    """Answers a request by its path: drop closes with no response, reset aborts the connection, short sends half a body."""
+
+    def handle(self):
+        mode = self.request.recv(4096).split(b" ")[1].strip(b"/")
+        if mode == b"reset":
+            self.request.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+        elif mode == b"short":
+            self.request.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{\"half\":")
+
+
+class misbehaving_host:
+    def __enter__(self):
+        self.server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), _Host)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        return f"http://127.0.0.1:{self.server.server_address[1]}"
+
+    def __exit__(self, *exc):
+        self.server.shutdown()
+        self.server.server_close()
 
 
 def test_the_judgments_are_what_inference_sims_carry_forward_reads():
