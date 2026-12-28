@@ -124,7 +124,7 @@ def vllm_ref(stack: Stack) -> str:
 def embedded_pins(stack: Stack, sim_commit: str) -> dict:
     """What the nightly fetches to score a simulator COMMIT whose stack.json lists no blis-substrate or blis-vllm module: the
     substrate (catalog/, registry/, catalog/ledger) and the engine field lists are directories of the inference-sim tree itself
-    (substrate/, engines/vllm/fields.json), so the one commit pins them all. The output carries `substrate_embedded=true`, which
+    (substrate/, engines/vllm/fields.json or fields.json.gz), so the one commit pins them all. The output carries `substrate_embedded=true`, which
     the workflow reads to take them from the checkout it already holds, not from a clone of another repository."""
     if not _COMMIT.match(sim_commit):
         raise StackError(f"{sim_commit!r} is not a full 40-hex commit")

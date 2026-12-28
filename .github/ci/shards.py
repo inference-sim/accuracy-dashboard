@@ -80,6 +80,7 @@ python3 orchestrator/ingest/test_contract.py
 python3 orchestrator/ingest/contract.py orchestrator/ingest/testdata/contract/run-a orchestrator/ingest/testdata/contract/run-b
 """),
         pytest("Scoring harness entrypoint flags, harness commit and no image path", "harness/test_run_sh.py"),
+        pytest("An engine's field list is read from an inference-sim checkout as fields.json or fields.json.gz", "orchestrator/test_engine_fields.py"),
         script("orchestrator/ingest/test_build.py", "vLLM build resolution + commit-distance gate"),
         pytest("The matched comparison and the held-out check", "orchestrator/baseline/test_matched.py",
                "orchestrator/baseline/test_published_test.py"),

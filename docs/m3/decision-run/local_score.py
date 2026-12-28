@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import gzip
 import hashlib
 import json
 import os
@@ -128,15 +129,31 @@ def read_ids(path: Path) -> tuple[list[str], dict]:
     return ids, {}
 
 
+def engine_fields(tree: Path, engine: str, dest: Path) -> Path | None:
+    """engines/<engine>/fields.json of the checkout written to dest, read from fields.json.gz (inference-sim#3218 on) or the
+    plain file (older tags), as orchestrator/engine_fields.sh does for the nightly; None when the checkout has neither."""
+    src = tree / "engines" / engine / "fields.json"
+    gz = src.with_name("fields.json.gz")
+    if gz.is_file():
+        dest.write_bytes(gzip.decompress(gz.read_bytes()))
+    elif src.is_file():
+        shutil.copyfile(src, dest)
+    else:
+        return None
+    return dest
+
+
 def prepare_env(d, tree: Path, out: Path, corpora: Path) -> dict:
     """What the nightly derives from the checkout it built (api-nightly.yml, `score` step): the field lists and the
     SGLang declarations. The catalog, registry and ledger are the checkout's substrate/."""
     env = out / "_env"
     env.mkdir(parents=True, exist_ok=True)
-    fields = tree / "engines/vllm/fields.json"
-    sg = tree / "engines/sglang/fields.json"
+    fields = engine_fields(tree, "vllm", env / "vllm-fields.json")
+    if fields is None:
+        raise SystemExit(f"{tree}/engines/vllm/fields.json: neither it nor its .gz exists")
+    sg = engine_fields(tree, "sglang", env / "sglang-fields.json")
     kw = {"fields": fields, "sglang_fields": None, "sglang_declarations": None}
-    if sg.is_file():
+    if sg is not None:
         version = json.loads(sg.read_text())["engine"]["version"]
         decl = env / "sglang-declarations.json"
         r = subprocess.run([sys.executable, "-I", str(DASH / "orchestrator/ingest/gen_sglang_declarations.py"),

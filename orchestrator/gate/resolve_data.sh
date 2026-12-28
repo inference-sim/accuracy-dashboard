@@ -57,7 +57,7 @@ if [ "${substrate_embedded:-}" = true ]; then
   data_dir="$sim/substrate"
   data_commit="$sim_commit"
   data_pin="$sim_commit"
-  cp "$sim/engines/vllm/fields.json" "$fields"
+  bash "$here/../engine_fields.sh" "$sim" vllm "$fields"
 else
   git clone -q --filter=blob:none https://github.com/inference-sim/blis-substrate.git "$work/substrate"
   git -C "$work/substrate" checkout -q "$substrate_ref"

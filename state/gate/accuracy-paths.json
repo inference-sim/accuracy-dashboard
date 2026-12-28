@@ -11,6 +11,7 @@
     "orchestrator/baseline/",
     "orchestrator/build_summary.py",
     "orchestrator/build_summary_v2.py",
+    "orchestrator/engine_fields.sh",
     "orchestrator/extract_agentic_replay_args.py",
     "orchestrator/extract_single_turn_bench_args.py",
     "orchestrator/gate/",
