@@ -6,6 +6,7 @@ steward of example-npu whose release grid example-npu-vllm-1 closed with 8 prosp
 from __future__ import annotations
 
 import copy
+from datetime import datetime, timezone
 import hashlib
 import json
 import subprocess
@@ -280,7 +281,10 @@ def test_the_supplement_scores_each_unit_against_both_releases_by_their_own_buil
     for fetcher in (http(503), lambda url: (_ for _ in ()).throw(urllib.error.URLError("name resolution failed")),
                     lambda url: (_ for _ in ()).throw(TimeoutError("timed out"))):
         with pytest.raises(su.Retry):
-            su.score_grid(g, "example-npu", "vllm", *builds, Path("."), fetcher=fetcher, sim=sim)
+            su.score_grid(g, "example-npu", "vllm", *builds, Path("."), fetcher=fetcher, sim=sim, now=datetime(2027, 3, 11, 23, tzinfo=timezone.utc))
+        # RETRY_DAYS (7) after the deadline (2027-03-05), a host that still fails leaves its units not scored, so the grid is judged.
+        late = su.score_grid(g, "example-npu", "vllm", *builds, Path("."), fetcher=fetcher, sim=sim, now=datetime(2027, 3, 12, tzinfo=timezone.utc))
+        assert all("not_scored" in u for u in late["units"]), late["units"]
     text = su.scenario(config(0) | {"tp": 4}, "example-npu", "vllm", {"gpus_per_node": 8}, 4096)
     assert "hardware: example-npu" in text and "tp: 4" in text and "max_model_len: 4096" in text and "gpus_per_node" not in text
 

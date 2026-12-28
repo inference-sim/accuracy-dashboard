@@ -24,6 +24,7 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import jsonschema
@@ -42,10 +43,13 @@ import support as sp  # noqa: E402
 
 SCHEMA = json.loads((REPO / "schemas" / "steward-measurement.v1.json").read_text())
 SEED = 42
+# A unit's file is fetched again on later nights for this many days after its grid's deadline; after that a file that still
+# cannot be fetched is not scored, as a 4xx is, so a host that stays down cannot hold a release grid without its judgment.
+RETRY_DAYS = 7
 
 
 class Retry(RuntimeError):
-    """A network failure fetching a unit's file: the grid is left unscored for the next night."""
+    """A network failure fetching a unit's file: within RETRY_DAYS of the deadline, the grid is left for the next night."""
 
 
 def fetch(url: str, sha256: str, fetcher=None) -> dict:
@@ -108,9 +112,11 @@ def simulate(unit: dict, data: dict, chip: str, engine: str, build: dict, work: 
             "error_pct": {m: None if p[m] is None else round((p[m] - meas[m]) / meas[m] * 100, 4) for m in meas}}
 
 
-def score_units(units: list[dict], chip: str, engine: str, sides: dict[str, dict], work: Path, fetcher=None, sim=simulate) -> list[dict]:
+def score_units(units: list[dict], chip: str, engine: str, sides: dict[str, dict], work: Path, fetcher=None, sim=simulate,
+                retry: bool = True) -> list[dict]:
     """Every unit scored by each named build. A unit whose file differs from its pin or measured another configuration is
-    not scored, and a build that fails on it leaves its side null with `<side>_failed`."""
+    not scored, as is one whose host fails when retry is False (with it True, Retry), and a build that fails on it leaves its
+    side null with `<side>_failed`."""
     out = []
     for u in units:
         row = {k: u[k] for k in ("unit_id", "role_key", "configuration")}
@@ -118,7 +124,9 @@ def score_units(units: list[dict], chip: str, engine: str, sides: dict[str, dict
             data = fetch(u["url"], u["sha256"], fetcher)
             if data["configuration"] != u["configuration"]:
                 raise ValueError("the file measured another configuration than its attempt's")
-        except (OSError, ValueError, jsonschema.ValidationError) as e:
+        except (OSError, ValueError, jsonschema.ValidationError, Retry) as e:
+            if isinstance(e, Retry) and retry:
+                raise
             row["not_scored"] = str(e).splitlines()[0][:300]
             out.append(row)
             continue
@@ -134,14 +142,17 @@ def score_units(units: list[dict], chip: str, engine: str, sides: dict[str, dict
     return out
 
 
-def score_grid(grid: dict, chip: str, engine: str, release: dict, previous: dict, work: Path, fetcher=None, sim=simulate) -> dict:
+def score_grid(grid: dict, chip: str, engine: str, release: dict, previous: dict, work: Path, fetcher=None, sim=simulate,
+               now: datetime | None = None) -> dict:
     """The supplement of one closed release grid: every prospective anchor unit scored by the release it judges and by the
-    release before it."""
+    release before it. A host failure is retried on later nights until RETRY_DAYS after the deadline."""
     if not grid["closed"]:
         raise ValueError(f"grid {grid['grid']}: its deadline has not passed; the supplement scores it after (COV-9)")
     if release["tag"] != grid["judges"]:
         raise ValueError(f"grid {grid['grid']} judges {grid['judges']}, not {release['tag']}")
-    units = score_units(grid["units"], chip, engine, {"release": release, "previous": previous}, work, fetcher, sim)
+    deadline = datetime.fromisoformat(grid["deadline"].replace("Z", "+00:00"))
+    retry = (now or datetime.now(timezone.utc)) < deadline + timedelta(days=RETRY_DAYS)
+    units = score_units(grid["units"], chip, engine, {"release": release, "previous": previous}, work, fetcher, sim, retry)
     side = lambda b: {k: b[k] for k in ("tag", "commit")}  # noqa: E731
     return {"format": 1, "grid": grid["grid"], "chip": chip, "engine": engine, "release": side(release), "previous": side(previous),
             "units": units, "missing": grid["missing"]}
