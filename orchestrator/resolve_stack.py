@@ -14,7 +14,7 @@ dashboard's code):
     substrate_embedded    "true" only for an inference-sim checkout (a directory) whose stack.json lists no
                           blis-substrate module: the substrate then lives in the checkout itself, and substrate_ref,
                           substrate_commit and substrate_version are the checkout's own HEAD commit, and the catalog,
-                          registry, ledger and engines/vllm/fields.json are read from the checkout
+                          registry, ledger and engines/vllm/fields.json (or fields.json.gz) are read from the checkout
 
     python3 orchestrator/resolve_stack.py <inference-sim checkout or stack.json>
 
