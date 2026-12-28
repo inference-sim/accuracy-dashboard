@@ -58,14 +58,17 @@ def registry(ledger: str, release: Path, set_file: str, c: dict, g: dict, dest: 
     return values
 
 
-def score(inputs: dict, candidate: str, base: dict, cand: dict, values: str, work: Path, fetcher=None, sim=su.simulate) -> dict:
-    """The lanes of a closed candidate grid, the candidate side scored with values hashing to `values`."""
+def score(inputs: dict, candidate: str, base: dict, cand: dict, values: str, work: Path, fetcher=None, sim=su.simulate,
+          now=None) -> dict:
+    """The lanes of a closed candidate grid, the candidate side scored with values hashing to `values`. A host failure is
+    retried on later nights as the supplement's is (su.Retry, until su.RETRY_DAYS after the deadline)."""
     c, g = grid_of(inputs, candidate)
     if not g["closed"]:
         raise ValueError(f"grid {g['grid']}: its deadline has not passed; the gate judges it after (D12)")
     if values != g["values_sha256"]:
         raise ValueError(f"{candidate}: the candidate side holds values hashing to {values}, not the pre-registered {g['values_sha256']}")
-    units = su.score_units(g["units"], c["chip"], c["engine"], {"base": base, "candidate": cand}, work, fetcher, sim)
+    units = su.score_units(g["units"], c["chip"], c["engine"], {"base": base, "candidate": cand}, work, fetcher, sim,
+                           su.retrying(g["deadline"], now))
     return lanes(c, g, units, values)
 
 
@@ -85,8 +88,11 @@ def main(argv=None) -> int:
     values = registry(a.ledger, Path(a.registry), a.candidate_set, c, g, reg)
     tag, _, commit = a.release.partition("=")
     build = {"tag": tag, "commit": commit, "blis": a.blis, "catalog": a.catalog, "engine_release": a.engine_release}
-    doc = score(inputs, a.candidate, build | {"registry": a.registry},
-                build | {"tag": f"{tag}+{a.candidate}", "registry": str(reg)}, values, work)
+    try:
+        doc = score(inputs, a.candidate, build | {"registry": a.registry},
+                    build | {"tag": f"{tag}+{a.candidate}", "registry": str(reg)}, values, work)
+    except su.Retry as e:
+        raise SystemExit(f"candidate {a.candidate}: {e}; nothing is written, so a later night judges it")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
     return 0

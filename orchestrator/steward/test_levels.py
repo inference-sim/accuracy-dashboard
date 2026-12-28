@@ -431,7 +431,8 @@ def _candidate_world(n=10, missing=0):
                           "requests": [{"input_tokens": 8, "output_tokens": 4}], "ttft_mean_ms": 10.0, "tpot_mean_ms": 2.0}).encode()
         u["sha256"] = hashlib.sha256(raw).hexdigest()
         files[u["url"]] = raw
-    cg = {"grid": g["grid"], "candidate": "example-npu-fit-1", "set": "cost-model-example", "values_sha256": VALUES, "closed": True, "missing": missing,
+    cg = {"grid": g["grid"], "candidate": "example-npu-fit-1", "set": "cost-model-example", "values_sha256": VALUES, "deadline": g["deadline"],
+          "closed": True, "missing": missing,
           "units": g["units"]}
     return inputs(chip(candidates=[cg])), cg, files
 
@@ -461,6 +462,17 @@ def test_the_steward_lanes_pass_only_a_candidate_that_improves_on_its_target_lan
     assert not run(ins2, files2, better)["lanes"][0]["passed"]
     with pytest.raises(ValueError, match="pre-registered"):
         run(ins, files, better, values="b" * 64)
+    # A failing host is retried as the supplement's is: until RETRY_DAYS after the deadline (2027-03-05) the candidate is left for a
+    # later night; after it, the unit is not scored and the lane cannot pass.
+    def reset(url):
+        if url == cg["units"][0]["url"]:
+            raise ConnectionResetError("connection reset by peer")
+        return files[url]
+    def at(day):
+        return cd.score(ins, "example-npu-fit-1", base, cand, VALUES, Path("/x"), reset, _sim(better), now=datetime(2027, 3, day, tzinfo=timezone.utc))
+    with pytest.raises(su.Retry):
+        at(11)
+    assert not at(12)["lanes"][0]["passed"]
     ins["chips"][0]["candidate_grids"][0]["closed"] = False
     with pytest.raises(ValueError, match="deadline"):
         run(ins, files, better)

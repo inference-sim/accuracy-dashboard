@@ -53,6 +53,11 @@ class Retry(RuntimeError):
     """A network failure fetching a unit's file: within RETRY_DAYS of the deadline, the grid is left for the next night."""
 
 
+def retrying(deadline: str, now: datetime | None = None) -> bool:
+    """Whether a host failure on a grid with this deadline is retried on a later night: until RETRY_DAYS after it."""
+    return (now or datetime.now(timezone.utc)) < datetime.fromisoformat(deadline.replace("Z", "+00:00")) + timedelta(days=RETRY_DAYS)
+
+
 def fetch(url: str, sha256: str, fetcher=None) -> dict:
     """The steward's measurement file at url, refused unless it is an https URL, the host serves it, and it hashes to its pin
     and meets the schema; Retry on a network failure, in the request or the read."""
@@ -151,9 +156,8 @@ def score_grid(grid: dict, chip: str, engine: str, release: dict, previous: dict
         raise ValueError(f"grid {grid['grid']}: its deadline has not passed; the supplement scores it after (COV-9)")
     if release["tag"] != grid["judges"]:
         raise ValueError(f"grid {grid['grid']} judges {grid['judges']}, not {release['tag']}")
-    deadline = datetime.fromisoformat(grid["deadline"].replace("Z", "+00:00"))
-    retry = (now or datetime.now(timezone.utc)) < deadline + timedelta(days=RETRY_DAYS)
-    units = score_units(grid["units"], chip, engine, {"release": release, "previous": previous}, work, fetcher, sim, retry)
+    units = score_units(grid["units"], chip, engine, {"release": release, "previous": previous}, work, fetcher, sim,
+                        retrying(grid["deadline"], now))
     side = lambda b: {k: b[k] for k in ("tag", "commit")}  # noqa: E731
     return {"format": 1, "grid": grid["grid"], "chip": chip, "engine": engine, "release": side(release), "previous": side(previous),
             "units": units, "missing": grid["missing"]}
