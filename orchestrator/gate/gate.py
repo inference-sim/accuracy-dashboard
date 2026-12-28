@@ -78,6 +78,7 @@ def render_comment(report: dict) -> str:
         L += ["Unjudged on the target lanes (a maintainer decides, VAL-6 Reach):", ""]
         L += [f"- {json.dumps(t, sort_keys=True)}" for t in report["target_unjudged"]]
         L.append("")
+    L += [f"- {s['chip']}: {s['reason']}" for s in report["stewarded_unjudged"]]
     L.append(f"Lanes with fewer than {report['min_points']} role keys after merging are unjudged: {report['unjudged_lanes']}.")
     nb = report["not_blind"]
     L += ["", f"Not blind ({len(nb['lanes'])} lanes, {nb['unjudged_lanes']} unjudged): {nb['note']}"]
@@ -298,7 +299,8 @@ def cmd_evaluate(a) -> int:
         cand = pd_.load(a.candidate_predictions, a.candidate, want)
         if base.harness != cand.harness:
             raise pd_.PredictionsError("the base and the candidate ran under different harnesses; the same scenario seeds and replications are required")
-        report = rd.reduce_report(pre, [{"unit_id": u.unit_id, "role_key": u.role_key} for u in units], assigned, measured, base, cand)
+        report = rd.reduce_report(pre, [{"unit_id": u.unit_id, "role_key": u.role_key, "chip": u.identity["hardware"]} for u in units],
+                                  assigned, measured, base, cand, stewarded=partition.load_stewarded_chips(ledger))
         report = {"kind": "WholeRunGateReport", "partition_version": cfg.partition_version, "preregistration": pre["id"],
                   "preregistration_sha256": pr.digest(pre), "base": a.base, "candidate": a.candidate, "harness": cand.harness,
                   "evaluation": n, "budget": bud["partitions"][str(cfg.partition_version)]["budget"], **report,

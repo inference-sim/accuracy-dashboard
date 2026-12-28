@@ -111,6 +111,8 @@ def test_a_pass_returns_aggregates_and_records_one_evaluation(tmp_path, fake, mo
     comment = (w.out / "comment.md").read_text()
     assert comment.startswith("<!-- whole-run-gate partition=1 preregistration=row-99-example -->")
     assert rep["preregistration_sha256"] == pr.digest(w.prereg)
+    assert rep["stewarded_unjudged"] == [{"chip": "example-npu", "reason": rd.H5_REASON}]   # h100 has held units here
+    assert f"- example-npu: {rd.H5_REASON}" in comment
 
 
 def test_the_one_evaluation_is_spent_and_a_second_request_is_refused(tmp_path, fake, monkeypatch, capsys):

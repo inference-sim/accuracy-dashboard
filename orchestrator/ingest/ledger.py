@@ -29,6 +29,7 @@ REPORT_KEYS = {"kind", "source", "revision", "input", "records", "units", "role_
 # A report names the supplements (records published after the pinned dump) when the source pins any.
 REPORT_OPTIONAL = frozenset({"supplements"})
 PUBLISHED_KEYS = {"kind", "role", "partition_version", "seed_sha256", "units"}
+STEWARDED_KEYS = {"kind", "partition_version", "seed_sha256", "sources"}
 
 KEPT, DUPLICATE, MERGED = "kept", "duplicate", "merged"
 
@@ -121,9 +122,20 @@ def read_unit_ids(path: Path) -> set[str]:
 def read_all_source_unit_ids(ledger_dir: Path) -> dict[str, set[str]]:
     """Each source's unit ids, keyed by source, from a checkout of catalog/ledger (every
     units/<source>.jsonl.gz). Used to reconcile the multi-source published anchor list against the
-    ledger -- the list spans sources, so this reads all of them, not only InferenceX (ledger.load)."""
-    return {p.name[: -len(".jsonl.gz")]: read_unit_ids(p)
-            for p in sorted((Path(ledger_dir) / "units").glob("*.jsonl.gz"))}
+    ledger -- the list spans sources, so this reads all of them, not only InferenceX (ledger.load).
+    A stewarded source's units are its attempts at drawn grids, in no unit file: the release lists the ones its
+    published lists hold in published/stewarded.yaml (D12), and they are units of their sources here."""
+    import yaml
+    d = Path(ledger_dir)
+    out = {p.name[: -len(".jsonl.gz")]: read_unit_ids(p) for p in sorted((d / "units").glob("*.jsonl.gz"))}
+    path = d / "published" / "stewarded.yaml"
+    if path.is_file():
+        doc = _strict(yaml.safe_load(path.read_text()), STEWARDED_KEYS, str(path))
+        if doc["kind"] != "PublishedStewardedUnits":
+            raise LedgerError(f"{path}: kind {doc['kind']!r}, want PublishedStewardedUnits")
+        for source, ids in (doc["sources"] or {}).items():
+            out.setdefault(source, set()).update(ids)
+    return out
 
 
 def inferencex_anchors(anchors: set[str], ledger_dir: Path) -> set[str]:

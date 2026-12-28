@@ -149,6 +149,8 @@ python3 orchestrator/ingest/contract.py orchestrator/ingest/testdata/contract/ru
                "orchestrator/gate/test_gate_units.py", "orchestrator/gate/test_gate_run.py",
                "orchestrator/gate/test_gate_binding.py", "orchestrator/gate/test_gate_surface.py",
                "orchestrator/gate/test_gate_workflow.py"),
+        pytest("Support levels: the stewarded band beside the headline, release grids, the paired supplement, refresh lapses",
+               "orchestrator/steward/test_levels.py"),
     ],
     # The two repository-wide checks that were hidden behind earlier failures: they run on their own.
     "boundary": [
@@ -170,6 +172,7 @@ python3 orchestrator/ingest/contract.py orchestrator/ingest/testdata/contract/ru
 
 # Run by the `simulator` job, which builds the pinned simulator (they fail, not skip, without one).
 SIMULATOR = [
+    "orchestrator/steward/test_stack_e2e.py",
     "orchestrator/ingest/test_inferencex_client_sim.py",
     "orchestrator/ingest/test_score_real_blis.py",
     "orchestrator/ingest/test_pointrecord.py",

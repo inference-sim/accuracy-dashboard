@@ -134,11 +134,15 @@ def _name(members: list) -> str:
     return "/".join(c.get(f, "*") for f in LANE_FIELDS)
 
 
-def reduce_report(prereg_doc, units: list, assign: dict, measured: dict, base, cand, min_points: int = MIN_POINTS) -> dict:
-    """units: [{"unit_id", "role_key"}]; assign: unit_id -> partition.Assignment. base and cand are
-    predictions.Predictions. Returns the aggregates-only report body (the caller adds the run's identity)."""
-    held = [{"unit_id": u["unit_id"], "role_key": u["role_key"]} for u in units
-            if assign[u["unit_id"]].role == "held" and u["unit_id"] in measured]
+H5_REASON = "unjudged, for a maintainer: the chip's only held units are stewarded (H5)"
+
+
+def reduce_report(prereg_doc, units: list, assign: dict, measured: dict, base, cand, min_points: int = MIN_POINTS,
+                  stewarded: set = frozenset()) -> dict:
+    """units: [{"unit_id", "role_key", "chip"}]; assign: unit_id -> partition.Assignment. base and cand are
+    predictions.Predictions; stewarded is the chips a stewarded source is declared for. Returns the aggregates-only report
+    body (the caller adds the run's identity)."""
+    held = [u for u in units if assign[u["unit_id"]].role == "held" and u["unit_id"] in measured]
     out = {"resamples": stats.B, "alpha": stats.ALPHA, "min_points": min_points}
     sections = {}
     for blind in (True, False):
@@ -204,6 +208,10 @@ def reduce_report(prereg_doc, units: list, assign: dict, measured: dict, base, c
         if d["target"]:
             unjudged += [{"target_lane_in": d["name"], **u} for u in d["unjudged"]]
     out["target_unjudged"] = unjudged
+    # A stewarded chip's held units are its steward's candidate grids, which this gate never scores: any other change that
+    # moves its prices has no held unit here, and a maintainer decides it (H5).
+    held_chips = {u.get("chip") for u in held}
+    out["stewarded_unjudged"] = [{"chip": c, "reason": H5_REASON} for c in sorted(stewarded - held_chips)]
     failing = [d for d in blind_docs if d["results"] and not d["passes"]]
     out["verdict"] = "fail" if failing else ("unjudged" if unjudged else "pass")
     return out

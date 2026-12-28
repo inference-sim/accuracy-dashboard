@@ -24,7 +24,7 @@ RESULT_KEYS = {"criterion", "metric", "null_difference_at_least", "role_keys", "
 UNJUDGED_KEYS = {"criterion", "metric", "reason"}
 TOP_KEYS = {"kind", "partition_version", "preregistration", "preregistration_sha256", "base", "candidate",
             "harness", "evaluation", "budget", "resamples", "alpha", "min_points", "verdict", "lanes",
-            "unjudged_lanes", "not_blind", "target_unjudged", "notes"}
+            "unjudged_lanes", "not_blind", "target_unjudged", "stewarded_unjudged", "notes"}
 NOT_BLIND_KEYS = {"note", "lanes", "unjudged_lanes"}
 
 
@@ -62,6 +62,9 @@ class Guard:
         for t in report.get("target_unjudged", []):
             if set(t) - {"target_lane", "target_lane_in", "criterion", "metric", "reason"}:
                 raise LeakError("a target_unjudged entry has a field outside the schema")
+        for t in report.get("stewarded_unjudged", []):
+            if set(t) != {"chip", "reason"}:
+                raise LeakError("a stewarded_unjudged entry has a field outside the schema")
         for lane in list(report.get("lanes", [])) + list(nb.get("lanes", [])):
             if set(lane) - LANE_KEYS or not set(lane.get("lane", {})) <= LANE_ATTRS:
                 raise LeakError("a lane has a field outside the aggregate schema")

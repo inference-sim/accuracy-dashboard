@@ -152,6 +152,13 @@ def load_units(ledger_dir: Path) -> list[Unit]:
     return out
 
 
+def load_stewarded_chips(ledger_dir: Path) -> set:
+    """The chips a source of sources.yaml is stewarded for (`stewarded: {chip: ...}`, D12)."""
+    import yaml
+    doc = yaml.safe_load((Path(ledger_dir) / "sources.yaml").read_text())
+    return {s["stewarded"]["chip"] for s in doc["sources"] if s.get("stewarded")}
+
+
 def load_published(ledger_dir: Path, name: str) -> set:
     """The unit ids of a published list ('fit' or 'anchor')."""
     import yaml

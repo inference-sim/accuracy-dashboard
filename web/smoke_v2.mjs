@@ -36,12 +36,20 @@ const server = EXTERNAL
 if (server) await new Promise((r) => server.listen(PORT, r))
 
 const problems = []
+// data/latest/support.json is optional: a site that publishes no support levels shows no section. The browser's bare
+// "Failed to load resource" 404 message names no URL, so one is excused for each optional file that 404'd.
+const isOptional = (u) => /\/data\/latest\/support\.json(\?|$)/.test(u)
+const absent = []
+const consoleErrors = []
 const browser = await chromium.launch()
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 2 })
-page.on('console', (m) => m.type() === 'error' && problems.push(`console.error: ${m.text()}`))
+page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()))
 page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`))
-page.on('requestfailed', (r) => problems.push(`requestfailed: ${r.url()}`))
-page.on('response', (r) => r.status() >= 400 && problems.push(`HTTP ${r.status()}: ${r.url()}`))
+page.on('requestfailed', (r) => isOptional(r.url()) || problems.push(`requestfailed: ${r.url()}`))
+page.on('response', (r) => {
+  if (r.status() === 404 && isOptional(r.url())) absent.push(r.url())
+  else if (r.status() >= 400) problems.push(`HTTP ${r.status()}: ${r.url()}`)
+})
 const shot = async (name) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true })
 
 let version = null
@@ -95,6 +103,11 @@ try {
 
 await browser.close()
 if (server) server.close()
+let excused = absent.length
+for (const text of consoleErrors) {
+  if (excused > 0 && /status of 404/.test(text)) excused--
+  else problems.push(`console.error: ${text}`)
+}
 if (problems.length) {
   console.error('V2 BROWSER SMOKE FAILED:')
   for (const p of problems) console.error(`  - ${p}`)
