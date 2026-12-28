@@ -160,6 +160,43 @@ def test_prices_moved_since_the_level_was_judged_cap_it_until_judged():
     assert lowered["level"] == "priced"
 
 
+def test_only_the_support_json_of_this_release_or_the_one_before_carries_a_level():
+    kept = {"release": R00, "levels": [{"chip": "example-npu", "engine": "vllm", "level": "steward-checked", "judged": R00,
+                                        "evidence": "stewarded", "prior": None}]}
+    e, _ = one(chip(), previous=kept)          # the inputs judge v1.1.0 against v1.0.0; the kept file is v0.9.0's
+    assert (e["level"], e["judged"], e["prior"]) == ("priced", R, None)
+
+
+def test_a_clean_grid_too_small_to_judge_leaves_the_carry_over_and_one_that_judged_the_prices_does_not():
+    prior = {"release": R0, "levels": [{"chip": "example-npu", "engine": "vllm", "level": "steward-checked", "judged": R0,
+                                         "evidence": "stewarded", "prior": None}]}
+    small, wide = grid(3), grid(10)
+    for g in (None, small):                     # no grid, then a clean grid of 3 role keys under min_points 10
+        e, _ = one(chip(grids=[g] if g else []), sups={g["grid"]: supplement(g, 5)} if g else {}, previous=prior)
+        assert (e["level"], e["judged"], e["evidence"]) == ("steward-checked", R0, "stewarded")
+        assert e["reason"].startswith("the release moved no price") and (g is None) == ("too few points" not in e["reason"])
+    e, _ = one(chip(grids=[small]), sups={small["grid"]: supplement(small, 5)})
+    assert e["level"] == "priced" and "too few points" in e["reason"]
+    e, _ = one(chip(grids=[wide]), sups={wide["grid"]: supplement(wide, 30)}, previous=prior)   # judged, outside the bound
+    assert (e["level"], e["judged"]) == ("priced", R) and "not within the 20% bound" in e["reason"]
+    e, _ = one(chip(grids=[wide]), sups={wide["grid"]: supplement(wide, 15, previous_err=2)}, previous=prior)
+    assert (e["level"], e["judged"]) == ("priced", R) and "regression" in e["reason"]
+
+
+def test_a_band_whose_median_is_within_the_bound_but_whose_interval_is_not_supports_no_level():
+    errs = [12.0] * 6 + [60.0] * 4     # median 12; resampled role keys put the upper end of the interval at 60
+    g = grid(10)
+    s = supplement(g, 0)
+    for u, x in zip(s["units"], errs):
+        u["release"]["error_pct"] = u["previous"]["error_pct"] = {"ttft": x, "tpot": x}
+    e, _ = one(chip(grids=[g]), sups={g["grid"]: s})
+    assert e["band"]["metrics"]["ttft"]["median"] <= 20 < e["band"]["metrics"]["ttft"]["ci95"][1] and e["level"] == "priced"
+    pts = [("example-npu", "inferencex", x + 0.01 * i, "G2") for i, x in enumerate(errs)]
+    e, _ = one(chip(steward=False), points=pts)
+    assert e["independent"]["metrics"]["ttft"]["median"] <= 20 < e["independent"]["metrics"]["ttft"]["ci95"][1]
+    assert e["level"] == "priced"
+
+
 def test_a_lapsed_refresh_changes_the_level_and_says_so():
     g = grid(10)
     lapsed = [{"number": 1, "chip": "example-npu", "engine": "vllm", "trigger": "fit_available", "lapsed": True}]
@@ -399,6 +436,7 @@ def test_the_lane_improves_only_when_holm_rejects_every_metric_at_the_one_sided_
     assert improved(units(-1.5, -0.4))       # p = 1e-4 and 0.038: Holm rejects both (0.025, then 0.05)
     assert not improved(units(-0.4, -0.4))   # p = 0.036 and 0.038: each below 0.05, but Holm's first bound is 0.025
     assert not improved(units(-1.5, -0.3))   # p = 0.096 on TPOT: not at the one-sided 95% level
+    assert not improved(units(-1.5, 1.0))    # TTFT improves while TPOT gets worse: the lane does not improve
 
 
 def test_a_unit_the_release_before_cannot_price_stays_in_the_band_and_out_of_the_comparison():

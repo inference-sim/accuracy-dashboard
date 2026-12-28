@@ -258,16 +258,24 @@ def entry(c: dict, *, release: dict, inputs: dict, points: list[dict], supplemen
     if ind["role_keys"] >= mp:
         lvl, judged, evidence = ("validated" if within(ind, bound) else base), release, "independent"
         why = "independent anchor units reach min_points and set the level"
-    elif stw is not None:
-        clean = not regressed and not lapsed  # a missing point is a regression
-        ok = clean and within(stw, bound)
-        lvl, judged, evidence = ("steward-checked", supplements[g["grid"]]["release"], "stewarded") if ok else (base, release, "stewarded")
+    elif stw is not None and (regressed or lapsed):  # a missing point is a regression; either one blocks the carry-over
+        lvl, judged, evidence = base, release, "stewarded"
         why = ("a release grid with a missing point, or a lane worse than the release before it beyond d, shows a regression"
-               if regressed else "a refresh item is open past its window" if lapsed else f"the stewarded band of grid {g['grid']}")
+               if regressed else "a refresh item is open past its window")
+    elif stw is not None and within(stw, bound):
+        lvl, judged, evidence = "steward-checked", supplements[g["grid"]]["release"], "stewarded"
+        why = f"the stewarded band of grid {g['grid']}"
+    elif stw is not None and stw["role_keys"] >= mp:   # the grid judged these prices: no older level carries over it
+        lvl, judged, evidence = base, release, "stewarded"
+        why = f"the stewarded band of grid {g['grid']} is not within the {bound}% bound"
     elif prior and not c["prices_changed"] and LEVELS.index(prior["level"]) > LEVELS.index(base) \
             and not (lapsed and prior["evidence"] == "stewarded"):
         lvl, judged, evidence = prior["level"], prior["judged"], prior["evidence"]
-        why = "the release moved no price on the chip, so it carries the level of the release before it"
+        why = "the release moved no price on the chip, so it carries the level of the release before it" + (
+            f"; the stewarded band of grid {g['grid']} has too few points to judge" if stw is not None else "")
+    elif stw is not None:
+        lvl, judged, evidence = base, release, "stewarded"
+        why = f"the stewarded band of grid {g['grid']} has too few points to judge"
     else:
         lvl, judged, evidence = base, release, "registry"
         why = ("the release moved the chip's prices, and no grid or independent source has judged them yet"
@@ -315,9 +323,11 @@ def build(inputs: dict, summary: dict, release: dict, supplements: dict, refresh
     levels, findings = [], []
     for c in inputs["chips"]:
         p = prev.get((c["chip"], c["engine"]))
-        prior = None
-        if p is not None:
-            prior = p.get("prior") if previous["release"] == release else {k: p[k] for k in ("level", "judged", "evidence")}
+        prior = None   # a kept support.json of another release than this one or the one before it carries nothing
+        if p is not None and previous["release"] == release:
+            prior = p.get("prior")
+        elif p is not None and previous["release"]["tag"] == inputs["previous"]:
+            prior = {k: p[k] for k in ("level", "judged", "evidence")}
         e, f = entry(c, release=release, inputs=inputs, points=points, supplements=supplements, lapsed=bool({(c["chip"], c["engine"]), (c["chip"], "")} & lapsed), prior=prior)
         e["prior"] = prior
         levels.append(e)

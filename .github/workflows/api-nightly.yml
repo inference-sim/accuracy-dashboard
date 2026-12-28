@@ -156,6 +156,9 @@ jobs:
       SITE: ${{ inputs.sim_commit == '' && 'true' || 'false' }}
       SITE_ID: ${{ github.run_id }}-${{ github.run_attempt }}
     steps:
+      # The support step below is bounded by what is left of this job's time.
+      - name: Note when the night starts
+        run: echo "NIGHT_START=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Read the Go release from the pin file
         id: pin
@@ -583,13 +586,24 @@ jobs:
       # sim's release and gate-steward jobs fetch the judgments and lanes at a pinned commit of this repository. The step reads
       # only public data (inference-sim and its stewardship-state branch) and needs no secret. A failure keeps last night's
       # support.json, so a carried level survives it, and never fails the night.
-      - name: Build the support levels (support.json) of the scored release
+      # It may take at most what the job's 345 minutes leave after 20 for packaging and upload, and never more than 180; with
+      # no time left it waits for a later night.
+      - name: The time the support levels may take
+        id: budget
         if: inputs.sim_commit == ''
+        run: |
+          left=$(( (345 * 60 - ($(date +%s) - NIGHT_START)) / 60 - 20 ))
+          [ "$left" -le 180 ] || left=180
+          [ "$left" -gt 0 ] || { left=0; echo "::notice title=support.json not rebuilt::no time left in the night; kept last night's"; }
+          echo "minutes=$left" >> "$GITHUB_OUTPUT"
+      - name: Build the support levels (support.json) of the scored release
+        if: inputs.sim_commit == '' && fromJSON(steps.budget.outputs.minutes) > 0
         continue-on-error: true
-        timeout-minutes: 180
+        timeout-minutes: ${{ fromJSON(steps.budget.outputs.minutes) }}
         env:
           GH_TOKEN: ${{ github.token }}
           TAGS: ${{ needs.resolve.outputs.blis_tags }}
+          NEWEST: ${{ needs.resolve.outputs.blis_tag }}
         run: |
           set -euo pipefail
           [ -f data/latest/summary.json ] || exit 0
@@ -647,18 +661,23 @@ jobs:
               --previous-engine-release "$(ver "$pre" "$engine")" --out "$SUP" --work "$S/work-$grid" \
               || echo "::warning title=grid not supplemented::grid $grid (exit $?): scored again next night"
           done
-          build "$TAG"
-          # candidate.py scores the release's registry with only the chip's entries of the candidate's set its values.
-          jq -r '.chips[] | .engine as $e | .candidate_grids[] | select(.closed) | "\(.candidate)\t\($e)"' "$S/inputs.json" \
-            | while IFS=$'\t' read -r cand engine; do
-            [ -f "$SUP/lanes/$cand.json" ] && continue
-            rm -rf "$S/work-$cand"
-            python3 orchestrator/steward/candidate.py score --inputs "$S/inputs.json" --candidate "$cand" --release "$TAG=$(commit "$TAG")" \
-              --blis "$S/b/$TAG/blis" --catalog "$S/b/$TAG/substrate/catalog" --registry "$S/b/$TAG/substrate/registry" \
-              --candidate-set "$M/substrate/registry/gates/steward/sets/$cand.yaml" --ledger "$S/ledger" \
-              --engine-release "$(ver "$TAG" "$engine")" --out "$SUP/lanes" --work "$S/work-$cand" \
-              || echo "::warning title=candidate not scored::$cand (exit $?): scored again next night"
-          done
+          # candidate.py scores the newest release's registry with only the chip's entries of the candidate's set its values. A
+          # night that scores an older release leaves the candidates to a later night.
+          if [ "$TAG" != "$NEWEST" ]; then
+            echo "::notice title=candidates not scored::$TAG is not the newest release $NEWEST: candidates are scored on a later night"
+          else
+            build "$TAG"
+            jq -r '.chips[] | .engine as $e | .candidate_grids[] | select(.closed) | "\(.candidate)\t\($e)"' "$S/inputs.json" \
+              | while IFS=$'\t' read -r cand engine; do
+              [ -f "$SUP/lanes/$cand.json" ] && continue
+              rm -rf "$S/work-$cand"
+              python3 orchestrator/steward/candidate.py score --inputs "$S/inputs.json" --candidate "$cand" --release "$TAG=$(commit "$TAG")" \
+                --blis "$S/b/$TAG/blis" --catalog "$S/b/$TAG/substrate/catalog" --registry "$S/b/$TAG/substrate/registry" \
+                --candidate-set "$M/substrate/registry/gates/steward/sets/$cand.yaml" --ledger "$S/ledger" \
+                --engine-release "$(ver "$TAG" "$engine")" --out "$SUP/lanes" --work "$S/work-$cand" \
+                || echo "::warning title=candidate not scored::$cand (exit $?): scored again next night"
+            done
+          fi
           REFRESH=()
           if branch stewardship-state; then
             git -C "$M" show FETCH_HEAD:refresh.json > "$S/refresh.json"
