@@ -86,7 +86,7 @@ jobs:
           FIELDS="$RUNNER_TEMP/fields.json"
           if [ "${substrate_embedded:-}" = true ]; then
             SUBSTRATE_DIR="$SIM/substrate"
-            cp "$SIM/engines/vllm/fields.json" "$FIELDS"
+            bash orchestrator/engine_fields.sh "$SIM" vllm "$FIELDS"
           else
             git clone -q --filter=blob:none https://github.com/inference-sim/blis-substrate.git "$RUNNER_TEMP/substrate"
             git -C "$RUNNER_TEMP/substrate" checkout -q "$substrate_ref"

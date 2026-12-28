@@ -277,7 +277,7 @@ jobs:
           for BLIS_TAG in $BLIS_TAGS; do
             echo "::group::score $BLIS_TAG"
             rm -rf "$RUNNER_TEMP/sim" "$RUNNER_TEMP/substrate" \
-              "$RUNNER_TEMP/pull" "$RUNNER_TEMP/contract" "$RUNNER_TEMP/scorework"
+              "$RUNNER_TEMP/pull" "$RUNNER_TEMP/contract" "$RUNNER_TEMP/scorework" "$RUNNER_TEMP/sglang-fields.json"
             SIM="$RUNNER_TEMP/sim"
             if [[ "$BLIS_TAG" =~ ^[0-9a-f]{40}$ ]]; then
               # A preview scores a commit: fetch exactly it (a branch or tag name is not used, it moves).
@@ -296,7 +296,7 @@ jobs:
             if [ "${substrate_embedded:-}" = true ]; then
               # A commit whose substrate and engine field list are directories of its own tree: the same checkout.
               SUBSTRATE_DIR="$SIM/substrate"
-              cp "$SIM/engines/vllm/fields.json" "$FIELDS"
+              bash orchestrator/engine_fields.sh "$SIM" vllm "$FIELDS"
             else
               git clone -q --filter=blob:none https://github.com/inference-sim/blis-substrate.git "$RUNNER_TEMP/substrate"
               git -C "$RUNNER_TEMP/substrate" checkout -q "$substrate_ref"
@@ -307,17 +307,19 @@ jobs:
               curl -fsSL --retry 3 -o "$FIELDS" \
                 "https://raw.githubusercontent.com/inference-sim/blis-vllm/${vllm_module_ref}/fields.json"
             fi
-            # SGLang's field list is the release's own: engines/sglang/fields.json of the checkout, and its flag table
+            # SGLang's field list is the release's own: engines/sglang/fields.json (or .gz) of the checkout, and its flag table
             # (declarations.json beside it) is turned into the scorer's declarations at the same commit, so neither can be
             # older than the build (LIF-6; the scorer refuses a list for another SGLang release). A release that ships no
             # list leaves SGLang points G5 field_unclassified, as before.
             SGLANG_ARGS=()
-            if [ "${substrate_embedded:-}" = true ] && [ -f "$SIM/engines/sglang/fields.json" ]; then
-              SG_VERSION="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["engine"]["version"])' "$SIM/engines/sglang/fields.json")"
+            SG_FIELDS="$SIM/engines/sglang/fields.json"
+            if [ "${substrate_embedded:-}" = true ] && { [ -f "$SG_FIELDS" ] || [ -f "$SG_FIELDS.gz" ]; }; then
+              bash orchestrator/engine_fields.sh "$SIM" sglang "$RUNNER_TEMP/sglang-fields.json"
+              SG_VERSION="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["engine"]["version"])' "$RUNNER_TEMP/sglang-fields.json")"
               python3 -I orchestrator/ingest/gen_sglang_declarations.py "$SIM/engines/sglang/fields/declarations.json" \
                 --engine-version "$SG_VERSION" --source "inference-sim $(git -C "$SIM" rev-parse --short=8 HEAD) engines/sglang/fields/declarations.json" \
                 --out "$RUNNER_TEMP/sglang-declarations.json"
-              SGLANG_ARGS=(--sglang-fields "$SIM/engines/sglang/fields.json" --sglang-declarations "$RUNNER_TEMP/sglang-declarations.json")
+              SGLANG_ARGS=(--sglang-fields "$RUNNER_TEMP/sglang-fields.json" --sglang-declarations "$RUNNER_TEMP/sglang-declarations.json")
             fi
             CATALOG="$SUBSTRATE_DIR/catalog"
             REGISTRY="$SUBSTRATE_DIR/registry"
