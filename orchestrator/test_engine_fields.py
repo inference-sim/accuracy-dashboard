@@ -48,10 +48,14 @@ def test_a_checkout_with_neither_form_fails_naming_both(tmp_path):
     assert not dest.exists()
 
 
-def test_a_corrupt_gz_fails(tmp_path):
-    sim = checkout(tmp_path, "vllm", None)
+def test_a_corrupt_gz_fails_even_beside_a_valid_plain_file(tmp_path):
+    sim = checkout(tmp_path, "vllm", "plain")
     (sim / "engines" / "vllm" / "fields.json.gz").write_bytes(LIST)
-    assert run(sim, "vllm", tmp_path / "out.json").returncode != 0
+    dest = tmp_path / "out.json"
+    r = run(sim, "vllm", dest)
+    assert r.returncode != 0
+    assert "gzip" in r.stderr
+    assert not dest.exists() or dest.read_bytes() != LIST
 
 
 @pytest.mark.parametrize("form", ["plain", "gz"])
@@ -62,3 +66,15 @@ def test_the_local_runner_reads_either_form_and_none_for_neither(tmp_path, form)
     sim = checkout(tmp_path, "vllm", form)
     assert ls.engine_fields(sim, "vllm", tmp_path / "out.json").read_bytes() == LIST
     assert ls.engine_fields(sim, "sglang", tmp_path / "sg.json") is None
+
+
+def test_the_local_runner_fails_on_a_corrupt_gz_beside_a_valid_plain_file(tmp_path):
+    spec = importlib.util.spec_from_file_location("local_score_under_test", LOCAL_SCORE)
+    ls = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ls)
+    sim = checkout(tmp_path, "vllm", "plain")
+    (sim / "engines" / "vllm" / "fields.json.gz").write_bytes(LIST)
+    dest = tmp_path / "out.json"
+    with pytest.raises(gzip.BadGzipFile):
+        ls.engine_fields(sim, "vllm", dest)
+    assert not dest.exists()
