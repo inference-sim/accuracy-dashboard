@@ -8,7 +8,9 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import subprocess
 import sys
+import urllib.error
 from pathlib import Path
 
 import jsonschema
@@ -117,6 +119,9 @@ def test_a_missing_point_caps_the_level_and_counts_at_its_lanes_largest_error():
     assert lv.band([{"role_key": k, "lane": "L", "grade": "G1", "error_pct": {"ttft": v[0], "tpot": v[0]}} for k, v in by_key.items()],
                    [{"role_key": "m", "lane": "L"}], 3, "t")["metrics"]["ttft"]["median"] == 2.0
     assert lv.band([], [{"role_key": f"m{i}", "lane": "L"} for i in range(3)], 3, "t")["metrics"]["ttft"]["median"] == 100.0
+    # A missing point on a lane whose largest error is above 100% stands at that error.
+    assert lv.band([{"role_key": "k", "lane": "L", "grade": "G1", "error_pct": {"ttft": 150.0, "tpot": 150.0}}],
+                   [{"role_key": "m", "lane": "L"}], 2, "t")["metrics"]["ttft"]["median"] == 150.0
 
 
 def test_the_e2e_steward_publishes_its_band_and_caps_at_its_missing_points():
@@ -191,6 +196,12 @@ def test_required_lists_the_stewarded_chips_dashboard_points():
                                                 "layout": {"dp": 1, "expert_parallel": False, "pp": 1, "tp": 1}, "from": "a dashboard point"}]
 
 
+def test_an_inferencex_label_names_its_catalog_chip():
+    pts = lv.summary_points(summary([("gb200", "inferencex", 5, "G2"), ("h100", "inferencex", 5, "G2"), ("tpu", "inferencex", 5, "G2")]),
+                            {"gb200-nvl72", "h100"})
+    assert [p["chip"] for p in pts] == ["gb200-nvl72", "h100", "tpu"]
+
+
 def test_the_supplement_scores_each_unit_against_both_releases_by_their_own_builds():
     g = grid(3)
     data = {"kind": "StewardshipMeasurement", "configuration": config(0), "requests": [{"input_tokens": 8, "output_tokens": 4}],
@@ -212,6 +223,27 @@ def test_the_supplement_scores_each_unit_against_both_releases_by_their_own_buil
     assert doc["release"] == R and doc["previous"] == R0
     with pytest.raises(ValueError, match="deadline"):
         su.score_grid({**g, "closed": False}, "example-npu", "vllm", *builds, Path("."), sim=sim)
+    # A build that fails on a unit leaves that side null with the reason; the other side and the other units are scored.
+    def failing(unit, d, chip_, engine, build, work):
+        if build["tag"] == R0["tag"]:
+            raise su.bc.CommandError("blis catalog resolve --chip example-npu reports no packaging")
+        raise subprocess.TimeoutExpired("blis", 3600)
+    u = su.score_grid(g, "example-npu", "vllm", *builds, Path("/nonexistent"), fetcher=files.__getitem__, sim=failing)["units"][0]
+    assert u["release"] is None and "timed out" in u["release_failed"]
+    assert u["previous"] is None and "no packaging" in u["previous_failed"]
+    # Only https is fetched; a 4xx is not scored, and a network failure writes nothing, so the grid is tried again.
+    assert "not an https URL" in su.score_units([{**g["units"][0], "url": "file:///etc/passwd"}], "example-npu", "vllm", {}, Path("."),
+                                                fetcher=files.__getitem__)[0]["not_scored"]
+
+    def http(code):
+        def f(url):
+            raise urllib.error.HTTPError(url, code, "x", {}, None)
+        return f
+    assert "HTTP 404" in su.score_units(g["units"][:1], "example-npu", "vllm", {}, Path("."), fetcher=http(404))[0]["not_scored"]
+    for fetcher in (http(503), lambda url: (_ for _ in ()).throw(urllib.error.URLError("name resolution failed")),
+                    lambda url: (_ for _ in ()).throw(TimeoutError("timed out"))):
+        with pytest.raises(su.Retry):
+            su.score_grid(g, "example-npu", "vllm", *builds, Path("."), fetcher=fetcher, sim=sim)
     text = su.scenario(config(0) | {"tp": 4}, "example-npu", "vllm", {"gpus_per_node": 8}, 4096)
     assert "hardware: example-npu" in text and "tp: 4" in text and "max_model_len: 4096" in text and "gpus_per_node" not in text
 
@@ -220,7 +252,7 @@ def test_the_judgments_are_what_inference_sims_carry_forward_reads():
     g = grid(10, n_missing=1)
     e, _ = one(chip(grids=[g]), sups={g["grid"]: supplement(g, 5)})
     j = copy.deepcopy(e["judgments"][0])
-    assert set(j) == {"kind", "grid", "release", "previous", "missing", "not_scored", "lanes"} and j["kind"] == "ReleaseGridJudgment"
+    assert set(j) == {"kind", "grid", "release", "previous", "missing", "not_scored", "unpaired", "lanes"} and j["kind"] == "ReleaseGridJudgment"
     assert set(j["lanes"][0]) == {"lane", "worse"}
 
 
@@ -346,6 +378,7 @@ def test_the_steward_lanes_pass_only_a_candidate_that_improves_on_its_target_lan
     assert not run(ins, files, lambda tag, i: 5.0 + 0.1 * i)["lanes"][0]["passed"]   # not worse, but no better (VAL-6 Criteria)
     assert not run(ins, files, lambda tag, i: (30.0 if "+" in tag else 2.0) + 0.1 * i)["lanes"][0]["passed"]
     assert not run(ins, files, lambda tag, i: None if ("+" in tag and i == 0) else better(tag, i))["lanes"][0]["passed"]
+    assert not run(ins, files, lambda tag, i: None if ("+" not in tag and i == 0) else better(tag, i))["lanes"][0]["passed"]
     assert not run(ins, {**files, cg["units"][0]["url"]: b"{}"}, better)["lanes"][0]["passed"]
     ins2, _, files2 = _candidate_world(missing=1)
     assert not run(ins2, files2, better)["lanes"][0]["passed"]
@@ -354,6 +387,33 @@ def test_the_steward_lanes_pass_only_a_candidate_that_improves_on_its_target_lan
     ins["chips"][0]["candidate_grids"][0]["closed"] = False
     with pytest.raises(ValueError, match="deadline"):
         run(ins, files, better)
+
+
+def test_the_lane_improves_only_when_holm_rejects_every_metric_at_the_one_sided_95_level():
+    noise = [0.5, -1.2, 0.8, -0.3, 1.1, -0.9, 0.2, -0.6, 0.7, -0.4]   # per-key differences vary, so the BCa interval decides
+
+    def units(ttft, tpot):
+        return [{"role_key": f"k{i}", "candidate": {"error_pct": {"ttft": 10 + ttft + x, "tpot": 10 + tpot + x}},
+                 "base": {"error_pct": {"ttft": 10.0, "tpot": 10.0}}} for i, x in enumerate(noise)]
+    improved = lambda u: lv.lane_improved(u, "holm", new="candidate", old="base")  # noqa: E731
+    assert improved(units(-1.5, -0.4))       # p = 1e-4 and 0.038: Holm rejects both (0.025, then 0.05)
+    assert not improved(units(-0.4, -0.4))   # p = 0.036 and 0.038: each below 0.05, but Holm's first bound is 0.025
+    assert not improved(units(-1.5, -0.3))   # p = 0.096 on TPOT: not at the one-sided 95% level
+
+
+def test_a_unit_the_release_before_cannot_price_stays_in_the_band_and_out_of_the_comparison():
+    g = grid(10)
+    s = supplement(g, 5)
+    for u in s["units"]:
+        u["previous"], u["previous_failed"] = None, "blis: the catalog has no model tiny-llm"
+    e, doc = one(chip(grids=[g]), sups={g["grid"]: s})
+    j = e["judgments"][0]
+    assert e["level"] == "steward-checked" and e["band"]["metrics"]["ttft"]["median"] == 5.45 and e["band"]["missing"] == 0
+    assert (j["missing"], j["not_scored"], j["unpaired"], j["lanes"][0]["worse"]) == (0, 0, 10, False) and not doc["findings"]
+    s["units"][0]["release"], s["units"][0]["release_failed"] = None, "replay refused"   # the release's own failure regresses
+    e, _ = one(chip(grids=[g]), sups={g["grid"]: s})
+    j = e["judgments"][0]
+    assert (j["not_scored"], j["unpaired"], j["lanes"][0]["worse"], e["level"]) == (1, 9, True, "priced")
 
 
 def test_the_e2e_driver_writes_what_the_nightly_writes(tmp_path):

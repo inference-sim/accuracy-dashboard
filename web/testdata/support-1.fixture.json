@@ -59,7 +59,8 @@
      "missing": 0,
      "not_scored": 0,
      "previous": "v1.0.0",
-     "release": "v1.1.0"
+     "release": "v1.1.0",
+     "unpaired": 0
     }
    ],
    "level": "steward-checked",

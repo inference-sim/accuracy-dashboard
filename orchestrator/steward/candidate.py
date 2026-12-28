@@ -30,8 +30,8 @@ import supplement as su  # noqa: E402
 
 def lanes(c: dict, g: dict, units: list[dict], values: str) -> dict:
     """The StewardLanes of one closed candidate grid from its units scored on the sides "base" and "candidate"."""
-    _, missing = lv.grid_points(units, [], ("candidate", "base"))
-    gone = g["missing"] + len(missing)
+    _, missing, unpaired = lv.grid_points(units, [], ("candidate", "base"))
+    gone = g["missing"] + len(missing) + len(unpaired)   # a candidate is judged only on units both sides score
     better = lv.lane_improved(units, g["grid"], new="candidate", old="base")
     return {"kind": "StewardLanes", "candidate": g["candidate"], "values_sha256": values,
             "lanes": [{"lane": lv.lane(c["chip"], c["engine"]), "passed": better and not gone}]}

@@ -615,7 +615,7 @@ jobs:
             local rc=0
             git -C "$M" ls-remote -q --exit-code origin "refs/heads/$1" > /dev/null || rc=$?
             [ "$rc" = 2 ] && return 1
-            [ "$rc" = 0 ] && git -C "$M" fetch -q origin "$1" || { echo "::error::cannot read the $1 branch"; exit 1; }
+            if [ "$rc" != 0 ] || ! git -C "$M" fetch -q origin "$1"; then echo "::error::cannot read the $1 branch"; exit 1; fi
           }
           # The draws record holds every grid drawn (D12); with no record yet nothing is drawn.
           if branch stewardship-draws; then git -C "$M" show FETCH_HEAD:draws.yaml > "$S/draws.yaml"; fi
@@ -644,7 +644,8 @@ jobs:
               --blis "$S/b/$rel/blis" --catalog "$S/b/$rel/substrate/catalog" --registry "$S/b/$rel/substrate/registry" \
               --engine-release "$(ver "$rel" "$engine")" --previous-blis "$S/b/$pre/blis" \
               --previous-catalog "$S/b/$pre/substrate/catalog" --previous-registry "$S/b/$pre/substrate/registry" \
-              --previous-engine-release "$(ver "$pre" "$engine")" --out "$SUP" --work "$S/work-$grid"
+              --previous-engine-release "$(ver "$pre" "$engine")" --out "$SUP" --work "$S/work-$grid" \
+              || echo "::warning title=grid not supplemented::grid $grid (exit $?): scored again next night"
           done
           build "$TAG"
           # candidate.py scores the release's registry with only the chip's entries of the candidate's set its values.
@@ -655,7 +656,8 @@ jobs:
             python3 orchestrator/steward/candidate.py score --inputs "$S/inputs.json" --candidate "$cand" --release "$TAG=$(commit "$TAG")" \
               --blis "$S/b/$TAG/blis" --catalog "$S/b/$TAG/substrate/catalog" --registry "$S/b/$TAG/substrate/registry" \
               --candidate-set "$M/substrate/registry/gates/steward/sets/$cand.yaml" --ledger "$S/ledger" \
-              --engine-release "$(ver "$TAG" "$engine")" --out "$SUP/lanes" --work "$S/work-$cand"
+              --engine-release "$(ver "$TAG" "$engine")" --out "$SUP/lanes" --work "$S/work-$cand" \
+              || echo "::warning title=candidate not scored::$cand (exit $?): scored again next night"
           done
           REFRESH=()
           if branch stewardship-state; then

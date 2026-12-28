@@ -42,7 +42,9 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "gate"))
+sys.path.insert(0, str(HERE.parent / "ingest"))
 import stats  # noqa: E402
+import support as sp  # noqa: E402
 
 FORMAT = 1
 LEVELS = ("priced", "calibrated", "steward-checked", "validated")
@@ -150,9 +152,20 @@ def _layout(label: str) -> dict:
     return {"tp": int(v.get("tp", 1)), "pp": int(v.get("pp", 1)), "dp": int(v.get("dp", 1)), "expert_parallel": int(v.get("ep", 1)) > 1}
 
 
-def summary_points(summary: dict) -> list[dict]:
-    """Every point of a summary with its chip, engine, source, catalog model, layout, role key, grade and errors."""
-    out = []
+class _Chips:
+    """The catalog's chips as support.catalog_part reads them: the support inputs list every catalog chip."""
+
+    def __init__(self, chips: set[str]):
+        self.chips = chips
+
+    def chip(self, name: str) -> str | None:
+        return name if name in self.chips else None
+
+
+def summary_points(summary: dict, chips: set[str] = frozenset()) -> list[dict]:
+    """Every point of a summary with its chip (the catalog chip its InferenceX hardware label names, support.catalog_part, or
+    the label), engine, source, catalog model, layout, role key, grade and errors."""
+    out, cat = [], _Chips(set(chips))
 
     def walk(node, model, layout):
         if node.get("level") == "model":
@@ -162,7 +175,7 @@ def summary_points(summary: dict) -> list[dict]:
         if node.get("level") == "point":
             ident = node["identity"]
             rk = hashlib.sha256(json.dumps([ident.get(k) for k in IX_ROLE_KEY]).encode()).hexdigest()
-            out.append({"chip": ident["hardware"], "engine": ident["framework"], "source": ident["source"], "model": model,
+            out.append({"chip": sp.catalog_part(cat, cat.chips, ident["hardware"]) or ident["hardware"], "engine": ident["framework"], "source": ident["source"], "model": model,
                         "layout": layout, "role_key": rk, "lane": (model, json.dumps(layout, sort_keys=True)),
                         "grade": node["fidelity"]["grade"], "error_pct": node["error_pct"]})
         for c in node.get("rows") or []:
@@ -188,17 +201,20 @@ def lane(chip: str, engine: str) -> str:
     return f"chip={chip} engine={engine}"
 
 
-def grid_points(units: list[dict], missing: list[dict], sides: tuple[str, str]) -> tuple[list[dict], list[dict]]:
-    """A grid's points scored on side sides[0], and its missing points: the drawn configurations with no valid measured
-    attempt, and every unit not scored or not replayed on either side, which is never dropped (D12)."""
-    scored, gone = [], [{"role_key": m["role_key"], "lane": _lane(m["configuration"])} for m in missing]
+def grid_points(units: list[dict], missing: list[dict], sides: tuple[str, str]) -> tuple[list[dict], list[dict], list[str]]:
+    """A grid's points scored on side sides[0]; its missing points: the drawn configurations with no valid measured attempt,
+    and every unit not scored or not replayed on side sides[0], which is never dropped (D12); and the units scored on sides[0]
+    that the build of sides[1] failed on (`<sides[1]>_failed`), which are points but unpaired: they cannot compare the two."""
+    scored, gone, unpaired = [], [{"role_key": m["role_key"], "lane": _lane(m["configuration"])} for m in missing], []
     for u in units:
-        if all(u.get(s) for s in sides):
-            s = u[sides[0]]
+        s = u.get(sides[0])
+        if s and (u.get(sides[1]) or f"{sides[1]}_failed" in u):
             scored.append({"role_key": u["role_key"], "lane": _lane(u["configuration"]), "grade": s["grade"], "error_pct": s["error_pct"]})
+            if not u.get(sides[1]):
+                unpaired.append(u["unit_id"])
         else:
             gone.append({"role_key": u["role_key"], "lane": _lane(u["configuration"])})
-    return scored, gone
+    return scored, gone, unpaired
 
 
 def _index(grid: str) -> int:
@@ -207,12 +223,13 @@ def _index(grid: str) -> int:
 
 def judge(c: dict, g: dict, sup: dict, margin: float) -> dict:
     """A closed release grid's ReleaseGridJudgment (D12): its release against the release before it on the grid's lane,
-    which a missing point, or a unit not scored or not replayed, makes worse. `missing` counts the drawn configurations with
-    no valid measured attempt, which the intake also counts; `not_scored` the units the scoring lost."""
-    _, gone = grid_points(sup["units"], g["missing"], ("release", "previous"))
+    which a missing point, or a unit not scored or not replayed by the release, makes worse. `missing` counts the drawn
+    configurations with no valid measured attempt, which the intake also counts; `not_scored` the units the scoring lost; and
+    `unpaired` the units the release before it cannot price, which compare nothing and make no lane worse (VAL-6 Reach)."""
+    _, gone, unpaired = grid_points(sup["units"], g["missing"], ("release", "previous"))
     worse = lane_worse(sup["units"], margin, g["grid"])
     return {"kind": "ReleaseGridJudgment", "grid": g["grid"], "release": sup["release"]["tag"], "previous": sup["previous"]["tag"],
-            "missing": len(g["missing"]), "not_scored": len(gone) - len(g["missing"]),
+            "missing": len(g["missing"]), "not_scored": len(gone) - len(g["missing"]), "unpaired": len(unpaired),
             "lanes": [{"lane": lane(c["chip"], c["engine"]), "worse": bool(worse) or bool(gone)}]}
 
 
@@ -230,7 +247,7 @@ def entry(c: dict, *, release: dict, inputs: dict, points: list[dict], supplemen
     stw, findings = None, []
     if current:
         g, j = current[0]
-        pts, missing = grid_points(supplements[g["grid"]]["units"], g["missing"], ("release", "previous"))
+        pts, missing, _ = grid_points(supplements[g["grid"]]["units"], g["missing"], ("release", "previous"))
         stw = band(pts, missing, mp, f"{label}/stewarded")
         regressed = any(l["worse"] for l in j["lanes"])
     out = {"chip": c["chip"], "engine": c["engine"], "calibrated": c["calibrated"], "stewarded": c["steward"] is not None,
@@ -292,7 +309,7 @@ def build(inputs: dict, summary: dict, release: dict, supplements: dict, refresh
     problems = check_headline(summary, stewarded)
     if problems:
         raise ValueError("; ".join(problems))
-    points = summary_points(summary)
+    points = summary_points(summary, {c["chip"] for c in inputs["chips"]})
     lapsed = {(i["chip"], i["engine"]) for i in refresh if i["lapsed"]}   # engine "": a record-level item, every engine's
     prev = {(e["chip"], e["engine"]): e for e in (previous or {}).get("levels", [])}
     levels, findings = [], []
